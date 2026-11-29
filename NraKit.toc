@@ -32,6 +32,7 @@ Modules\QuestLevel.lua
 Modules\TurnInQuests.lua
 Modules\BagTithe.lua
 Modules\BagTitheIgnoreList.lua
+Modules\BagTitheList.lua
 Modules\PotentialUpgrades.lua
 Modules\KnownRecipes.lua
 Modules\InventoryTracker.lua

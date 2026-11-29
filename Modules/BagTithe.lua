@@ -79,6 +79,21 @@ local module = {
 			description = "While Bag Tithe is active, Alt+left-click an item to leave it out of the ranking, or to put it back. Ignored items are remembered on all your characters.",
 			default = true,
 		},
+		{
+			key = "bagTitheList",
+			header = "List",
+			name = "Show a list beside your bags",
+			description = "While Bag Tithe is active, a list beside your bags of the highlighted slots, least valuable first, with what each is worth and a button to delete it (it always asks first).",
+			default = true,
+		},
+		{
+			key = "bagTitheDeleteWarn",
+			parent = "bagTitheList",
+			type = "number",
+			name = "Warn when deleting something worth more than",
+			description = "Deleting an item worth more than this (in gold), or of uncommon quality or better, asks with a stronger warning.",
+			default = 1, min = 0, max = 100, step = 1, format = "%dg",
+		},
 	},
 }
 
@@ -191,7 +206,7 @@ local function RankSlots()
 			if info and not tithe:IsIgnored(info.itemID) and ns.KnownRecipeIsJunk
 				and ns:KnownRecipeIsJunk(bag, slot, info.itemID) then
 				-- Known Recipes (Known Recipes module option) rank first, whatever they sell for.
-				table.insert(candidates, { key = SlotKey(bag, slot), value = 0, known = true })
+				table.insert(candidates, { key = SlotKey(bag, slot), value = 0, known = true, bag = bag, slot = slot, info = info })
 			elseif info and not tithe:IsIgnored(info.itemID) then
 				local sellPrice = select(11, C_Item.GetItemInfo(info.hyperlink or info.itemID))
 				if sellPrice == nil then
@@ -206,7 +221,7 @@ local function RankSlots()
 						value = auction * count
 					end
 					if value > 0 then
-						table.insert(candidates, { key = SlotKey(bag, slot), value = value })
+						table.insert(candidates, { key = SlotKey(bag, slot), value = value, bag = bag, slot = slot, info = info })
 					end
 				end
 			end
@@ -219,10 +234,17 @@ local function RankSlots()
 		return a.key < b.key
 	end)
 
-	local ranked = {}
+	-- ranked[slot key] = entry; ranked.list = the entries in rank order (for the list).
+	local ranked = { list = {} }
 	local count = math.min(ns:GetValue("bagTitheCount") or 5, #candidates)
 	for rank = 1, count do
-		ranked[candidates[rank].key] = { rank = rank, value = candidates[rank].value, known = candidates[rank].known, total = count }
+		local candidate = candidates[rank]
+		local entry = { rank = rank, value = candidate.value, known = candidate.known, total = count,
+			bag = candidate.bag, slot = candidate.slot, itemID = candidate.info.itemID,
+			count = math.max(candidate.info.stackCount or 1, 1), link = candidate.info.hyperlink,
+			icon = candidate.info.iconFileID, quality = candidate.info.quality }
+		ranked[candidate.key] = entry
+		ranked.list[rank] = entry
 	end
 	return ranked, pending
 end
@@ -279,6 +301,13 @@ local function GetOverlay(itemButton)
 	overlay.rank:SetShadowOffset(1, -1)
 	overlay.rank:SetPoint("BOTTOMLEFT", 1, 1)
 
+	-- Lit while its row in the list is hovered.
+	overlay.hover = overlay:CreateTexture(nil, "OVERLAY", nil, 4)
+	overlay.hover:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+	overlay.hover:SetBlendMode("ADD")
+	overlay.hover:SetAllPoints()
+	overlay.hover:Hide()
+
 	overlay.value = overlay:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	overlay.value:SetPoint("TOP", 0, -2)
 	overlay.value:SetTextColor(1, 1, 1)
@@ -297,6 +326,8 @@ local function RankColor(rank, total)
 	local t = total > 1 and (rank - 1) / (total - 1) or 0
 	return 1, t, 0
 end
+tithe.RankColor = RankColor
+tithe.FormatValue = FormatValue
 
 local function ApplyOverlay(itemButton, ranked)
 	local bag, slot = itemButton:GetBagID(), itemButton:GetID()
@@ -336,10 +367,29 @@ local function HideAllOverlays()
 	end
 end
 
+-- Lights the bag slot (its list row is hovered), or none.
+function tithe.HighlightSlot(bag, slot)
+	for itemButton, overlay in pairs(overlays) do
+		overlay.hover:SetShown(bag ~= nil and itemButton:GetBagID() == bag and itemButton:GetID() == slot)
+	end
+end
+
+function tithe.IsActive()
+	return active
+end
+
+-- The list beside the bags (BagTitheList.lua) is told the ranking: nil while off.
+local function Tell(ranked)
+	if tithe.onRanked then
+		tithe.onRanked(ranked)
+	end
+end
+
 local function Refresh()
 	refreshQueued = false
 	if not active or not ns:IsModuleEnabled(module.key) then
 		HideAllOverlays()
+		Tell(nil)
 		return
 	end
 	local ranked, pending = RankSlots()
@@ -352,7 +402,10 @@ local function Refresh()
 	ns:ForEachBagItemButton(function(itemButton)
 		ApplyOverlay(itemButton, ranked)
 	end)
+	Tell(ranked)
 end
+
+tithe.RefreshNow = Refresh -- (for tests: the queued one waits a frame)
 
 function module:QueueRefresh()
 	if not refreshQueued then
