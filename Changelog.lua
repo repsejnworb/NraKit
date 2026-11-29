@@ -23,7 +23,7 @@ local _, ns = ...
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
-		{ "improved", title = "Bag Tithe", "A **list beside your bags** while it's active: the highlighted slots, least valuable first, with what each is worth. Hover one to find it in your bags, click to pick it up, or **delete** it with its trash button (it always asks first)." },
+		{ "improved", title = "Bag Tithe", "A **list beside your bags** while it's active: the highlighted slots, least valuable first, with what each is worth. Hover one to find it in your bags, click to pick it up, or use its **trash button** to delete it: it picks the item up, you click outside your bags, and the game asks first." },
 	} },
 	{ version = "0.36.0", date = "2026-11-27", entries = {
 		{ "improved", title = "Lookup", "Remembers the page you were on: go to another tab or mode and back, and you're on the same page, scrolled where you left it." },

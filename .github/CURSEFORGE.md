@@ -92,7 +92,7 @@ Find out what to throw away when your bags are full.
 - A button next to the bag sort button **highlights your least valuable slots** (price × stack size: the vendor's, or with **Auctionator** the auction house's when that's more), ranked from red to yellow, with rank numbers and sell values.
 - Everything else is dimmed; your bags work as normal underneath.
 - **Alt+click** an item to leave it out of the ranking. The ignore list can be edited in the options.
-- **A list beside your bags** shows those slots with what each is worth; its **trash button deletes** one, always after asking.
+- **A list beside your bags** shows those slots with what each is worth; its **trash button** picks one up to delete: click outside your bags and the game asks first.
 
 ![bagTithe](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/bagTithe.png)
 

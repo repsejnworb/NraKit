@@ -4,9 +4,7 @@ local _, ns = ...
 -- your bags with the highlighted slots, least valuable first: rank, icon, name, stack and what
 -- it's worth, and the total. Hover a row to light its slot in the bags; click it to pick the
 -- item up (to sell at a merchant, or drop elsewhere); Alt+click to ignore it; the trash button
--- deletes it, always after asking (a stronger warning for something good or worth more than
--- the option says). Deleting checks the slot still holds that item: bags shift between asking
--- and answering (looting, sorting).
+-- picks it up to delete (below): the game's own dialog asks.
 
 local UI = ns.UI
 local tithe = ns.BagTithe
@@ -15,14 +13,12 @@ local WIDTH = 270
 local ROW_HEIGHT = 26
 local HEADER_HEIGHT = 30
 local PAD = 8
-local DIALOG_WIDTH, DIALOG_HEIGHT = 320, 132
 local DELETE_ATLAS = "common-icon-delete"
 local DELETE_TEXTURE = "Interface\\RaidFrame\\ReadyCheck-NotReady" -- if the atlas is missing
-local WARN_COLOR = { 1, 0.3, 0.25 }
 
 ns:RegisterDebug("tithe", "Bag Tithe: deleting items from its list")
 
-local panel, dialog
+local panel
 local rows = {}
 
 local function Money(copper)
@@ -37,20 +33,17 @@ local function QualityColor(quality)
 	return 1, 1, 1
 end
 
--- Whether deleting it deserves the stronger warning: uncommon or better, or worth more than
--- the option (in gold).
-function tithe.IsWorthWarning(entry)
-	local limit = (ns:GetValue("bagTitheDeleteWarn") or 1) * 10000
-	return (entry.quality or 0) >= 2 or entry.value > limit
-end
-
 ---------------------------------------------------------------------------
--- Deleting
+-- Deleting: the game doesn't let addons delete items (DeleteCursorItem is protected: blocked
+-- even from /run). So the trash button picks the item up, after checking the slot still holds
+-- it, and you click outside your bags: the game's own delete dialog asks (typing DELETE for
+-- good items) and deletes.
 ---------------------------------------------------------------------------
 
--- Deletes the entry's item from its bag slot, if that slot still holds it. Returns true when
--- it's gone, else false and why.
-function tithe.Delete(entry)
+local holding -- the entry picked up to delete, while it's on the cursor
+
+-- Picks the entry's item up to delete, if its slot still holds it. Returns true, or false and why.
+function tithe.PickUpToDelete(entry)
 	if InCombatLockdown() then
 		return false, "Not in combat."
 	end
@@ -59,126 +52,32 @@ function tithe.Delete(entry)
 	end
 	local info = C_Container.GetContainerItemInfo(entry.bag, entry.slot)
 	if not info or info.itemID ~= entry.itemID or math.max(info.stackCount or 1, 1) ~= entry.count then
-		ns:Debug("tithe", "slot %d:%d changed (now %s): not deleted", entry.bag, entry.slot, tostring(info and info.itemID))
-		return false, "Your bags changed: that slot holds something else now. Nothing was deleted."
+		ns:Debug("tithe", "slot %d:%d changed (now %s): not picked up", entry.bag, entry.slot, tostring(info and info.itemID))
+		return false, "Your bags changed: that slot holds something else now."
 	end
 	C_Container.PickupContainerItem(entry.bag, entry.slot)
 	local kind, itemID = GetCursorInfo()
+	ns:Debug("tithe", "picked up %d:%d to delete: %s %s", entry.bag, entry.slot, tostring(kind), tostring(itemID))
 	if kind ~= "item" or itemID ~= entry.itemID then
-		ns:Debug("tithe", "picking up %d:%d gave %s %s", entry.bag, entry.slot, tostring(kind), tostring(itemID))
 		ClearCursor()
-		return false, "Couldn't pick it up. Nothing was deleted."
+		return false, "Couldn't pick it up."
 	end
-	DeleteCursorItem()
-	if GetCursorInfo() then
-		-- Still holding it: the game didn't let us.
-		ns:Debug("tithe", "DeleteCursorItem left %d on the cursor", entry.itemID)
-		ClearCursor()
-		return false, "The game didn't allow it. Nothing was deleted."
+	holding = entry
+	if tithe.onHolding then
+		tithe.onHolding()
 	end
-	ns:Debug("tithe", "deleted %s x%d from %d:%d", tostring(entry.link), entry.count, entry.bag, entry.slot)
 	return true
 end
 
----------------------------------------------------------------------------
--- The confirm dialog
----------------------------------------------------------------------------
-
-local function CreateDialog()
-	dialog = CreateFrame("Frame", "NraKitBagTitheDeleteDialog", UIParent)
-	dialog:SetSize(DIALOG_WIDTH, DIALOG_HEIGHT)
-	dialog:SetFrameStrata("DIALOG")
-	dialog:SetToplevel(true)
-	dialog:EnableMouse(true)
-	dialog:EnableKeyboard(true)
-	local shadow = dialog:CreateTexture(nil, "BACKGROUND", nil, -1)
-	shadow:SetPoint("TOPLEFT", -6, 6)
-	shadow:SetPoint("BOTTOMRIGHT", 6, -6)
-	shadow:SetColorTexture(0, 0, 0, 0.55)
-	local bg = dialog:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(0.06, 0.06, 0.08, 0.98)
-	UI.AddBorder(dialog)
-	local accent = dialog:CreateTexture(nil, "ARTWORK")
-	accent:SetPoint("TOPLEFT")
-	accent:SetPoint("TOPRIGHT")
-	accent:SetHeight(2)
-	accent:SetColorTexture(unpack(WARN_COLOR))
-
-	dialog.icon = dialog:CreateTexture(nil, "ARTWORK")
-	dialog.icon:SetSize(36, 36)
-	dialog.icon:SetPoint("TOPLEFT", 14, -16)
-	dialog.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	dialog.title = dialog:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	dialog.title:SetPoint("TOPLEFT", dialog.icon, "TOPRIGHT", 10, 0)
-	dialog.title:SetPoint("RIGHT", -14, 0)
-	dialog.title:SetJustifyH("LEFT")
-	dialog.title:SetWordWrap(false)
-	dialog.worth = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	dialog.worth:SetPoint("TOPLEFT", dialog.title, "BOTTOMLEFT", 0, -4)
-	dialog.worth:SetPoint("RIGHT", -14, 0)
-	dialog.worth:SetJustifyH("LEFT")
-	dialog.note = dialog:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	dialog.note:SetPoint("TOPLEFT", dialog.icon, "BOTTOMLEFT", 0, -10)
-	dialog.note:SetPoint("RIGHT", -14, 0)
-	dialog.note:SetJustifyH("LEFT")
-
-	-- Cancel is the safe one: Enter and Escape both cancel. Delete is red, and only a click
-	-- deletes.
-	dialog.cancel = UI.CreateFlatButton(dialog, "Cancel", 24)
-	dialog.cancel:SetWidth(70)
-	dialog.cancel:SetPoint("BOTTOMRIGHT", -12, 12)
-	dialog.cancel:SetSelected(true)
-	dialog.cancel:SetScript("OnClick", function()
-		dialog:Hide()
-	end)
-	dialog.delete = UI.CreateFlatButton(dialog, "Delete", 24)
-	dialog.delete:SetWidth(70)
-	dialog.delete:SetPoint("RIGHT", dialog.cancel, "LEFT", -6, 0)
-	dialog.delete.bg:SetColorTexture(WARN_COLOR[1], WARN_COLOR[2], WARN_COLOR[3], 0.3)
-	dialog.delete.text:SetTextColor(1, 0.85, 0.8)
-	dialog.delete:SetScript("OnClick", function()
-		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		local ok, why = tithe.Delete(dialog.entry)
-		dialog:Hide()
-		if not ok then
-			ns:Print(why)
+-- What's held to delete (nil once it's put down, deleted or anything else is on the cursor).
+function tithe.Holding()
+	if holding then
+		local kind, itemID = GetCursorInfo()
+		if kind ~= "item" or itemID ~= holding.itemID then
+			holding = nil
 		end
-		tithe:Changed()
-	end)
-
-	dialog:SetScript("OnKeyDown", function(self, key)
-		if key == "ENTER" or key == "ESCAPE" then
-			self:SetPropagateKeyboardInput(false)
-			self:Hide()
-		else
-			self:SetPropagateKeyboardInput(true)
-		end
-	end)
-	-- Fighting starts: no deleting now.
-	dialog:RegisterEvent("PLAYER_REGEN_DISABLED")
-	dialog:SetScript("OnEvent", dialog.Hide)
-end
-
--- Asks before deleting the entry's item (by `row`).
-function tithe.AskDelete(entry, row)
-	if not dialog then
-		CreateDialog()
 	end
-	dialog.entry = entry
-	dialog.icon:SetTexture(entry.icon or C_Item.GetItemIconByID(entry.itemID) or 134400)
-	local name = C_Item.GetItemInfo(entry.link or entry.itemID) or ("Item " .. entry.itemID)
-	dialog.title:SetText("Delete " .. name .. (entry.count > 1 and (" x" .. entry.count) or "") .. "?")
-	dialog.title:SetTextColor(QualityColor(entry.quality))
-	local warn = tithe.IsWorthWarning(entry)
-	dialog.worth:SetText("Worth " .. Money(entry.value) .. (entry.known and " (a recipe you know)" or ""))
-	dialog.worth:SetTextColor(unpack(warn and WARN_COLOR or UI.TEXT))
-	dialog.note:SetText(warn and "|cffff5040This is worth more than most of your bag.|r This can't be undone."
-		or "This can't be undone.")
-	dialog:ClearAllPoints()
-	dialog:SetPoint("TOPRIGHT", row, "BOTTOMRIGHT", 0, -2)
-	dialog:Show()
-	dialog:Raise()
+	return holding
 end
 
 ---------------------------------------------------------------------------
@@ -216,16 +115,19 @@ local function CreateRow(index)
 	end
 	row.delete:SetAlpha(0.35)
 	row.delete:SetMotionScriptsWhileDisabled(true)
-	row.delete:SetScript("OnClick", function(self)
+	row.delete:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		tithe.AskDelete(row.entry, row)
+		local ok, why = tithe.PickUpToDelete(row.entry)
+		if not ok then
+			ns:Print(why)
+		end
 	end)
 	row.delete:SetScript("OnEnter", function(self)
 		self:SetAlpha(1)
 		if InCombatLockdown() then
 			UI.ShowTooltip(self, "Delete", "Not in combat.")
 		else
-			UI.ShowTooltip(self, "Delete", "Asks first.")
+			UI.ShowTooltip(self, "Delete", "Picks it up: then click outside your bags, and the game asks before deleting it.")
 		end
 	end)
 	row.delete:SetScript("OnLeave", function(self)
@@ -315,15 +217,43 @@ local function CreatePanel()
 	panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	panel.empty:SetPoint("TOPLEFT", PAD + 2, -HEADER_HEIGHT - 4)
 	panel.empty:SetText("Nothing to rank.")
+	-- While an item is held to delete: what to do next, under the rows.
+	panel.hint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	panel.hint:SetPoint("BOTTOMLEFT", PAD + 2, PAD)
+	panel.hint:SetPoint("RIGHT", -PAD - 2, 0)
+	panel.hint:SetJustifyH("LEFT")
+	panel.hint:SetTextColor(unpack(UI.GOLD))
+	panel.hint:Hide()
+	-- The hint goes once the item is put down or deleted.
+	panel:RegisterEvent("CURSOR_CHANGED")
+	panel:SetScript("OnEvent", function()
+		if panel.hint:IsShown() and not tithe.Holding() then
+			tithe.onHolding()
+		end
+	end)
 end
+
+local HINT_HEIGHT = 36
+
+-- Shows (or takes away) what to do with the item held to delete.
+local function UpdateHint()
+	if not panel then
+		return
+	end
+	local entry = tithe.Holding()
+	if entry then
+		local name = C_Item.GetItemInfo(entry.link or entry.itemID) or ("Item " .. entry.itemID)
+		panel.hint:SetText("Click outside your bags to delete " .. name .. " (the game asks first), or click a bag slot to put it back.")
+	end
+	panel.hint:SetShown(entry ~= nil)
+	panel:SetHeight(panel.baseHeight + (entry and HINT_HEIGHT or 0))
+end
+tithe.onHolding = UpdateHint
 
 local function Show(ranked)
 	if not (ranked and ns:GetOption("bagTitheList")) then
 		if panel then
 			panel:Hide()
-		end
-		if dialog then
-			dialog:Hide()
 		end
 		return
 	end
@@ -351,10 +281,10 @@ local function Show(ranked)
 	end
 	panel.empty:SetShown(#ranked.list == 0)
 	panel.total:SetText(#ranked.list > 0 and string.format("%d |4slot:slots;, %s", #ranked.list, Money(total)) or "")
-	panel:SetHeight(HEADER_HEIGHT + math.max(#ranked.list, 1) * ROW_HEIGHT + PAD)
+	panel.baseHeight = HEADER_HEIGHT + math.max(#ranked.list, 1) * ROW_HEIGHT + PAD
+	UpdateHint()
 	Place()
 	panel:Show()
-	-- The dialog's item may have moved or gone: it's checked again on Delete anyway.
 end
 
 tithe.onRanked = Show

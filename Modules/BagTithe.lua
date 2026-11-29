@@ -83,16 +83,8 @@ local module = {
 			key = "bagTitheList",
 			header = "List",
 			name = "Show a list beside your bags",
-			description = "While Bag Tithe is active, a list beside your bags of the highlighted slots, least valuable first, with what each is worth and a button to delete it (it always asks first).",
+			description = "While Bag Tithe is active, a list beside your bags of the highlighted slots, least valuable first, with what each is worth. Its trash button picks an item up to delete: click outside your bags and the game asks first.",
 			default = true,
-		},
-		{
-			key = "bagTitheDeleteWarn",
-			parent = "bagTitheList",
-			type = "number",
-			name = "Warn when deleting something worth more than",
-			description = "Deleting an item worth more than this (in gold), or of uncommon quality or better, asks with a stronger warning.",
-			default = 1, min = 0, max = 100, step = 1, format = "%dg",
 		},
 	},
 }

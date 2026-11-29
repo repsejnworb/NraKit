@@ -174,8 +174,8 @@ so valuable trade goods aren't ranked as junk; soulbound items stay at vendor pr
 - **Alt+click** an item to leave it out of the ranking; the ignore list is editable in the options.
 - **A list beside your bags** (on by default) shows the highlighted slots, least valuable first, with
   what each is worth and the total. Hover a row to light its slot; click it to pick the item up (to
-  sell at a merchant); its **trash button deletes it**, always after asking, with a stronger warning
-  for something uncommon or better or worth more than 1g (a setting).
+  sell at a merchant). Its **trash button** picks the item up to delete: click outside your bags and
+  the game's own dialog asks first (addons can't delete items themselves).
 
 <img width="191" height="483" alt="bagTithe" src=".github/screenshots/bagTithe.png" />
 

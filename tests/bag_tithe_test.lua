@@ -17,7 +17,7 @@ C_Container.GetContainerItemInfo = function(bag, slot)
 	end
 end
 -- The cursor: pick up from a slot, delete what's on it.
-local cursor, deleted
+local cursor
 C_Container.PickupContainerItem = function(bag, slot)
 	if bag == 0 and BAG[slot] then
 		cursor = { slot = slot, itemID = BAG[slot].itemID }
@@ -30,12 +30,6 @@ GetCursorInfo = function()
 end
 ClearCursor = function()
 	cursor = nil
-end
-DeleteCursorItem = function()
-	if cursor then
-		deleted = table.remove(BAG, cursor.slot)
-		cursor = nil
-	end
 end
 InCombatLockdown = function()
 	return false
@@ -100,10 +94,6 @@ return {
 			end
 			return table.concat(names, ", ")
 		end
-		local function Dialog()
-			return _G.NraKitBagTitheDeleteDialog
-		end
-
 		t.test("active, a list beside the bags: least valuable first, with the total", function()
 			Activate()
 			t.ok(_G.NraKitBagTitheList and _G.NraKitBagTitheList:IsShown(), "shown")
@@ -117,43 +107,25 @@ return {
 			t.ok(_G.NraKitBagTitheList:IsShown(), "back")
 		end)
 
-		t.test("delete asks first; Cancel keeps it", function()
+		-- The game doesn't let addons delete (DeleteCursorItem is blocked): the trash button
+		-- picks the item up, and the game's own dialog asks when it's dropped outside the bags.
+		t.test("the trash button picks the item up to delete, with what to do next", function()
 			local row = ns.BagTithe.ListRows()[2]
 			row.delete:GetScript("OnClick")(row.delete)
-			t.ok(Dialog():IsShown(), "asks")
-			t.ok(rawget(Dialog().title, "text"):find("Delete Item 2?", 1, true), "what it deletes")
-			Dialog().cancel:GetScript("OnClick")(Dialog().cancel)
-			t.ok(not Dialog():IsShown(), "closed")
-			t.equal(#BAG, 3, "nothing deleted")
+			t.equal(cursor and cursor.itemID, 2, "the grey is on the cursor")
+			t.equal(#BAG, 3, "nothing deleted by NraKit")
+			t.ok(_G.NraKitBagTitheList.hint:IsShown(), "a hint")
+			t.ok(rawget(_G.NraKitBagTitheList.hint, "text"):find("Click outside your bags", 1, true), "what to do")
+			ClearCursor() -- put back
+			_G.NraKitBagTitheList:GetScript("OnEvent")(_G.NraKitBagTitheList, "CURSOR_CHANGED")
+			t.ok(not _G.NraKitBagTitheList.hint:IsShown(), "the hint goes once it's put down")
 		end)
 
-		t.test("something worth more than the setting warns harder", function()
-			local silk = ns.BagTithe.ListRows()[3]
-			t.ok(ns.BagTithe.IsWorthWarning(silk.entry), "20 Silk Cloth at 6g: over 1g")
-			t.ok(not ns.BagTithe.IsWorthWarning(ns.BagTithe.ListRows()[2].entry), "the grey at 5s: no")
-			silk.delete:GetScript("OnClick")(silk.delete)
-			t.ok(rawget(Dialog().note, "text"):find("worth more", 1, true), "says so")
-			Dialog():Hide()
-		end)
-
-		t.test("Delete deletes that slot's item", function()
+		t.test("if the slot holds something else by then, nothing is picked up", function()
 			local row = ns.BagTithe.ListRows()[2]
-			row.delete:GetScript("OnClick")(row.delete)
-			Dialog().delete:GetScript("OnClick")(Dialog().delete)
-			t.equal(deleted and deleted.itemID, 2, "the grey is gone")
-			t.equal(#BAG, 2, "two left")
-			t.equal(cursor, nil, "nothing left on the cursor")
-			table.insert(BAG, 2, deleted)
-			Refresh()
-		end)
-
-		t.test("if the slot holds something else by then, nothing is deleted", function()
-			local row = ns.BagTithe.ListRows()[2]
-			row.delete:GetScript("OnClick")(row.delete)
 			BAG[2] = { itemID = 1, stackCount = 5 } -- the bags were sorted meanwhile
-			deleted = nil
-			Dialog().delete:GetScript("OnClick")(Dialog().delete)
-			t.equal(deleted, nil, "nothing deleted")
+			row.delete:GetScript("OnClick")(row.delete)
+			t.equal(cursor, nil, "nothing picked up")
 			t.ok(wow.printed[#wow.printed]:find("changed", 1, true), "says why: " .. wow.printed[#wow.printed])
 			BAG[2] = { itemID = 2, stackCount = 1 }
 			Refresh()
