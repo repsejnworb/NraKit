@@ -1,9 +1,6 @@
-# NraKit 0.36.0
+# NraKit 0.37.0
 
 ### Improved
-- **Lookup**: Remembers the page you were on: go to another tab or mode and back, and you're on the same page, scrolled where you left it.
-
-### Fixed
-- **NraKit**: Uses less memory and CPU: Potential Upgrades, the Sell List, Proc Alerts, Reminders, nameplates, health bar colours and more no longer redo their work on every event, and the game's spell list is let go of once your known recipes are saved.
+- **Bag Tithe**: A **list beside your bags** while it's active: the highlighted slots, least valuable first, with what each is worth. Hover one to find it in your bags, click to pick it up, or use its **trash button** to delete it: it picks the item up, you click outside your bags, and the game asks first.
 
 Type /nra new in game to see what's new in every version.
