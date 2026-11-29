@@ -178,6 +178,7 @@ so valuable trade goods aren't ranked as junk; soulbound items stay at vendor pr
   the game's own dialog asks first (addons can't delete items themselves).
 
 <img width="191" height="483" alt="bagTithe" src=".github/screenshots/bagTithe.png" />
+<img width="476" height="675" alt="bagTitheExtraUI" src=".github/screenshots/bagTitheExtraUI.png" />
 
 #### Potential Upgrades
 

@@ -95,6 +95,7 @@ Find out what to throw away when your bags are full.
 - **A list beside your bags** shows those slots with what each is worth; its **trash button** picks one up to delete: click outside your bags and the game asks first.
 
 ![bagTithe](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/bagTithe.png)
+![bagTitheExtraUI](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/bagTitheExtraUI.png)
 
 ### Potential Upgrades
 **Arrows on bag items and quest rewards**, plus a tooltip line, for items that beat what you're wearing.
