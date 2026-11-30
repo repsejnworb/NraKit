@@ -165,6 +165,11 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   Release with `just release` (Cocogitto picks the next semver from conventional commits since the last tag, asks
   for confirmation, creates an annotated tag and pushes it). `just release-pre alpha.1` makes a pre-release, `just next`
   previews the next version, `just check` syntax-checks the Lua files, `just test` runs the tests (release runs it first). Only release when the user asks.
+- **Features at a Glance:** README.md and `.github/CURSEFORGE.md` start with an overview of every feature, grouped by
+  settings section, each a link to its heading and a one-line pitch (`- [Name](#anchor): what it does`). When you add,
+  rename, move or remove a feature, update the overview in **both** files, and write the pitch for players (short,
+  no punctuation chains). `tests/readme_overview_test.lua` fails if a feature is missing, in the wrong section, or
+  links to no heading. Each README feature group ends with a "Back to the overview" link.
 - `.github/CURSEFORGE.md` is the CurseForge project description (Markdown). CurseForge has no API for it, so the
   user pastes it in by hand. Keep it in sync with README.md when features change.
 - Screenshots for README.md live in `.github/screenshots/` (left out of the zip with `.github/`); README.md links them

@@ -2,6 +2,63 @@
 
 **Small quality-of-life tweaks for WoW Forever. Every feature is off by default, so turn on only what you want.**
 
+## Features at a Glance
+
+Grouped as in the NraKit window.
+
+**Interface**
+- [Class-Colored Health Bars](#class-colored-health-bars): players' health bars in their class colour
+- [Engaged-Only Nameplates](#engaged-only-nameplates): full nameplates only for what's fighting you
+- [Cooldown Manager Fade](#cooldown-manager-fade): cooldown bars fade out after combat
+- [Damage Meter Look](#damage-meter-look): a clean, flat damage meter
+- [Hide Micro Menu Notifications](#hide-micro-menu-notifications): no more "new" dots on the menu buttons
+
+**Classes**
+- [Warrior](#warrior): Tactical Mastery mark and proc alerts (Overpower, Revenge...)
+
+**Quests**
+- [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
+- [Quest Level](#quest-level): quest levels in front of their titles
+- [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
+
+**Bags & Items**
+- [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
+- [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
+- [Inventory Tracker](#inventory-tracker): every character's items, in tooltips and a browser
+- [Open Clams](#open-clams): opens your clams, one click each
+- [Wishlist](#wishlist): gear you want, by slot, ticked off when you get it
+
+**Professions**
+- [Known Recipes](#known-recipes): a green check on recipes you already know
+- [Sous Chef](#sous-chef): cooking recipes you're only a vendor item short of
+- [Double-Click Fishing](#double-click-fishing): double right-click to cast
+
+**Auction House**
+- [Sell List](#sell-list): what's worth selling, at the auction house or a vendor
+- [Auctionator Prices](#auctionator-prices): what crates and crafts cost, from Auctionator
+
+**Mail**
+- [Mail](#mail): open only ticked mails, collect auction gold, subjects written for you
+
+**Trackers & Reminders**
+- [Unspent Talent Points](#unspent-talent-points): a nudge while you have points to spend
+- [Unlearned Abilities](#unlearned-abilities): spells on your bars you no longer know stand out
+- [Reminders & To-Dos](#reminders--to-dos): notes to yourself that come back when they're due
+- [Campfire Timer](#campfire-timer): a timer while you rest at a campfire
+- [Farm Goals](#farm-goals): farming goals with progress and gold per hour
+- [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
+
+**Social**
+- [Player Notes](#player-notes): labels, tags and notes on players
+- [Inspect Anything](#inspect-anything): one key to inspect your target's gear
+- [Leave Group with /leave](#leave-group-with-leave): leave any group with /leave
+
+**Tools**
+- [Lookup](#lookup): every item, spell and recipe in the game, by name or ID
+- [Copy Wowhead Link](#copy-wowhead-link): Ctrl+C on anything for its Wowhead link
+- [Shortcuts](#shortcuts): /remind, /todo, /item and more, as short commands
+- [NraKit Button](#nrakit-button): NraKit's icon anywhere on screen
+
 ## Getting Started
 
 Type **/nrakit** (or **/nra**) to open NraKit's own window.

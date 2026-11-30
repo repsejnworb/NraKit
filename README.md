@@ -8,10 +8,62 @@ A WoW Forever addon with a collection of small quality-of-life tweaks.
 
 Every feature is **off by default**, so turn on only what you want.
 
-## Install
+## Features at a Glance
 
-Clone or symlink this repo into `World of Warcraft/_<flavor>_/Interface/AddOns/NraKit`
-(the folder name must be `NraKit`).
+Grouped as in the NraKit window.
+
+**Interface**
+- [Class-Colored Health Bars](#class-colored-health-bars): players' health bars in their class colour
+- [Engaged-Only Nameplates](#engaged-only-nameplates): full nameplates only for what's fighting you
+- [Cooldown Manager Fade](#cooldown-manager-fade): cooldown bars fade out after combat
+- [Damage Meter Look](#damage-meter-look): a clean, flat damage meter
+- [Hide Micro Menu Notifications](#hide-micro-menu-notifications): no more "new" dots on the menu buttons
+
+**Classes**
+- [Warrior](#warrior): Tactical Mastery mark and proc alerts (Overpower, Revenge...)
+
+**Quests**
+- [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
+- [Quest Level](#quest-level): quest levels in front of their titles
+- [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
+
+**Bags & Items**
+- [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
+- [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
+- [Inventory Tracker](#inventory-tracker): every character's items, in tooltips and a browser
+- [Open Clams](#open-clams): opens your clams, one click each
+- [Wishlist](#wishlist): gear you want, by slot, ticked off when you get it
+
+**Professions**
+- [Known Recipes](#known-recipes): a green check on recipes you already know
+- [Sous Chef](#sous-chef): cooking recipes you're only a vendor item short of
+- [Double-Click Fishing](#double-click-fishing): double right-click to cast
+
+**Auction House**
+- [Sell List](#sell-list): what's worth selling, at the auction house or a vendor
+- [Auctionator Prices](#auctionator-prices): what crates and crafts cost, from Auctionator
+
+**Mail**
+- [Mail](#mail): open only ticked mails, collect auction gold, subjects written for you
+
+**Trackers & Reminders**
+- [Unspent Talent Points](#unspent-talent-points): a nudge while you have points to spend
+- [Unlearned Abilities](#unlearned-abilities): spells on your bars you no longer know stand out
+- [Reminders & To-Dos](#reminders--to-dos): notes to yourself that come back when they're due
+- [Campfire Timer](#campfire-timer): a timer while you rest at a campfire
+- [Farm Goals](#farm-goals): farming goals with progress and gold per hour
+- [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
+
+**Social**
+- [Player Notes](#player-notes): labels, tags and notes on players
+- [Inspect Anything](#inspect-anything): one key to inspect your target's gear
+- [Leave Group with /leave](#leave-group-with-leave): leave any group with /leave
+
+**Tools**
+- [Lookup](#lookup): every item, spell and recipe in the game, by name or ID
+- [Copy Wowhead Link](#copy-wowhead-link): Ctrl+C on anything for its Wowhead link
+- [Shortcuts](#shortcuts): /remind, /todo, /item and more, as short commands
+- [NraKit Button](#nrakit-button): NraKit's icon anywhere on screen
 
 ## Getting Started
 
@@ -116,6 +168,8 @@ A **clean, flat look** for the game's own damage meter.
 - Shows the Legacy button's dot only while you have unspent Legacy Tree points (not for every new
   challenge).
 
+[Back to the overview](#features-at-a-glance)
+
 ### Classes
 
 #### Warrior
@@ -131,6 +185,8 @@ it's up but you're short of rage or it's on cooldown. A thin gold bar along the 
 turning orange with the glow pulsing at the end; Victory Rush also counts down its seconds. Its time comes from its
 buff; NraKit learns Overpower's and Revenge's the first time one runs out.
 Optionally a sound, and the icon next to the Personal Resource Display's rage bar.
+
+[Back to the overview](#features-at-a-glance)
 
 ### Quests
 
@@ -160,6 +216,8 @@ Fleet, ...").
 
 <img width="293" height="409" alt="questsDoneList" src=".github/screenshots/questsDoneList.png" />
 <img width="301" height="101" alt="questTurninReminderToast" src=".github/screenshots/questTurninReminderToast.png" />
+
+[Back to the overview](#features-at-a-glance)
 
 ### Bags & Items
 
@@ -250,6 +308,8 @@ A **list of gear you want**, by slot, ticked off when you get it.
 <img width="163" height="93" alt="wishlistFromItemLink" src=".github/screenshots/wishlistFromItemLink.png" />
 <img width="302" height="248" alt="wishlistFromLookupAndStarOnWishedItem" src=".github/screenshots/wishlistFromLookupAndStarOnWishedItem.png" />
 
+[Back to the overview](#features-at-a-glance)
+
 ### Professions
 
 #### Known Recipes
@@ -282,6 +342,8 @@ rank).
 
 - Right-clicking NPCs and players, and holding right-click to turn the camera, work as normal.
 - The double-click time is adjustable.
+
+[Back to the overview](#features-at-a-glance)
 
 ### Auction House
 
@@ -368,6 +430,8 @@ the auction house, from Auctionator's last scan.
 <img width="327" height="189" alt="auctionatorWaylaid" src=".github/screenshots/auctionatorWaylaid.png" />
 <img width="217" height="233" alt="sellValuePerCharacterInventory" src=".github/screenshots/sellValuePerCharacterInventory.png" />
 
+[Back to the overview](#features-at-a-glance)
+
 ### Mail
 
 Helpers for the mailbox. Each one is an option, and all are on once you turn Mail on.
@@ -393,6 +457,8 @@ Helpers for the mailbox. Each one is an option, and all are on once you turn Mai
   of it you have (all your Silk Cloth, all 4 Small Red Pouches), as many as fit in the mail.
 
 <img width="486" height="545" alt="mailInboxFeatures" src=".github/screenshots/mailInboxFeatures.png" />
+
+[Back to the overview](#features-at-a-glance)
 
 ### Trackers & Reminders
 
@@ -548,6 +614,8 @@ Alerts you when a **mob or player from your list** shows up.
   Engaged-Only Nameplates, the scanner keeps them on while the list isn't empty.
 - With Player Notes, it also alerts for players labelled Kill on sight (optional, on by default).
 
+[Back to the overview](#features-at-a-glance)
+
 ### Social
 
 #### Player Notes
@@ -616,6 +684,8 @@ it**, even when they run off or you change target.
 Type `/leave` (with nothing after it) or `/leavegroup` to leave your party, raid or instance group.
 `/leave <channel>` still leaves a chat channel.
 
+[Back to the overview](#features-at-a-glance)
+
 ### Tools
 
 #### Lookup
@@ -682,11 +752,16 @@ NraKit's icon on screen, wherever you drag it, looking like a minimap button.
   What's New, Settings), with a lock.
 - Lock it, size it, or hide it in combat.
 
+[Back to the overview](#features-at-a-glance)
+
 ## Development
 
 Requires [just](https://github.com/casey/just), [cocogitto](https://github.com/cocogitto/cocogitto) and
 Lua (`luac` for the syntax check; LuaJIT for the tests, since it runs Lua 5.1 like the game).
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/).
+
+To run it from the repo, clone or symlink it into `World of Warcraft/_<flavor>_/Interface/AddOns/NraKit`
+(the folder must be named `NraKit`).
 
 - `just check` syntax-checks the Lua files.
 - `just test` runs the tests: the addon is loaded into a stand-in WoW client (`tests/wow.lua`) and its
