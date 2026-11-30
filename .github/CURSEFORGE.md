@@ -4,79 +4,79 @@
 
 ## Features at a Glance
 
-Grouped as in the NraKit window.
+Grouped as in the NraKit window. Full details for every feature are on [GitHub](https://github.com/repsejnworb/NraKit#features-at-a-glance).
 
 - **Interface**
-  - [Class-Colored Health Bars](#class-colored-health-bars): players' health bars in their class colour
-  - [Engaged-Only Nameplates](#engaged-only-nameplates): full nameplates only for what's fighting you
-  - [Cooldown Manager Fade](#cooldown-manager-fade): cooldown bars fade out after combat
-  - [Damage Meter Look](#damage-meter-look): a clean, flat damage meter
-  - [Hide Micro Menu Notifications](#hide-micro-menu-notifications): no more "new" dots on the menu buttons
+  - **Class-Colored Health Bars**: players' health bars in their class colour
+  - **Engaged-Only Nameplates**: full nameplates only for what's fighting you
+  - **Cooldown Manager Fade**: cooldown bars fade out after combat
+  - **Damage Meter Look**: a clean, flat damage meter
+  - **Hide Micro Menu Notifications**: no more "new" dots on the menu buttons
 - **Classes**
-  - [Warrior](#warrior)
+  - **Warrior**
     - Proc alerts for Overpower, Revenge, Victory Rush and Execute
     - Tactical Mastery mark on the Personal Resource Display's rage bar
 - **Quests**
-  - [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
-  - [Quest Level](#quest-level): quest levels in front of their titles
-  - [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
+  - **Best Quest Reward**: marks the reward that sells for the most
+  - **Quest Level**: quest levels in front of their titles
+  - **Quests to Turn In**: finished quests by where you hand them in
 - **Bags & Items**
-  - [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
-  - [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
-  - [Inventory Tracker](#inventory-tracker)
+  - **Bag Tithe**: your least valuable slots, to sell or delete
+  - **Potential Upgrades**: arrows on gear that beats what you wear
+  - **Inventory Tracker**
     - How many of an item each character has, and where, in its tooltip
     - A browser of every character's bags, bank, mail and gear
     - Which of your characters know a recipe
     - Every character's gold, by hovering yours
-  - [Open Clams](#open-clams): opens your clams, one click each
-  - [Wishlist](#wishlist): gear you want, by slot, ticked off when you get it
+  - **Open Clams**: opens your clams, one click each
+  - **Wishlist**: gear you want, by slot, ticked off when you get it
 - **Professions**
-  - [Known Recipes](#known-recipes): a green check on recipes you already know
-  - [Sous Chef](#sous-chef): cooking recipes you're only a vendor item short of
-  - [Double-Click Fishing](#double-click-fishing): double right-click to cast
+  - **Known Recipes**: a green check on recipes you already know
+  - **Sous Chef**: cooking recipes you're only a vendor item short of
+  - **Double-Click Fishing**: double right-click to cast
 - **Auction House**
-  - [Sell List](#sell-list)
+  - **Sell List**
     - What's worth selling, by auction house and vendor price
     - Ranked by how much more the auction house pays
     - Opens beside the auction house, merchants, bank or mailbox
     - Takes items out of your bank and mail for you
-  - [Auctionator Prices](#auctionator-prices)
+  - **Auctionator Prices**
     - What each Waylaid Crate bundle costs, and a shopping list for them
     - What a craft costs, on recipe tooltips
 - **Mail**
-  - [Mail](#mail)
+  - **Mail**
     - Open only the mails you tick (Shift-click for a range)
     - Collect just auction gold, purchases or expired auctions
     - Subjects written from what you attach; the last recipient remembered
     - Alt+click to attach every stack of an item
 - **Trackers & Reminders**
-  - [Unspent Talent Points](#unspent-talent-points): a nudge while you have points to spend
-  - [Unlearned Abilities](#unlearned-abilities): spells on your bars you no longer know stand out
-  - [Reminders & To-Dos](#reminders--to-dos)
+  - **Unspent Talent Points**: a nudge while you have points to spend
+  - **Unlearned Abilities**: spells on your bars you no longer know stand out
+  - **Reminders & To-Dos**
     - Reminders at a time, a level, a zone or your next login
     - To-dos on a list on screen, zone ones while you're there
     - Notes for your other characters
-  - [Campfire Timer](#campfire-timer): a timer while you rest at a campfire
-  - [Farm Goals](#farm-goals)
+  - **Campfire Timer**: a timer while you rest at a campfire
+  - **Farm Goals**
     - Goals for items, gold, skills, levels and more, with progress bars
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
-  - [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
+  - **Unit Scanner**: an alert when a mob or player from your list shows up
 - **Social**
-  - [Player Notes](#player-notes)
+  - **Player Notes**
     - Labels, tags, stars and dated notes on players
     - Warnings when someone you'd avoid joins your group
     - Share notes with friends in chat
-  - [Inspect Anything](#inspect-anything): one key to inspect your target's gear
-  - [Leave Group with /leave](#leave-group-with-leave): leave any group with /leave
+  - **Inspect Anything**: one key to inspect your target's gear
+  - **Leave Group with /leave**: leave any group with /leave
 - **Tools**
-  - [Lookup](#lookup)
+  - **Lookup**
     - Every item in the game by name or ID
     - Every spell, with its class
     - Every recipe, with what it costs and earns
-  - [Copy Wowhead Link](#copy-wowhead-link): Ctrl+C on anything for its Wowhead link
-  - [Shortcuts](#shortcuts): /remind, /todo, /item and more, as short commands
-  - [NraKit Button](#nrakit-button): NraKit's icon anywhere on screen
+  - **Copy Wowhead Link**: Ctrl+C on anything for its Wowhead link
+  - **Shortcuts**: /remind, /todo, /item and more, as short commands
+  - **NraKit Button**: NraKit's icon anywhere on screen
 
 ## Getting Started
 
