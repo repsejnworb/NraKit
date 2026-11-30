@@ -23,8 +23,9 @@ local function Parse(text)
 			anchors[Anchor(heading)] = true
 			inOverview = heading == "Features at a Glance"
 		elseif inOverview then
-			section = line:match("^%*%*(.-)%*%*%s*$") or section
-			local name, anchor = line:match("^%- %[(.-)%]%(#(.-)%)")
+			-- "- **Section**", then "  - [Feature](#anchor)..." (and its own "    - part" lines).
+			section = line:match("^%- %*%*(.-)%*%*%s*$") or section
+			local name, anchor = line:match("^  %- %[(.-)%]%(#(.-)%)")
 			if name then
 				listed[name] = { section = section, anchor = anchor, count = (listed[name] and listed[name].count or 0) + 1 }
 			end
