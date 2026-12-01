@@ -1,42 +1,49 @@
 local _, ns = ...
 
--- The ring editor (/nra rings), a tab of NraKit's window. Left: your rings as cards, New Ring
--- and (with OPie loaded) Import from OPie. Right: the ring you picked: its name, key and who
--- gets it, a live preview of it (click a slice to change it, drag one round to move it, drop
--- spells, items, mounts and toys on it to add them), and Add a Slice: a kind, then a name with
--- suggestions (or a marker or NraKit window to click). Changes are saved as you make them.
+-- The ring editor (/nra rings), a tab of NraKit's window.
+--   Left: your rings as cards (their key, their first slices), New Ring, Import from OPie (with
+--   OPie loaded) and Settings.
+--   Right, the ring you picked: its name as the title and its key as a keycap (click to set);
+--   "..." has Share in Chat, Duplicate and Delete. Under that the ring itself, big, with a "+"
+--   where the next slice goes; one search box under it finds spells, items, mounts, toys,
+--   macros, raid markers, rings and NraKit's windows at once (More... has them too, and Macro
+--   Text). Drop things on the ring to add them, drag slices round to move them.
+--   The inspector on the right: the ring's own settings (Default: Radial Menus' settings, its
+--   own in gold), or, with a slice picked, that slice: change, name, icon, Show Only, tap slice,
+--   remove.
+-- Changes are saved as you make them.
 
 local UI = ns.UI
 local radial = ns.radial
 local WIDTH, HEIGHT = UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT
 local PAD = UI.PAD
-local LEFT_WIDTH = 232
-local CARD_HEIGHT = 52
-local PREVIEW_HEIGHT = 200
-local PREVIEW_TOP = 98 -- below the name, For, this ring's settings and the status line
+local LEFT_WIDTH = 210
+local CARD_HEIGHT = 50
+local CARD_ICONS = 8
 local RIGHT_WIDTH = WIDTH - LEFT_WIDTH - 1
+local INSPECTOR_WIDTH = 230
+local STAGE_WIDTH = RIGHT_WIDTH - INSPECTOR_WIDTH - 1
+local HEADER_HEIGHT = 50
+local PREVIEW_HEIGHT = 320
+local SELECT_WIDTH = INSPECTOR_WIDTH - 2 * UI.PAD
+local ROW_STEP = 44 -- an inspector row: its label, its dropdown under it
 
-local frame, list, right, empty, preview, view, nameBox, keyButton, deleteButton, status
-local limitChips, kindChips = {}, {}
-local sliceBar, showRow, addArea, shareButton
+local frame, list, right, empty, status, confirm
+local titleBox, keyButton, moreButton
+local preview, view, search, addButton, macroCancel, searchError
+local ringPanel, slicePanel
+local ringSelects = {}
 local showChips = {}
 local cardPool = UI.CreatePool()
-local choicePool = UI.CreatePool()
 local selectedID, selectedSlice
-local kind = "spell"
-local capturing, dragging, deleteArmed
+local capturing, dragging
+local macroMode -- the search box takes macro text (More... > Macro Text, or changing one)
+local replacing -- the slice the search box replaces (Change...), by index
 local notice -- { text, r, g, b }: something to say until another ring is picked
 local Render
 
-local KIND_ORDER = { "spell", "item", "mount", "toy", "macro", "macrotext", "marker", "ring", "nrakit" }
-local TEXT_HINTS = {
-	spell = "A spell you know",
-	item = "An item",
-	mount = "A mount you have",
-	toy = "A toy you have",
-	macro = "One of your macros",
-	macrotext = "/cast [mod:shift] Frost Nova; Blink",
-}
+local SEARCH_HINT = "Add a spell, item, mount, toy or macro..."
+local MACRO_HINT = "/cast [mod:shift] Blink; Frost Nova"
 
 local function MakeLabel(parent, text, font)
 	local label = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
@@ -49,9 +56,14 @@ local function Selected()
 	return selectedID and radial.Find(selectedID)
 end
 
+local function SelectedSliceData()
+	local ring = Selected()
+	return ring and selectedSlice and ring.slices[selectedSlice]
+end
+
 ------------------------------------------------------------------------------
--- A ring's own settings (nil: Radial Menus' setting). Each: its key, menu label, choices
--- { value, label }, the value in use (radial), and words for the summary line.
+-- A ring's own settings (nil: Radial Menus' setting, in the same words as Settings). Each: its
+-- key, label, choices { value, label }, and the value in use (radial).
 ------------------------------------------------------------------------------
 
 local SIZES = {}
@@ -60,28 +72,21 @@ for size = 70, 150, 10 do
 end
 
 local RING_SETTINGS = {
+	{ key = "stayOpen", label = "On Tap", current = radial.StaysOpen,
+		tip = "Tap the key without moving the mouse: use the tap slice, or keep the ring open to click.",
+		choices = { { false, "Use the Tap Slice" }, { true, "Keep the Ring Open" } } },
+	{ key = "keepOpen", label = "After Use", current = radial.KeepsOpen,
+		tip = "After using a slice: close, or stay open for the next (mark three in a row).",
+		choices = { { false, "Close the Ring" }, { true, "Keep the Ring Open" } } },
 	{ key = "openAt", label = "Opens", current = radial.OpenAt,
-		choices = { { "mouse", "At the Mouse" }, { "center", "In the Middle of the Screen" } },
-		words = { mouse = "opens at the mouse", center = "opens in the middle" } },
-	{ key = "stayOpen", label = "After a Tap", current = radial.StaysOpen,
-		choices = { { false, "Use the Tap Slice" }, { true, "Keep It Open" } },
-		words = { [false] = "a tap uses the tap slice", [true] = "a tap keeps it open" } },
-	{ key = "keepOpen", label = "After Using a Slice", current = radial.KeepsOpen,
-		choices = { { false, "Close the Ring" }, { true, "Keep It Open" } },
-		words = { [false] = "closes after use", [true] = "stays open after use" } },
+		tip = "Where the ring shows (you still flick from where the mouse is).",
+		choices = { { "mouse", "At the Mouse" }, { "center", "In the Middle" } } },
 	{ key = "numberKeys", label = "Number Keys", current = radial.NumberKeys,
-		choices = { { true, "On: 1 to 0 Use Slices" }, { false, "Off" } },
-		words = { [true] = "number keys", [false] = "no number keys" } },
-	{ key = "scale", label = "Size", current = radial.Scale, choices = SIZES },
+		tip = "While it's open, 1 to 9 and 0 use its first ten slices.",
+		choices = { { true, "On" }, { false, "Off" } } },
+	{ key = "scale", label = "Size", current = radial.Scale, tip = "How big the ring is.", choices = SIZES },
 }
 radial.RING_SETTINGS = RING_SETTINGS
-
-local function Words(setting, value)
-	if setting.words then
-		return setting.words[value]
-	end
-	return "size " .. tostring(value) .. "%"
-end
 
 local function ChoiceLabel(setting, value)
 	for _, choice in ipairs(setting.choices) do
@@ -92,63 +97,48 @@ local function ChoiceLabel(setting, value)
 	return tostring(value)
 end
 
--- "Opens at the mouse · a tap uses the tap slice · ...", what the ring sets itself in gold.
-function radial.RingSummary(ring)
-	local parts = {}
-	for _, setting in ipairs(RING_SETTINGS) do
-		local text = Words(setting, setting.current(ring))
-		if ring[setting.key] ~= nil then
-			text = "|cffffd100" .. text .. "|r"
+-- Who gets the ring: everyone, your class, only you (or the one it was made for elsewhere).
+local function LimitLabel(limit)
+	if not limit then
+		return "Everyone"
+	elseif limit.class then
+		local name, class = UnitClass("player")
+		if class == limit.class and name then
+			return name
 		end
-		table.insert(parts, text)
+		local localized = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[limit.class]
+		return localized or (limit.class:sub(1, 1) .. limit.class:sub(2):lower())
 	end
-	local summary = table.concat(parts, "  ·  ")
-	return summary:sub(1, 1):upper() .. summary:sub(2)
+	return "Only " .. limit.character
 end
 
--- The Ring Settings menu: a submenu per setting, Default (naming Radial Menus' own) first.
-function radial.RingSettingsMenu(root, ring)
-	for _, setting in ipairs(RING_SETTINGS) do
-		local own = ring[setting.key]
-		local label = setting.label .. ": " .. ChoiceLabel(setting, setting.current(ring))
-		local submenu = root:CreateButton(own ~= nil and ("|cffffd100" .. label .. "|r") or label)
-		submenu:CreateRadio(("Default (%s)"):format(ChoiceLabel(setting, setting.current(nil))), function()
-			return ring[setting.key] == nil
-		end, function()
-			radial.SetRingOption(ring, setting.key, nil)
-		end)
-		for _, choice in ipairs(setting.choices) do
-			submenu:CreateRadio(choice[2], function()
-				return ring[setting.key] == choice[1]
-			end, function()
-				radial.SetRingOption(ring, setting.key, choice[1])
-			end)
-		end
+local function LimitKey(limit)
+	if not limit then
+		return "everyone"
 	end
-	root:CreateDivider()
-	local reset = root:CreateButton("All to Default", function()
-		for _, setting in ipairs(RING_SETTINGS) do
-			ring[setting.key] = nil
-		end
-		radial.Changed()
-	end)
-	local any = false
-	for _, setting in ipairs(RING_SETTINGS) do
-		any = any or ring[setting.key] ~= nil
-	end
-	reset:SetEnabled(any)
+	return limit.class and ("class:" .. limit.class) or ("character:" .. limit.character)
 end
 
-local function SetStatus(text, r, g, b)
-	status:SetText(text or "")
-	status:SetTextColor(r or 0.6, g or 0.6, b or 0.6)
+local function LimitChoices(ring)
+	local _, class = UnitClass("player")
+	local limits = { false, class and { class = class } or false, { character = ns:PlayerName() } }
+	local choices, seen = {}, {}
+	for _, limit in ipairs(limits) do
+		if limit ~= false or #choices == 0 then
+			local each = limit or nil
+			table.insert(choices, { LimitKey(each), LimitLabel(each), limit = each })
+			seen[LimitKey(each)] = true
+		end
+	end
+	if ring and ring.limit and not seen[LimitKey(ring.limit)] then
+		table.insert(choices, { LimitKey(ring.limit), LimitLabel(ring.limit), limit = ring.limit })
+	end
+	return choices
 end
 
 ------------------------------------------------------------------------------
--- What you can put on a slice: suggestions as you type, and the slice a name makes.
+-- What you can put on a slice: one search for every kind, and the slice a name makes.
 ------------------------------------------------------------------------------
-
-local SpellbookSpells = radial.SpellbookSpells
 
 local function Mounts()
 	local mounts = {}
@@ -161,6 +151,9 @@ local function Mounts()
 			table.insert(mounts, { name = name, icon = icon, id = spellID, favorite = isFavorite })
 		end
 	end
+	table.sort(mounts, function(a, b)
+		return (a.favorite and 1 or 0) > (b.favorite and 1 or 0)
+	end)
 	return mounts
 end
 
@@ -218,95 +211,105 @@ local function BagItems()
 	return items
 end
 
-local function Suggest(query, entries, note)
-	return ns.notify.Suggest(query, { { entries = entries, note = note } })
-end
-
-local SUGGEST = {
-	spell = function(query)
-		return Suggest(query, SpellbookSpells(), "spell")
-	end,
-	item = function(query)
-		return ns.notify.SuggestItem(query)
-	end,
-	mount = function(query)
-		local favorites, others = {}, {}
-		for _, mount in ipairs(Mounts()) do
-			table.insert(mount.favorite and favorites or others, mount)
+-- Every kind to search, best first: { note, entries = { { name, icon, slice } } }. Items the
+-- game knows but you don't carry (Lookup's list) from 3 letters.
+local function Sources(query, ring)
+	local function Each(list, make)
+		local entries = {}
+		for _, each in ipairs(list) do
+			table.insert(entries, { name = each.name, icon = each.icon, slice = make(each) })
 		end
-		return ns.notify.Suggest(query, { { entries = favorites, note = "favourite" }, { entries = others, note = "mount" } })
-	end,
-	toy = function(query)
-		return Suggest(query, Toys(), "toy")
-	end,
-	macro = function(query)
-		return Suggest(query, Macros(), "macro")
-	end,
-}
-
-local function FindByName(entries, name)
-	local lower = name:lower()
-	for _, entry in ipairs(entries) do
-		if entry.name:lower() == lower then
-			return entry
+		return entries
+	end
+	local markers, rings, windows = {}, {}, {}
+	for _, id in ipairs({ 8, 7, 6, 5, 4, 3, 2, 1, 0 }) do
+		local slice = { kind = "marker", id = id }
+		local name, icon = radial.Describe(slice)
+		table.insert(markers, { name = name, icon = icon, slice = slice })
+	end
+	for _, other in ipairs(radial.Rings()) do
+		if other ~= ring then
+			local slice = { kind = "ring", id = other.id }
+			local _, icon = radial.Describe(slice)
+			table.insert(rings, { name = other.name, icon = icon, slice = slice })
 		end
 	end
+	for _, action in ipairs(radial.Actions()) do
+		table.insert(windows, { name = action.label, icon = action.icon, slice = { kind = "nrakit", id = action.key } })
+	end
+	local sources = {
+		{ note = "spell", entries = Each(radial.SpellbookSpells(), function(spell)
+			return { kind = "spell", id = spell.id, name = spell.name }
+		end) },
+		{ note = "mount", entries = Each(Mounts(), function(mount)
+			return { kind = "mount", id = mount.id }
+		end) },
+		{ note = "toy", entries = Each(Toys(), function(toy)
+			return { kind = "toy", id = toy.id }
+		end) },
+		{ note = "in your bags", entries = Each(BagItems(), function(item)
+			return { kind = "item", id = item.id }
+		end) },
+		{ note = "macro", entries = Each(Macros(), function(macro)
+			return { kind = "macro", name = macro.name }
+		end) },
+		{ note = "raid marker", entries = markers },
+		{ note = "ring", entries = rings },
+		{ note = "NraKit window", entries = windows },
+	}
+	if #query >= 3 and ns.itemLookup and ns.itemLookup.Search then
+		local known = {}
+		for _, match in ipairs(ns.itemLookup.Search(query, 30)) do
+			local id = match.id or match.itemID
+			if id and match.name then
+				table.insert(known, { name = match.name, icon = C_Item.GetItemIconByID(id), slice = { kind = "item", id = id } })
+			end
+		end
+		table.insert(sources, { note = "item", entries = known })
+	end
+	return sources
 end
 
--- The slice a typed name makes, or nil and what's wrong.
-local function Resolve(sliceKind, text)
+local found = {} -- [lower-case name] = slice: what the last suggestions were
+
+-- Suggestions as you type (UI.AttachAutocomplete), remembering which slice each makes.
+local function Suggestions(query)
+	if macroMode then
+		return nil
+	end
+	wipe(found)
+	local sources = Sources(query, Selected())
+	for _, source in ipairs(sources) do
+		for _, entry in ipairs(source.entries) do
+			local lower = entry.name:lower()
+			if found[lower] == nil then
+				found[lower] = entry.slice
+			end
+		end
+	end
+	return ns.notify.Suggest(query, sources)
+end
+
+-- The slice a typed name makes (any kind; the first that has it), or nil and what's wrong.
+function radial.FindSlice(text)
 	text = strtrim(text or "")
 	if text == "" then
 		return nil, "Type a name first."
 	end
-	if sliceKind == "spell" then
-		local spell = FindByName(SpellbookSpells(), text)
-		if spell then
-			return { kind = "spell", id = spell.id, name = spell.name }
-		end
-		local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(text)
-		if info and info.spellID then
-			return { kind = "spell", id = info.spellID, name = info.name }
-		end
-		return nil, ("No spell called %s in your spellbook."):format(text)
-	elseif sliceKind == "item" then
-		local item = FindByName(BagItems(), text)
-		local id = item and item.id or C_Item.GetItemInfoInstant(text)
-		if not id and ns.itemLookup and ns.itemLookup.Search then
-			for _, match in ipairs(ns.itemLookup.Search(text:lower(), 30)) do
-				if match.name and match.name:lower() == text:lower() then
-					id = match.id or match.itemID
-					break
-				end
+	local lower = text:lower()
+	for _, source in ipairs(Sources(lower, Selected())) do
+		for _, entry in ipairs(source.entries) do
+			if entry.name:lower() == lower then
+				return entry.slice
 			end
 		end
-		if id then
-			return { kind = "item", id = id }
-		end
-		return nil, ("No item called %s found."):format(text)
-	elseif sliceKind == "mount" then
-		local mount = FindByName(Mounts(), text)
-		if mount then
-			return { kind = "mount", id = mount.id }
-		end
-		return nil, ("You have no mount called %s."):format(text)
-	elseif sliceKind == "toy" then
-		local toy = FindByName(Toys(), text)
-		if toy then
-			return { kind = "toy", id = toy.id }
-		end
-		return nil, ("You have no toy called %s."):format(text)
-	elseif sliceKind == "macro" then
-		local macro = FindByName(Macros(), text)
-		if macro then
-			return { kind = "macro", name = macro.name }
-		end
-		return nil, ("You have no macro called %s."):format(text)
-	elseif sliceKind == "macrotext" then
-		return { kind = "macrotext", text = text }
 	end
+	local info = C_Spell and C_Spell.GetSpellInfo and C_Spell.GetSpellInfo(text)
+	if info and info.spellID then
+		return { kind = "spell", id = info.spellID, name = info.name }
+	end
+	return nil, ("Nothing called %s: pick one of the suggestions."):format(text)
 end
-radial.Resolve = Resolve
 
 -- What's on the cursor (dragged from the spellbook, bags, mount journal, toy box, macros) as a
 -- slice, or nil.
@@ -339,7 +342,15 @@ radial.FromCursor = FromCursor
 -- Changing the ring
 ------------------------------------------------------------------------------
 
--- A slice from the form or the cursor: it takes the selected slice's place, or goes on the end.
+local function LeaveSearchModes()
+	macroMode, replacing = false, nil
+	search:SetText("")
+	search:SetMaxLetters(120)
+	searchError:SetText("")
+end
+
+-- A slice from the search box, More... or the cursor: it replaces the one being changed (it
+-- keeps its name, icon and Show Only), or goes on the end.
 local function Put(slice)
 	local ring = Selected()
 	if not ring or not slice or (slice.kind == "ring" and slice.id == ring.id) then
@@ -350,11 +361,15 @@ local function Put(slice)
 		Render()
 		return
 	end
-	if selectedSlice and ring.slices[selectedSlice] then
-		ring.slices[selectedSlice] = slice
+	local old = replacing and ring.slices[replacing]
+	if old then
+		slice.label, slice.icon, slice.show, slice.showText = old.label, old.icon, old.show, old.showText
+		ring.slices[replacing] = slice
+		LeaveSearchModes()
 		radial.Changed()
 		return
 	end
+	LeaveSearchModes()
 	if not radial.AddSlice(ring, slice) then
 		notice = { ("A ring holds at most %d slices."):format(radial.MAX_SLICES), 1, 0.3, 0.3 }
 		Render()
@@ -369,21 +384,38 @@ local function DropCursor()
 	end
 end
 
-local function AddFromForm()
-	local slice, problem = Resolve(kind, addArea.box:GetText())
+-- Add (or Enter) in the search box.
+local function AddFromSearch()
+	local text = search:GetText() or ""
+	local slice, problem
+	if macroMode then
+		text = strtrim(text)
+		if text == "" then
+			problem = "Type the macro first."
+		else
+			slice = { kind = "macrotext", text = text }
+		end
+	else
+		slice = found[strtrim(text):lower()]
+		if not slice then
+			slice, problem = radial.FindSlice(text)
+		end
+	end
 	if not slice then
-		addArea.error:SetText(problem or "")
+		searchError:SetText(problem or "")
 		return
 	end
-	if kind == "macrotext" then
-		local label = strtrim(addArea.label:GetText() or "")
-		slice.label = label ~= "" and label or nil
-	end
-	addArea.error:SetText("")
-	addArea.box:SetText("")
-	addArea.label:SetText("")
-	addArea.box:ClearFocus()
+	search:ClearFocus()
 	Put(slice)
+end
+
+local function SetMacroMode(text)
+	macroMode = true
+	search:SetMaxLetters(255)
+	search:SetText(text or "")
+	searchError:SetText("")
+	search:SetFocus()
+	Render()
 end
 
 local function SelectSlice(index)
@@ -392,25 +424,15 @@ local function SelectSlice(index)
 		index = nil -- its slices come and go by themselves
 	end
 	selectedSlice = index
-	local slice = ring and index and ring.slices[index]
-	if slice then
-		kind = slice.kind
-		if slice.kind == "macrotext" then
-			addArea.box:SetText(slice.text or "")
-			addArea.label:SetText(slice.label or "")
-		elseif TEXT_HINTS[slice.kind] then
-			addArea.box:SetText((radial.Describe(slice)))
-		end
-	else
-		addArea.box:SetText("")
-		addArea.label:SetText("")
+	if replacing or macroMode then
+		LeaveSearchModes()
 	end
-	addArea.error:SetText("")
 	Render()
 end
 
 ------------------------------------------------------------------------------
--- The key: click, then press a key (with Alt, Ctrl, Shift) or a mouse button; right-click clears.
+-- The key: click the keycap, then press a key (with Alt, Ctrl, Shift) or a mouse button;
+-- right-click takes it off.
 ------------------------------------------------------------------------------
 
 local MODIFIERS = { LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true,
@@ -441,7 +463,7 @@ function radial.TakeKey(key)
 	StopCapture()
 end
 
--- Only while capturing (the button takes the keyboard then, out of combat).
+-- Only while capturing (the keycap takes the keyboard then, out of combat).
 local function OnKeyDown(_, key)
 	if not capturing or MODIFIERS[key] then
 		return
@@ -454,8 +476,70 @@ local function OnKeyDown(_, key)
 end
 
 ------------------------------------------------------------------------------
+-- Menus: the ring's "..." and the search's More...
+------------------------------------------------------------------------------
+
+local function AskDelete()
+	confirm:Show()
+	Render()
+end
+
+-- "...": Share in Chat, Duplicate, Delete.
+function radial.RingMenu(root, ring)
+	root:CreateButton("Share in Chat", function()
+		if ns.radialShare then
+			ns.radialShare.Link(ring)
+		end
+	end)
+	root:CreateButton("Duplicate", function()
+		local copy = radial.DuplicateRing(ring)
+		selectedID, selectedSlice = copy.id, nil
+		Render()
+	end)
+	root:CreateDivider()
+	root:CreateButton("|cffff5555Delete Ring...|r", function()
+		selectedID = ring.id
+		AskDelete()
+	end)
+end
+
+-- More...: raid markers, your other rings and NraKit's windows, one click each; Macro Text.
+function radial.MoreMenu(root, ring)
+	local function Group(label, entries)
+		local submenu = root:CreateButton(label)
+		for _, entry in ipairs(entries) do
+			submenu:CreateButton(entry.name, function()
+				Put(entry.slice)
+			end)
+		end
+		if #entries == 0 then
+			submenu:CreateTitle("None yet")
+		end
+	end
+	local sources = Sources("", ring)
+	for _, source in ipairs(sources) do
+		if source.note == "raid marker" then
+			Group("Raid Marker", source.entries)
+		elseif source.note == "ring" then
+			Group("Ring (opens it)", source.entries)
+		elseif source.note == "NraKit window" then
+			Group("NraKit Window", source.entries)
+		end
+	end
+	root:CreateDivider()
+	root:CreateButton("Macro Text...", function()
+		SetMacroMode("")
+	end)
+end
+
+------------------------------------------------------------------------------
 -- Drawing
 ------------------------------------------------------------------------------
+
+local function SetStatus(text, r, g, b)
+	status:SetText(text or "")
+	status:SetTextColor(r or 0.6, g or 0.6, b or 0.6)
+end
 
 local function RenderList()
 	cardPool:ReleaseAll()
@@ -474,15 +558,15 @@ local function RenderList()
 			new.bar:SetPoint("BOTTOMLEFT")
 			new.bar:SetWidth(3)
 			new.bar:SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.9)
+			new.key = MakeLabel(new, "", "GameFontDisableSmall")
+			new.key:SetPoint("TOPRIGHT", -8, -9)
+			new.key:SetJustifyH("RIGHT")
 			new.name = MakeLabel(new, "", "GameFontNormal")
 			new.name:SetPoint("TOPLEFT", 12, -8)
-			new.name:SetPoint("RIGHT", -70, 0)
+			new.name:SetPoint("RIGHT", new.key, "LEFT", -6, 0)
 			new.name:SetWordWrap(false)
-			new.key = MakeLabel(new, "", "GameFontDisableSmall")
-			new.key:SetPoint("TOPRIGHT", -10, -10)
-			new.key:SetJustifyH("RIGHT")
 			new.icons = {}
-			for index = 1, 9 do
+			for index = 1, CARD_ICONS do
 				local icon = new:CreateTexture(nil, "ARTWORK")
 				icon:SetSize(16, 16)
 				icon:SetPoint("BOTTOMLEFT", 12 + (index - 1) * 19, 8)
@@ -490,12 +574,14 @@ local function RenderList()
 				new.icons[index] = icon
 			end
 			new.more = MakeLabel(new, "", "GameFontDisableSmall")
-			new.more:SetPoint("BOTTOMLEFT", 12 + 9 * 19, 10)
+			new.more:SetPoint("BOTTOMLEFT", 12 + CARD_ICONS * 19, 10)
 			new:SetScript("OnClick", function(self)
-				selectedID, selectedSlice, deleteArmed, notice = self.ringID, nil, false, nil
+				selectedID, selectedSlice, notice = self.ringID, nil, nil
+				confirm:Hide()
 				if capturing then
 					StopCapture()
 				end
+				LeaveSearchModes()
 				Render()
 			end)
 			return new
@@ -509,17 +595,24 @@ local function RenderList()
 		card.name:SetText(ring.name)
 		local mine = radial.ForMe(ring)
 		card.name:SetTextColor(unpack(mine and (picked and UI.GOLD or UI.TEXT) or UI.TEXT_DIM))
-		card.key:SetText(mine and radial.KeyText(ring.key) or "Not this character")
+		card.key:SetText(mine and (ring.key and radial.KeyText(ring.key) or "") or "Not here")
+		local known = {}
+		for _, spell in ipairs(radial.SpellbookSpells()) do
+			known[spell.name] = true
+		end
 		for index, icon in ipairs(card.icons) do
 			local slice = ring.slices[index]
 			icon:SetShown(slice ~= nil)
 			if slice then
 				local _, texture = radial.Describe(slice)
 				icon:SetTexture(texture)
-				icon:SetDesaturated(not mine)
+				-- Spells this character doesn't know (left out of the ring): dimmed.
+				local here = mine and radial.Knows(slice, known)
+				icon:SetDesaturated(not here)
+				icon:SetAlpha(here and 1 or 0.4)
 			end
 		end
-		card.more:SetText(#ring.slices > #card.icons and ("+" .. (#ring.slices - #card.icons)) or
+		card.more:SetText(#ring.slices > CARD_ICONS and ("+" .. (#ring.slices - CARD_ICONS)) or
 			(#ring.slices == 0 and (ring.auto and "Fills itself" or "Empty") or ""))
 		card:Show()
 		y = y + CARD_HEIGHT + 4
@@ -532,166 +625,101 @@ local function RenderList()
 	list:SetPoint("BOTTOMRIGHT", -PAD - 4, PAD + (import and 66 or 38))
 end
 
-local function LimitLabel(limit)
-	if not limit then
-		return "Everyone"
-	elseif limit.class then
-		local name, class = UnitClass("player")
-		if class == limit.class and name then
-			return name
-		end
-		local localized = LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[limit.class]
-		return localized or (limit.class:sub(1, 1) .. limit.class:sub(2):lower())
+local function RenderHeader(ring)
+	if not titleBox:HasFocus() then
+		titleBox:SetText(ring.name)
 	end
-	return "Only " .. limit.character
-end
-
-local function MyLimits()
-	local _, class = UnitClass("player")
-	return { false, class and { class = class } or false, { character = ns:PlayerName() } }
-end
-
-local function SameLimit(a, b)
-	if not a or not b then
-		return not a and not b
-	end
-	return a.class == b.class and a.character == b.character
-end
-
-local function RenderLimits(ring)
-	local anchor = right.forLabel
-	for index, limit in ipairs(MyLimits()) do
-		local chip = limitChips[index]
-		chip.limit = limit or nil
-		local text = LimitLabel(limit or nil)
-		chip.text:SetText(text)
-		chip:SetWidth(chip.text:GetStringWidth() + 20)
-		chip:SetSelected(SameLimit(ring.limit, limit or nil))
-		chip:ClearAllPoints()
-		chip:SetPoint("LEFT", anchor, "RIGHT", anchor == right.forLabel and 10 or 4, 0)
-		chip:Show()
-		anchor = chip
-	end
-	-- Made on another character: theirs, still picked.
-	local other = limitChips[4]
-	local isOther = ring.limit ~= nil
-	for index = 1, 3 do
-		isOther = isOther and not limitChips[index].isSelected
-	end
-	other:SetShown(isOther)
-	if isOther then
-		other.text:SetText(LimitLabel(ring.limit))
-		other:SetWidth(other.text:GetStringWidth() + 20)
-		other:SetSelected(true)
-		other:ClearAllPoints()
-		other:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
-	end
-end
-
-local function RenderAddArea(ring)
-	addArea:SetShown(not ring.auto)
-	if ring.auto then
-		choicePool:ReleaseAll()
-		return
-	end
-	local slice = selectedSlice and ring.slices[selectedSlice]
-	addArea.title:SetText(slice and "Change This Slice" or "Add a Slice")
-	for _, chip in pairs(kindChips) do
-		chip:SetSelected(chip.kind == kind)
-	end
-	local typed = TEXT_HINTS[kind] ~= nil
-	addArea.box:SetShown(typed)
-	addArea.button:SetShown(typed)
-	addArea.box:SetHint(TEXT_HINTS[kind])
-	addArea.box:SetWidth(kind == "macrotext" and 260 or 300)
-	addArea.box:SetMaxLetters(kind == "macrotext" and 255 or 120)
-	addArea.label:SetShown(kind == "macrotext")
-	addArea.button.text:SetText(slice and "Change" or "Add")
-	addArea.button:ClearAllPoints()
-	addArea.button:SetPoint("LEFT", kind == "macrotext" and addArea.label or addArea.box, "RIGHT", 6, 0)
-	addArea.button:SetEnabled(#ring.slices < radial.MAX_SLICES or slice ~= nil)
-	addArea.suggestions:Hide()
-	-- Markers, rings and NraKit's windows: one click each.
-	choicePool:ReleaseAll()
-	addArea.none:Hide()
-	if typed then
-		return
-	end
-	local choices = {}
-	if kind == "marker" then
-		for _, id in ipairs({ 8, 7, 6, 5, 4, 3, 2, 1, 0 }) do
-			table.insert(choices, { kind = "marker", id = id })
-		end
-	elseif kind == "ring" then
-		for _, other in ipairs(radial.Rings()) do
-			if other ~= ring then
-				table.insert(choices, { kind = "ring", id = other.id })
-			end
-		end
-		addArea.none:SetShown(#choices == 0)
+	if capturing then
+		keyButton.text:SetText("Press a key...")
+		keyButton.text:SetTextColor(unpack(UI.GOLD))
+	elseif ring.key then
+		keyButton.text:SetText(radial.KeyText(ring.key))
+		keyButton.text:SetTextColor(unpack(UI.TEXT))
 	else
-		for _, action in ipairs(radial.Actions()) do
-			table.insert(choices, { kind = "nrakit", id = action.key })
-		end
+		keyButton.text:SetText("Set a Key")
+		keyButton.text:SetTextColor(unpack(UI.ACCENT))
 	end
-	local x, y = 0, 0
-	for _, choice in ipairs(choices) do
-		local chip = choicePool:Acquire("choice", function()
-			local new = UI.CreateFlatButton(addArea, "", 24)
-			new:SetScript("OnClick", function(self)
-				Put({ kind = self.choice.kind, id = self.choice.id })
-			end)
-			return new
-		end)
-		chip.choice = choice
-		local name, icon = radial.Describe(choice)
-		UI.SetButtonIcon(chip, icon, name, 16)
-		if x + chip:GetWidth() > RIGHT_WIDTH - 2 * PAD then
-			x, y = 0, y + 28
-		end
-		chip:ClearAllPoints()
-		chip:SetPoint("TOPLEFT", addArea.kindRow, "BOTTOMLEFT", x, -8 - y)
-		chip:Show()
-		x = x + chip:GetWidth() + 4
+	keyButton:SetWidth(math.max(90, keyButton.text:GetStringWidth() + 28))
+	confirm.text:SetText(("Delete %s? This can't be undone."):format(ring.name))
+end
+
+local function RenderStatus(ring)
+	if notice then
+		SetStatus(unpack(notice))
+	elseif capturing then
+		SetStatus("Press the key for this ring (with Alt, Ctrl or Shift if you like), or a mouse button. Esc cancels.")
+	elseif InCombatLockdown() or radial.IsPending() then
+		SetStatus("In combat: changes apply when you leave combat.", 1, 0.6, 0.2)
+	elseif not ring.key then
+		SetStatus("No key yet: click Set a Key to use this ring.", 1, 0.6, 0.2)
+	elseif not radial.ForMe(ring) then
+		SetStatus("This character doesn't get this ring (see For).", 1, 0.6, 0.2)
+	elseif radial.KeyBinding(ring.key) then
+		SetStatus(("While NraKit has %s, it doesn't do %s."):format(radial.KeyText(ring.key), radial.KeyBinding(ring.key)))
+	else
+		SetStatus("")
 	end
+end
+
+local function RenderSearch(ring)
+	local auto = ring.auto ~= nil
+	search:SetShown(not auto)
+	addButton:SetShown(not auto)
+	right.more:SetShown(not auto)
+	right.autoNote:SetShown(auto)
+	local old = replacing and ring.slices[replacing]
+	if macroMode then
+		search:SetHint(MACRO_HINT)
+	elseif old then
+		search:SetHint(("Change %s to..."):format((radial.Describe(old))))
+	else
+		search:SetHint(SEARCH_HINT)
+	end
+	addButton.text:SetText(old and "Change" or "Add")
+	addButton:SetEnabled(old ~= nil or #ring.slices < radial.MAX_SLICES)
+	macroCancel:SetShown(macroMode or old ~= nil)
 end
 
 local AUTO_HINTS = {
 	questItems = "Fills itself: the quest items in your bags you can use, and items that start a quest. They come and go as you loot and hand in.",
 }
 
-local function RenderSliceBar(ring)
-	local slice = selectedSlice and ring.slices[selectedSlice]
-	sliceBar.hint:SetShown(slice == nil)
-	sliceBar.picked:SetShown(slice ~= nil)
-	if ring.auto then
-		sliceBar.hint:SetText(AUTO_HINTS[ring.auto] or "Fills itself.")
-		return
+local function RenderRingPanel(ring)
+	for _, select in ipairs(ringSelects) do
+		select:Refresh()
+		local own = select.setting and ring[select.setting.key] ~= nil
+		select.text:SetTextColor(unpack(own and UI.GOLD or UI.TEXT))
 	end
-	if not slice then
-		sliceBar.hint:SetText(#ring.slices == 0
-			and "Add slices below, or drop spells, items, mounts and toys on the ring."
-			or "Click a slice to change it, drag it round to move it. Drop spells, items, mounts and toys on the ring to add them.")
-		return
+	local any = false
+	for _, setting in ipairs(RING_SETTINGS) do
+		any = any or ring[setting.key] ~= nil
 	end
-	local name, icon = radial.Describe(slice)
-	sliceBar.icon:SetTexture(icon)
-	sliceBar.name:SetText(name)
-	local info = radial.KINDS[slice.kind]
-	sliceBar.kind:SetText(info and info.label or "")
-	UI.SetChipChecked(sliceBar.quick, ring.quick == selectedSlice)
+	ringPanel.reset:SetShown(any)
+	ringPanel.note:SetText(ring.auto and AUTO_HINTS[ring.auto] or
+		(#ring.slices == 0 and "Add slices with the search under the ring, or drop spells, items, mounts and toys on it."
+			or "Click a slice to change it; drag it round to move it."))
 end
 
--- Show Only for the picked slice: chips (one of each pair), or OPie's own condition.
-local function RenderShowRow(ring)
-	local slice = selectedSlice and ring.slices[selectedSlice]
-	showRow:SetShown(slice ~= nil)
-	if not slice then
-		return
+local function RenderSlicePanel(ring, slice)
+	local name, icon = radial.Describe(slice)
+	slicePanel.icon:SetTexture(icon)
+	slicePanel.name:SetText(name)
+	local info = radial.KINDS[slice.kind]
+	local what = info and info.label or ""
+	if slice.kind == "ring" then
+		what = "Ring: let go on it to open it"
+	elseif slice.kind == "spell" and not radial.Knows(slice) then
+		what = "Spell, not known here: left out"
 	end
+	slicePanel.kind:SetText(what)
+	UI.SetChipChecked(slicePanel.tap, ring.quick == selectedSlice)
+	if not slicePanel.label:HasFocus() then
+		slicePanel.label:SetText(slice.label or "")
+	end
+	slicePanel.iconReset:SetShown(slice.icon ~= nil)
 	local opie = type(slice.showText) == "string" and slice.showText ~= ""
-	showRow.opie:SetShown(opie)
-	showRow.clear:SetShown(opie)
+	slicePanel.opie:SetShown(opie)
+	slicePanel.opieClear:SetShown(opie)
 	for _, chip in ipairs(showChips) do
 		chip:SetShown(not opie)
 		if not opie then
@@ -699,7 +727,7 @@ local function RenderShowRow(ring)
 		end
 	end
 	if opie then
-		showRow.opie:SetText("OPie's condition: " .. slice.showText)
+		slicePanel.opie:SetText("OPie's condition: " .. slice.showText)
 	end
 end
 
@@ -710,48 +738,20 @@ local function RenderRing()
 	if not ring then
 		return
 	end
-	if not nameBox:HasFocus() then
-		nameBox:SetText(ring.name)
-	end
-	if capturing then
-		keyButton.text:SetText("Press a key...")
-		keyButton:SetSelected(true)
-	else
-		keyButton.text:SetText(ring.key and ("Key: " .. radial.KeyText(ring.key)) or "Set a Key")
-		keyButton:SetSelected(ring.key == nil)
-	end
-	deleteButton.text:SetText(deleteArmed and "Click Again to Delete" or "Delete Ring")
-	deleteButton:SetWidth(deleteButton.text:GetStringWidth() + 20)
-	RenderLimits(ring)
-	right.summary:SetText(radial.RingSummary(ring))
-
-	-- What to know: in combat, no key, a key the game uses for something else.
-	if notice then
-		SetStatus(unpack(notice))
-	elseif capturing then
-		SetStatus("Press the key for this ring (with Alt, Ctrl or Shift if you like), or a mouse button. Esc cancels.")
-	elseif InCombatLockdown() or radial.IsPending() then
-		SetStatus("In combat: changes apply when you leave combat.", 1, 0.6, 0.2)
-	elseif not ring.key then
-		SetStatus("No key yet: set one to use this ring.", 1, 0.6, 0.2)
-	elseif not radial.ForMe(ring) then
-		SetStatus("This character doesn't get this ring.", 1, 0.6, 0.2)
-	elseif radial.KeyBinding(ring.key) then
-		SetStatus(("While NraKit's ring is on it, %s doesn't do %s."):format(radial.KeyText(ring.key),
-			radial.KeyBinding(ring.key)))
-	else
-		SetStatus("")
-	end
-
+	RenderHeader(ring)
+	RenderStatus(ring)
+	RenderSearch(ring)
 	view:SetRing(ring)
-	local scale = math.min(1, (PREVIEW_HEIGHT - 10) / radial.ViewSize(#ring.slices))
-	view:SetScale(scale)
+	view:SetScale(math.min(1, (PREVIEW_HEIGHT - 10) / radial.ViewSize(view.places)))
 	view:SetSelected(selectedSlice)
-	preview.emptyText:SetShown(#ring.slices == 0)
-	preview.emptyText:SetText(ring.auto and "Nothing to use right now" or "Empty ring")
-	RenderSliceBar(ring)
-	RenderShowRow(ring)
-	RenderAddArea(ring)
+	local slice = SelectedSliceData()
+	ringPanel:SetShown(slice == nil)
+	slicePanel:SetShown(slice ~= nil)
+	if slice then
+		RenderSlicePanel(ring, slice)
+	else
+		RenderRingPanel(ring)
+	end
 end
 
 Render = function()
@@ -764,6 +764,10 @@ Render = function()
 	if not selectedID and radial.Rings()[1] then
 		selectedID = radial.Rings()[1].id
 	end
+	local ring = Selected()
+	if ring and selectedSlice and not ring.slices[selectedSlice] then
+		selectedSlice = nil
+	end
 	RenderList()
 	RenderRing()
 end
@@ -772,7 +776,7 @@ end
 -- Window
 ------------------------------------------------------------------------------
 
--- Dragging a slice round the preview: the place it would go lights up.
+-- Dragging a slice round the preview: the place it would go (the ghost's place is the end).
 local function DragTarget()
 	local ring = Selected()
 	if not ring then
@@ -784,15 +788,14 @@ local function DragTarget()
 	if not cx then
 		return nil
 	end
-	local index = radial.Pick(x / scale - cx, y / scale - cy, #ring.slices, 0)
-	return index > 0 and index or nil
+	local index = radial.Pick(x / scale - cx, y / scale - cy, view.places, 0)
+	if index < 1 then
+		return nil
+	end
+	return math.min(index, #ring.slices)
 end
 
-local function CreateWindow()
-	frame = UI.CreateWindow("NraKitRingsFrame", "Radial Menus", WIDTH, HEIGHT, 0, "rings")
-	local body = frame.body
-
-	-- Left: the rings.
+local function CreateLeft(body)
 	local left = CreateFrame("Frame", nil, body)
 	left:SetPoint("TOPLEFT")
 	left:SetPoint("BOTTOMLEFT")
@@ -812,10 +815,11 @@ local function CreateWindow()
 	newRing:SetPoint("TOPRIGHT", -PAD, -PAD)
 	newRing:SetScript("OnClick", function()
 		local ring = radial.NewRing()
-		selectedID, selectedSlice, kind = ring.id, nil, "spell"
+		selectedID, selectedSlice, notice = ring.id, nil, nil
+		LeaveSearchModes()
 		Render()
-		nameBox:SetFocus()
-		nameBox:HighlightText()
+		titleBox:SetFocus()
+		titleBox:HighlightText()
 	end)
 
 	list = UI.CreateScrollArea(left)
@@ -828,7 +832,7 @@ local function CreateWindow()
 		ns:OpenSettings("Radial Menus", "radialMenus")
 	end)
 	list.settings:SetScript("OnEnter", function(self)
-		UI.ShowTooltip(self, "Settings", "Radial Menus' settings: how every ring opens and behaves, unless a ring has its own (Ring Settings).")
+		UI.ShowTooltip(self, "Settings", "Radial Menus' settings: how every ring opens and behaves, unless a ring has its own (in gold, beside the ring).")
 	end)
 	list.settings:SetScript("OnLeave", GameTooltip_Hide)
 	list.import = UI.CreateFlatButton(left, "Import from OPie", 24)
@@ -853,32 +857,69 @@ local function CreateWindow()
 		end
 		Render()
 	end)
+end
 
-	-- Nothing picked (no rings).
-	empty = MakeLabel(body, "Make a ring with New Ring.", "GameFontDisable")
-	empty:SetPoint("CENTER", LEFT_WIDTH / 2, 0)
-
-	-- Right: the ring.
-	right = CreateFrame("Frame", nil, body)
-	right:SetPoint("TOPLEFT", LEFT_WIDTH + 1, 0)
-	right:SetPoint("BOTTOMRIGHT")
-
-	nameBox = UI.CreateTextBox(right, 190, "Ring name")
-	nameBox:SetPoint("TOPLEFT", PAD, -PAD)
-	nameBox:SetMaxLetters(40)
-	local function SaveName()
+local function CreateHeader()
+	-- The ring's name, as the title (Enter or clicking away saves it).
+	titleBox = CreateFrame("EditBox", nil, right)
+	titleBox:SetSize(260, 30)
+	titleBox:SetPoint("TOPLEFT", PAD, -PAD + 2)
+	titleBox:SetAutoFocus(false)
+	titleBox:SetFontObject("GameFontNormalLarge")
+	titleBox:SetTextColor(unpack(UI.GOLD))
+	titleBox:SetMaxLetters(40)
+	titleBox:SetTextInsets(6, 6, 0, 0)
+	local titleBg = titleBox:CreateTexture(nil, "BACKGROUND")
+	titleBg:SetAllPoints()
+	titleBg:SetColorTexture(1, 1, 1, 0.04)
+	titleBg:Hide()
+	local function SaveName(self)
 		local ring = Selected()
-		local name = strtrim(nameBox:GetText() or "")
+		local name = strtrim(self:GetText() or "")
 		if ring and name ~= "" and name ~= ring.name then
 			radial.Rename(ring, name)
 		end
 	end
-	nameBox:HookScript("OnEditFocusLost", SaveName)
-	nameBox:HookScript("OnEnterPressed", SaveName)
+	titleBox:SetScript("OnEnterPressed", function(self)
+		self:ClearFocus()
+	end)
+	titleBox:SetScript("OnEscapePressed", function(self)
+		local ring = Selected()
+		self:SetText(ring and ring.name or "")
+		self:ClearFocus()
+	end)
+	titleBox:SetScript("OnEditFocusLost", function(self)
+		titleBg:Hide()
+		SaveName(self)
+	end)
+	titleBox:SetScript("OnEditFocusGained", function()
+		titleBg:Show()
+	end)
+	titleBox:SetScript("OnEnter", function()
+		titleBg:Show()
+	end)
+	titleBox:SetScript("OnLeave", function(self)
+		titleBg:SetShown(self:HasFocus())
+	end)
 
-	keyButton = UI.CreateFlatButton(right, "Set a Key", 24)
-	keyButton:SetWidth(170)
-	keyButton:SetPoint("LEFT", nameBox, "RIGHT", 8, 0)
+	-- The key, as a keycap.
+	keyButton = CreateFrame("Button", nil, right)
+	keyButton:SetHeight(26)
+	keyButton:SetPoint("LEFT", titleBox, "RIGHT", 10, 0)
+	local keyBg = keyButton:CreateTexture(nil, "BACKGROUND")
+	keyBg:SetAllPoints()
+	keyBg:SetColorTexture(1, 1, 1, 0.08)
+	UI.AddBorder(keyButton)
+	local keyShine = keyButton:CreateTexture(nil, "BORDER")
+	keyShine:SetPoint("BOTTOMLEFT", 1, 1)
+	keyShine:SetPoint("BOTTOMRIGHT", -1, 1)
+	keyShine:SetHeight(3)
+	keyShine:SetColorTexture(0, 0, 0, 0.35)
+	local keyHighlight = keyButton:CreateTexture(nil, "HIGHLIGHT")
+	keyHighlight:SetAllPoints()
+	keyHighlight:SetColorTexture(1, 1, 1, 0.06)
+	keyButton.text = keyButton:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	keyButton.text:SetPoint("CENTER", 0, 1)
 	keyButton:RegisterForClicks("LeftButtonUp", "RightButtonUp", "MiddleButtonUp", "Button4Up", "Button5Up")
 	keyButton:SetScript("OnClick", function(self, mouseButton)
 		local ring = Selected()
@@ -912,7 +953,7 @@ local function CreateWindow()
 	-- wouldn't close the window).
 	keyButton:EnableKeyboard(false)
 	keyButton:SetScript("OnEnter", function(self)
-		UI.ShowTooltip(self, "Ring Key", "Click, then press the key (or Mouse Button 4 or 5, or the middle button) that opens this ring. Right-click to take the key off.")
+		UI.ShowTooltip(self, "Ring Key", "Click, then press the key that opens this ring (with Alt, Ctrl or Shift if you like), or Mouse Button 4, 5 or the middle one. Right-click to take the key off.")
 	end)
 	keyButton:SetScript("OnLeave", GameTooltip_Hide)
 	keyButton:HookScript("OnHide", function()
@@ -922,83 +963,73 @@ local function CreateWindow()
 		end
 	end)
 
-	deleteButton = UI.CreateFlatButton(right, "Delete Ring", 24)
-	deleteButton:SetPoint("TOPRIGHT", -PAD, -PAD)
-	deleteButton:SetScript("OnClick", function()
-		local ring = Selected()
-		if not ring then
-			return
-		end
-		if not deleteArmed then
-			deleteArmed = true
-			Render()
-			C_Timer.After(3, function()
-				deleteArmed = false
-				Render()
-			end)
-			return
-		end
-		deleteArmed = false
-		selectedID, selectedSlice = nil, nil
-		radial.DeleteRing(ring.id)
-	end)
-
-	shareButton = UI.CreateFlatButton(right, "Share in Chat", 24)
-	shareButton:SetPoint("RIGHT", deleteButton, "LEFT", -6, 0)
-	shareButton:SetScript("OnClick", function()
-		local ring = Selected()
-		if ring and ns.radialShare then
-			ns.radialShare.Link(ring)
-		end
-	end)
-	shareButton:SetScript("OnEnter", function(self)
-		UI.ShowTooltip(self, "Share in Chat", "Puts a link to this ring in your chat box. Others with NraKit click it to see the ring and add it (the rings inside it come too). Its key and who gets it stay yours.")
-	end)
-	shareButton:SetScript("OnLeave", GameTooltip_Hide)
-
-	right.forLabel = MakeLabel(right, "For", "GameFontNormalSmall")
-	right.forLabel:SetPoint("TOPLEFT", PAD + 2, -PAD - 40)
-	right.forLabel:SetTextColor(unpack(UI.TEXT_DIM))
-	for index = 1, 4 do
-		local chip = UI.CreateFlatButton(right, "", 22)
-		chip:SetScript("OnClick", function(self)
-			local ring = Selected()
-			if ring and index <= 3 then
-				radial.SetLimit(ring, self.limit)
-			end
-		end)
-		limitChips[index] = chip
-	end
-
-	status = MakeLabel(right, "", "GameFontDisableSmall")
-	-- This ring's own settings: a line saying how it behaves (its own in gold), and Ring
-	-- Settings, a menu with each one (Default: the feature's, named).
-	right.summary = MakeLabel(right, "", "GameFontHighlightSmall")
-	right.summary:SetPoint("TOPLEFT", PAD + 2, -PAD - 66)
-	right.summary:SetPoint("RIGHT", -PAD, 0)
-	right.summary:SetWordWrap(false)
-	local settingsButton = UI.CreateFlatButton(right, "Ring Settings", 22)
-	settingsButton:SetPoint("TOPRIGHT", -PAD, -PAD - 34)
-	settingsButton:SetScript("OnClick", function(self)
+	-- "...": Share in Chat, Duplicate, Delete.
+	moreButton = UI.CreateFlatButton(right, "...", 26)
+	moreButton:SetWidth(34)
+	moreButton:SetPoint("TOPRIGHT", -PAD, -PAD)
+	moreButton:SetScript("OnClick", function(self)
 		local ring = Selected()
 		if ring then
 			MenuUtil.CreateContextMenu(self, function(_, root)
-				radial.RingSettingsMenu(root, ring)
+				radial.RingMenu(root, ring)
 			end)
 		end
 	end)
-	settingsButton:SetScript("OnEnter", function(self)
-		UI.ShowTooltip(self, "Ring Settings", "How this ring opens and behaves. Default follows Radial Menus' settings; what this ring sets itself shows in gold.")
+	moreButton:SetScript("OnEnter", function(self)
+		UI.ShowTooltip(self, "More", "Share in Chat, Duplicate, Delete Ring.")
 	end)
-	settingsButton:SetScript("OnLeave", GameTooltip_Hide)
+	moreButton:SetScript("OnLeave", GameTooltip_Hide)
 
-	status:SetPoint("TOPLEFT", PAD + 2, -PAD - 82)
+	local line = right:CreateTexture(nil, "BORDER")
+	line:SetColorTexture(unpack(UI.EDGE))
+	line:SetPoint("TOPLEFT", 0, -HEADER_HEIGHT)
+	line:SetPoint("TOPRIGHT", 0, -HEADER_HEIGHT)
+	line:SetHeight(1)
+
+	-- Deleting asks here first, in place of the status line.
+	confirm = CreateFrame("Frame", nil, right)
+	confirm:SetPoint("TOPLEFT", 0, -HEADER_HEIGHT - 1)
+	confirm:SetPoint("RIGHT", -INSPECTOR_WIDTH - 1, 0)
+	confirm:SetHeight(32)
+	confirm:SetFrameLevel(right:GetFrameLevel() + 20)
+	local confirmBg = confirm:CreateTexture(nil, "BACKGROUND")
+	confirmBg:SetAllPoints()
+	confirmBg:SetColorTexture(0.5, 0.1, 0.1, 0.35)
+	confirm.text = MakeLabel(confirm, "", "GameFontHighlightSmall")
+	confirm.text:SetPoint("LEFT", PAD, 0)
+	local keep = UI.CreateFlatButton(confirm, "Keep", 22)
+	keep:SetPoint("RIGHT", -PAD, 0)
+	keep:SetScript("OnClick", function()
+		confirm:Hide()
+	end)
+	local delete = UI.CreateFlatButton(confirm, "Delete", 22)
+	delete:SetPoint("RIGHT", keep, "LEFT", -6, 0)
+	delete.text:SetTextColor(1, 0.4, 0.4)
+	delete:SetScript("OnClick", function()
+		local ring = Selected()
+		confirm:Hide()
+		if ring then
+			selectedID, selectedSlice = nil, nil
+			radial.DeleteRing(ring.id)
+		end
+	end)
+	confirm:Hide()
+end
+
+local function CreateStage()
+	local stage = CreateFrame("Frame", nil, right)
+	stage:SetPoint("TOPLEFT", 0, -HEADER_HEIGHT - 1)
+	stage:SetPoint("BOTTOMLEFT")
+	stage:SetWidth(STAGE_WIDTH)
+
+	status = MakeLabel(stage, "", "GameFontDisableSmall")
+	status:SetPoint("TOPLEFT", PAD + 2, -10)
 	status:SetPoint("RIGHT", -PAD, 0)
 	status:SetWordWrap(true)
 
-	-- The preview: the ring itself. Drop things on it to add them.
-	preview = CreateFrame("Button", nil, right)
-	preview:SetPoint("TOPLEFT", 0, -PAD - PREVIEW_TOP)
+	-- The ring itself. Drop things on it to add them; click the middle to let go of a slice.
+	preview = CreateFrame("Button", nil, stage)
+	preview:SetPoint("TOPLEFT", 0, -28)
 	preview:SetPoint("RIGHT")
 	preview:SetHeight(PREVIEW_HEIGHT)
 	preview:SetScript("OnReceiveDrag", DropCursor)
@@ -1011,9 +1042,19 @@ local function CreateWindow()
 	end)
 	view = radial.CreateRingView(preview, {
 		editable = true,
+		ghost = true,
+		onGhost = function()
+			if GetCursorInfo() then
+				DropCursor()
+			else
+				search:SetFocus()
+			end
+		end,
+		onGhostEnter = function(ghost)
+			UI.ShowTooltip(ghost, "Add a Slice", "Type its name under the ring, or drop a spell, item, mount or toy here.")
+		end,
 		onClick = function(index)
 			if GetCursorInfo() then
-				selectedSlice = nil
 				DropCursor()
 				return
 			end
@@ -1051,21 +1092,16 @@ local function CreateWindow()
 			if not data or dragging then
 				return
 			end
-			local name = radial.Describe(data)
-			local info = radial.KINDS[data.kind]
-			local text = (info and info.label or "") .. (ring.quick == index and ", the tap slice" or "")
-			if data.kind == "ring" then
-				text = text .. "\nLet go on it to open that ring, then click one of its slices."
-			end
-			if not radial.Knows(data) then
-				text = text .. "\nThis character doesn't know it: it's left out of the ring."
-			end
+			GameTooltip:SetOwner(slice, "ANCHOR_RIGHT")
+			radial.SetTooltip(GameTooltip, data)
 			local only = radial.ConditionWords(data)
 			if only then
-				text = text .. "\nShows only: " .. only
+				GameTooltip:AddLine("Shows only: " .. only, 1, 0.82, 0)
 			end
-			text = text .. "\nClick to change it, drag it round to move it."
-			UI.ShowTooltip(slice, name, text)
+			if ring.quick == index then
+				GameTooltip:AddLine("The tap slice", 1, 0.82, 0)
+			end
+			GameTooltip:Show()
 		end,
 		onLeave = GameTooltip_Hide,
 	})
@@ -1078,75 +1114,293 @@ local function CreateWindow()
 			end
 		end
 	end)
-	preview.emptyText = MakeLabel(preview, "Empty ring", "GameFontDisable")
-	preview.emptyText:SetPoint("CENTER")
 
-	-- The slice picked on the preview: it, Tap Slice, Remove. Otherwise a hint.
-	sliceBar = CreateFrame("Frame", nil, right)
-	sliceBar:SetPoint("TOPLEFT", PAD, -PAD - PREVIEW_TOP - PREVIEW_HEIGHT - 4)
-	sliceBar:SetPoint("RIGHT", -PAD, 0)
-	sliceBar:SetHeight(30)
-	local barBg = sliceBar:CreateTexture(nil, "BACKGROUND")
-	barBg:SetAllPoints()
-	barBg:SetColorTexture(1, 1, 1, 0.04)
-	sliceBar.hint = MakeLabel(sliceBar, "", "GameFontDisableSmall")
-	sliceBar.hint:SetPoint("LEFT", 10, 0)
-	sliceBar.hint:SetPoint("RIGHT", -10, 0)
-	sliceBar.picked = CreateFrame("Frame", nil, sliceBar)
-	sliceBar.picked:SetAllPoints()
-	sliceBar.icon = sliceBar.picked:CreateTexture(nil, "ARTWORK")
-	sliceBar.icon:SetSize(22, 22)
-	sliceBar.icon:SetPoint("LEFT", 6, 0)
-	sliceBar.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
-	sliceBar.name = MakeLabel(sliceBar.picked, "", "GameFontNormal")
-	sliceBar.name:SetPoint("LEFT", sliceBar.icon, "RIGHT", 8, 0)
-	sliceBar.kind = MakeLabel(sliceBar.picked, "", "GameFontDisableSmall")
-	sliceBar.kind:SetPoint("LEFT", sliceBar.name, "RIGHT", 8, 0)
-	local done = UI.CreateFlatButton(sliceBar.picked, "Done", 22)
-	done:SetPoint("RIGHT", -4, 0)
-	done:SetScript("OnClick", function()
+	-- One search for every kind: Enter or Add puts the one named on the ring.
+	search = UI.CreateTextBox(stage, STAGE_WIDTH - 2 * PAD - 70, SEARCH_HINT)
+	radial.searchBox = search
+	search:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", PAD, -8)
+	-- Enter adds what's typed (a suggestion picked with the arrows is added by picking it).
+	search:SetScript("OnEnterPressed", function()
+		if strtrim(search:GetText() or "") ~= "" then
+			AddFromSearch()
+		end
+	end)
+	search:HookScript("OnEscapePressed", function()
+		if macroMode or replacing then
+			LeaveSearchModes()
+			Render()
+		end
+	end)
+	UI.AttachAutocomplete(search, Suggestions, function()
+		AddFromSearch()
+	end)
+	addButton = UI.CreateFlatButton(stage, "Add", 24)
+	addButton:SetWidth(64)
+	addButton:SetSelected(true)
+	addButton:SetPoint("LEFT", search, "RIGHT", 6, 0)
+	addButton:SetScript("OnClick", AddFromSearch)
+	searchError = MakeLabel(stage, "", "GameFontNormalSmall")
+	searchError:SetTextColor(1, 0.3, 0.3)
+	searchError:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 2, -6)
+	right.more = UI.CreateFlatButton(stage, "More: Raid Markers, Rings, NraKit, Macro Text...", 20)
+	right.more:SetPoint("TOPLEFT", search, "BOTTOMLEFT", 0, -24)
+	right.more:SetScript("OnClick", function(self)
+		local ring = Selected()
+		if ring then
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				radial.MoreMenu(root, ring)
+			end)
+		end
+	end)
+	macroCancel = UI.CreateFlatButton(stage, "Cancel", 20)
+	macroCancel:SetPoint("LEFT", right.more, "RIGHT", 6, 0)
+	macroCancel:SetScript("OnClick", function()
+		LeaveSearchModes()
+		Render()
+	end)
+	right.autoNote = MakeLabel(stage, "Its slices come and go by themselves.", "GameFontDisableSmall")
+	right.autoNote:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", PAD + 2, -12)
+end
+
+-- A row of the inspector: its label, its dropdown under it (the full width: "Default (Keep the
+-- Ring Open)" fits).
+local function Row(parent, y, label, select)
+	local caption = MakeLabel(parent, label, "GameFontNormalSmall")
+	caption:SetPoint("TOPLEFT", PAD, y)
+	caption:SetTextColor(unpack(UI.TEXT))
+	select:SetPoint("TOPLEFT", PAD, y - 15)
+	return caption
+end
+
+local function CreateInspector()
+	local inspector = CreateFrame("Frame", nil, right)
+	inspector:SetPoint("TOPRIGHT", 0, -HEADER_HEIGHT - 1)
+	inspector:SetPoint("BOTTOMRIGHT")
+	inspector:SetWidth(INSPECTOR_WIDTH)
+	local bg = inspector:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(1, 1, 1, 0.02)
+	UI.AddLine(inspector, "LEFT")
+
+	-- The ring: who gets it, and its own settings (Default: Radial Menus').
+	ringPanel = CreateFrame("Frame", nil, inspector)
+	ringPanel:SetAllPoints()
+	local title = MakeLabel(ringPanel, "RING", "GameFontNormalSmall")
+	title:SetPoint("TOPLEFT", PAD, -PAD)
+	title:SetTextColor(unpack(UI.TEXT_DIM))
+	local forSelect = UI.CreateChoiceSelect(ringPanel, {
+		width = SELECT_WIDTH,
+		choices = function()
+			return LimitChoices(Selected())
+		end,
+		get = function()
+			local ring = Selected()
+			return LimitKey(ring and ring.limit)
+		end,
+		set = function(value)
+			local ring = Selected()
+			if not ring then
+				return
+			end
+			for _, choice in ipairs(LimitChoices(ring)) do
+				if choice[1] == value then
+					radial.SetLimit(ring, choice.limit)
+				end
+			end
+		end,
+	})
+	Row(ringPanel, -PAD - 22, "For", forSelect)
+	table.insert(ringSelects, forSelect)
+	local y = -PAD - 22 - ROW_STEP
+	for _, setting in ipairs(RING_SETTINGS) do
+		local select = UI.CreateChoiceSelect(ringPanel, {
+			width = SELECT_WIDTH,
+			choices = function()
+				local choices = { { "default", ("Default (%s)"):format(ChoiceLabel(setting, setting.current(nil))) } }
+				for _, choice in ipairs(setting.choices) do
+					table.insert(choices, choice)
+				end
+				return choices
+			end,
+			get = function()
+				local ring = Selected()
+				if not ring or ring[setting.key] == nil then
+					return "default"
+				end
+				return ring[setting.key]
+			end,
+			set = function(value)
+				local ring = Selected()
+				if ring then
+					radial.SetRingOption(ring, setting.key, value ~= "default" and value or nil)
+				end
+			end,
+		})
+		select.setting = setting
+		local caption = Row(ringPanel, y, setting.label, select)
+		-- What it means, on the label.
+		local hit = CreateFrame("Frame", nil, ringPanel)
+		hit:SetAllPoints(caption)
+		hit:EnableMouse(true)
+		hit:SetScript("OnEnter", function(self)
+			UI.ShowTooltip(self, setting.label, setting.tip .. " Default follows Radial Menus' settings.")
+		end)
+		hit:SetScript("OnLeave", GameTooltip_Hide)
+		table.insert(ringSelects, select)
+		y = y - ROW_STEP
+	end
+	ringPanel.reset = UI.CreateFlatButton(ringPanel, "Reset to Defaults", 20)
+	ringPanel.reset:SetPoint("TOPRIGHT", -PAD, y + 4)
+	ringPanel.reset:SetScript("OnClick", function()
+		local ring = Selected()
+		if ring then
+			for _, setting in ipairs(RING_SETTINGS) do
+				ring[setting.key] = nil
+			end
+			radial.Changed()
+		end
+	end)
+	ringPanel.note = MakeLabel(ringPanel, "", "GameFontDisableSmall")
+	ringPanel.note:SetPoint("TOPLEFT", PAD, y - 26)
+	ringPanel.note:SetPoint("RIGHT", -PAD, 0)
+	ringPanel.note:SetSpacing(2)
+
+	-- A slice: change it, its name and icon, Show Only, tap slice, remove.
+	slicePanel = CreateFrame("Frame", nil, inspector)
+	slicePanel:SetAllPoints()
+	slicePanel:Hide()
+	local sliceTitle = MakeLabel(slicePanel, "SLICE", "GameFontNormalSmall")
+	sliceTitle:SetPoint("TOPLEFT", PAD, -PAD)
+	sliceTitle:SetTextColor(unpack(UI.TEXT_DIM))
+	local back = UI.CreateFlatButton(slicePanel, "Done", 20)
+	back:SetPoint("TOPRIGHT", -PAD, -PAD + 4)
+	back:SetScript("OnClick", function()
 		SelectSlice(nil)
 	end)
-	local remove = UI.CreateFlatButton(sliceBar.picked, "Remove", 22)
-	remove:SetPoint("RIGHT", done, "LEFT", -4, 0)
+	slicePanel.icon = slicePanel:CreateTexture(nil, "ARTWORK")
+	slicePanel.icon:SetSize(32, 32)
+	slicePanel.icon:SetPoint("TOPLEFT", PAD, -PAD - 22)
+	slicePanel.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	slicePanel.name = MakeLabel(slicePanel, "", "GameFontNormal")
+	slicePanel.name:SetPoint("TOPLEFT", slicePanel.icon, "TOPRIGHT", 8, -1)
+	slicePanel.name:SetPoint("RIGHT", -PAD, 0)
+	slicePanel.name:SetWordWrap(false)
+	slicePanel.kind = MakeLabel(slicePanel, "", "GameFontDisableSmall")
+	slicePanel.kind:SetPoint("TOPLEFT", slicePanel.name, "BOTTOMLEFT", 0, -3)
+	slicePanel.kind:SetPoint("RIGHT", -PAD, 0)
+
+	local change = UI.CreateFlatButton(slicePanel, "Change...", 22)
+	change:SetPoint("TOPLEFT", PAD, -PAD - 64)
+	change:SetWidth(96)
+	change:SetScript("OnClick", function()
+		local slice = SelectedSliceData()
+		if not slice then
+			return
+		end
+		replacing = selectedSlice
+		if slice.kind == "macrotext" then
+			SetMacroMode(slice.text)
+		else
+			macroMode = false
+			search:SetText("")
+			search:SetFocus()
+			Render()
+		end
+	end)
+	change:SetScript("OnEnter", function(self)
+		UI.ShowTooltip(self, "Change", "Type what it should be in the box under the ring (it keeps its name, icon and Show Only).")
+	end)
+	change:SetScript("OnLeave", GameTooltip_Hide)
+	local remove = UI.CreateFlatButton(slicePanel, "Remove", 22)
+	remove:SetPoint("LEFT", change, "RIGHT", 6, 0)
+	remove:SetPoint("RIGHT", -PAD, 0)
+	remove.text:SetTextColor(1, 0.45, 0.45)
 	remove:SetScript("OnClick", function()
 		local ring = Selected()
 		if ring and selectedSlice then
 			local index = selectedSlice
 			selectedSlice = nil
+			LeaveSearchModes()
 			radial.RemoveSlice(ring, index)
 		end
 	end)
-	sliceBar.quick = UI.CreateFlatButton(sliceBar.picked, "Tap Slice", 22)
-	sliceBar.quick:SetPoint("RIGHT", remove, "LEFT", -4, 0)
-	sliceBar.quick:SetScript("OnClick", function()
+
+	slicePanel.tap = UI.CreateFlatButton(slicePanel, "Tap Slice", 22)
+	slicePanel.tap:SetPoint("TOPLEFT", change, "BOTTOMLEFT", 0, -8)
+	slicePanel.tap:SetScript("OnClick", function()
 		local ring = Selected()
 		if ring and selectedSlice then
 			radial.SetTapSlice(ring, ring.quick ~= selectedSlice and selectedSlice or nil)
 		end
 	end)
-	sliceBar.quick:SetScript("OnEnter", function(self)
+	slicePanel.tap:SetScript("OnEnter", function(self)
 		UI.ShowTooltip(self, "Tap Slice", "Tap the ring's key without moving the mouse to use this one (or click the middle of a ring kept open). Marked with a gold dot.")
 	end)
-	sliceBar.quick:SetScript("OnLeave", GameTooltip_Hide)
+	slicePanel.tap:SetScript("OnLeave", GameTooltip_Hide)
 
-	-- Show Only: two rows of chips, one of each pair (click it again for either).
-	showRow = CreateFrame("Frame", nil, right)
-	showRow:SetPoint("TOPLEFT", sliceBar, "BOTTOMLEFT", 0, -6)
-	showRow:SetPoint("RIGHT", -PAD, 0)
-	showRow:SetHeight(50)
-	local showLabel = MakeLabel(showRow, "Show Only", "GameFontNormalSmall")
-	showLabel:SetPoint("TOPLEFT", 2, -5)
-	showLabel:SetTextColor(unpack(UI.TEXT_DIM))
-	showLabel:SetWidth(70)
-	local column, rowAnchor = 0, nil
-	for groupIndex, group in ipairs(radial.CONDITIONS) do
+	local nameCaption = MakeLabel(slicePanel, "Name", "GameFontNormalSmall")
+	nameCaption:SetPoint("TOPLEFT", PAD, -PAD - 128)
+	slicePanel.label = UI.CreateTextBox(slicePanel, INSPECTOR_WIDTH - 2 * PAD, "Its own name (optional)")
+	slicePanel.label:SetPoint("TOPLEFT", nameCaption, "BOTTOMLEFT", 0, -4)
+	slicePanel.label:SetMaxLetters(40)
+	local function SaveLabel(self)
+		local slice = SelectedSliceData()
+		local text = strtrim(self:GetText() or "")
+		if slice and (text ~= "" and text or nil) ~= slice.label then
+			slice.label = text ~= "" and text or nil
+			radial.Changed()
+		end
+	end
+	slicePanel.label:HookScript("OnEditFocusLost", SaveLabel)
+	slicePanel.label:HookScript("OnEnterPressed", SaveLabel)
+
+	local iconCaption = MakeLabel(slicePanel, "Icon", "GameFontNormalSmall")
+	iconCaption:SetPoint("TOPLEFT", slicePanel.label, "BOTTOMLEFT", 0, -8)
+	slicePanel.iconBox = UI.CreateTextBox(slicePanel, INSPECTOR_WIDTH - 2 * PAD, "Use the icon of a spell or item")
+	slicePanel.iconBox:SetPoint("TOPLEFT", iconCaption, "BOTTOMLEFT", 0, -4)
+	-- Suggestions: your spells and what's in your bags; picking one takes its icon.
+	local icons = {}
+	UI.AttachAutocomplete(slicePanel.iconBox, function(query)
+		wipe(icons)
+		local spells = radial.SpellbookSpells()
+		local items = BagItems()
+		for _, each in ipairs(spells) do
+			icons[each.name:lower()] = icons[each.name:lower()] or each.icon
+		end
+		for _, each in ipairs(items) do
+			icons[each.name:lower()] = icons[each.name:lower()] or each.icon
+		end
+		return ns.notify.Suggest(query, { { entries = spells, note = "spell" }, { entries = items, note = "in your bags" } })
+	end, function(text)
+		local slice = SelectedSliceData()
+		local icon = icons[text:lower()]
+		if slice and icon then
+			slice.icon = icon
+			slicePanel.iconBox:SetText("")
+			slicePanel.iconBox:ClearFocus()
+			radial.Changed()
+		end
+	end)
+	slicePanel.iconReset = UI.CreateFlatButton(slicePanel, "Its Own Icon", 18)
+	slicePanel.iconReset:SetPoint("TOPRIGHT", slicePanel.iconBox, "BOTTOMRIGHT", 0, -4)
+	slicePanel.iconReset:SetScript("OnClick", function()
+		local slice = SelectedSliceData()
+		if slice then
+			slice.icon = nil
+			radial.Changed()
+		end
+	end)
+
+	local showCaption = MakeLabel(slicePanel, "Show Only", "GameFontNormalSmall")
+	showCaption:SetPoint("TOPLEFT", slicePanel.iconBox, "BOTTOMLEFT", 0, -28)
+	local rowY = 0
+	for _, group in ipairs(radial.CONDITIONS) do
+		local previous
 		for _, choice in ipairs({ group[1], group[2] }) do
-			local chip = UI.CreateFlatButton(showRow, choice[2], 22)
+			local chip = UI.CreateFlatButton(slicePanel, choice[2], 20)
 			chip.group, chip.value = group.key, choice[1]
 			chip:SetScript("OnClick", function(self)
-				local ring = Selected()
-				local slice = ring and selectedSlice and ring.slices[selectedSlice]
+				local slice = SelectedSliceData()
 				if not slice then
 					return
 				end
@@ -1158,82 +1412,51 @@ local function CreateWindow()
 				radial.Changed()
 			end)
 			UI.SetChipChecked(chip, false)
-			if column == 0 then
-				chip:SetPoint("TOPLEFT", 74, groupIndex <= 2 and 0 or -26)
+			if previous then
+				chip:SetPoint("LEFT", previous, "RIGHT", 4, 0)
 			else
-				chip:SetPoint("LEFT", rowAnchor, "RIGHT", 4, 0)
+				chip:SetPoint("TOPLEFT", showCaption, "BOTTOMLEFT", 0, -4 - rowY)
 			end
-			rowAnchor = chip
-			column = (column + 1) % 4
+			previous = chip
 			table.insert(showChips, chip)
 		end
+		rowY = rowY + 24
 	end
-	showRow.opie = MakeLabel(showRow, "", "GameFontHighlightSmall")
-	showRow.opie:SetPoint("TOPLEFT", 74, -5)
-	showRow.clear = UI.CreateFlatButton(showRow, "Remove Condition", 22)
-	showRow.clear:SetPoint("LEFT", showRow.opie, "RIGHT", 8, 0)
-	showRow.clear:SetScript("OnClick", function()
-		local ring = Selected()
-		local slice = ring and selectedSlice and ring.slices[selectedSlice]
+	slicePanel.opie = MakeLabel(slicePanel, "", "GameFontHighlightSmall")
+	slicePanel.opie:SetPoint("TOPLEFT", showCaption, "BOTTOMLEFT", 0, -6)
+	slicePanel.opie:SetPoint("RIGHT", -PAD, 0)
+	slicePanel.opieClear = UI.CreateFlatButton(slicePanel, "Remove Condition", 20)
+	slicePanel.opieClear:SetPoint("TOPLEFT", slicePanel.opie, "BOTTOMLEFT", 0, -6)
+	slicePanel.opieClear:SetScript("OnClick", function()
+		local slice = SelectedSliceData()
 		if slice then
 			slice.showText = nil
 			radial.Changed()
 		end
 	end)
+end
 
-	-- Add a Slice (Change This Slice while one is picked).
-	addArea = CreateFrame("Frame", nil, right)
-	addArea:SetPoint("TOPLEFT", showRow, "BOTTOMLEFT", 0, -6)
-	addArea:SetPoint("BOTTOMRIGHT", -PAD, PAD)
-	addArea.title = MakeLabel(addArea, "Add a Slice", "GameFontNormal")
-	addArea.title:SetPoint("TOPLEFT", 2, 0)
-	addArea.title:SetTextColor(unpack(UI.ACCENT))
-	addArea.kindRow = CreateFrame("Frame", nil, addArea)
-	addArea.kindRow:SetPoint("TOPLEFT", 0, -20)
-	addArea.kindRow:SetSize(10, 22)
-	local anchor
-	for _, key in ipairs(KIND_ORDER) do
-		local chip = UI.CreateFlatButton(addArea, radial.KINDS[key].label, 22)
-		chip.kind = key
-		chip:SetScript("OnClick", function(self)
-			kind = self.kind
-			addArea.error:SetText("")
-			if not selectedSlice then
-				addArea.box:SetText("")
-			end
-			Render()
-		end)
-		if anchor then
-			chip:SetPoint("LEFT", anchor, "RIGHT", 4, 0)
-		else
-			chip:SetPoint("LEFT", addArea.kindRow, "LEFT", 0, 0)
-		end
-		kindChips[key] = chip
-		anchor = chip
-	end
-	addArea.box = UI.CreateTextBox(addArea, 300, "")
-	addArea.box:SetPoint("TOPLEFT", addArea.kindRow, "BOTTOMLEFT", 0, -10)
-	addArea.box:HookScript("OnEnterPressed", AddFromForm)
-	addArea.suggestions = UI.AttachAutocomplete(addArea.box, function(query)
-		local suggest = SUGGEST[kind]
-		return suggest and suggest(query)
-	end)
-	addArea.label = UI.CreateTextBox(addArea, 130, "Its name (optional)")
-	addArea.label:SetPoint("LEFT", addArea.box, "RIGHT", 6, 0)
-	addArea.label:SetMaxLetters(40)
-	addArea.button = UI.CreateFlatButton(addArea, "Add", 24)
-	addArea.button:SetWidth(80)
-	addArea.button:SetSelected(true)
-	addArea.button:SetScript("OnClick", AddFromForm)
-	addArea.none = MakeLabel(addArea, "Make another ring first: then it can go on this one.", "GameFontDisableSmall")
-	addArea.none:SetPoint("TOPLEFT", addArea.kindRow, "BOTTOMLEFT", 2, -12)
-	addArea.error = MakeLabel(addArea, "", "GameFontNormalSmall")
-	addArea.error:SetTextColor(1, 0.3, 0.3)
-	addArea.error:SetPoint("TOPLEFT", addArea.box, "BOTTOMLEFT", 2, -6)
+local function CreateWindow()
+	frame = UI.CreateWindow("NraKitRingsFrame", "Radial Menus", WIDTH, HEIGHT, 0, "rings")
+	local body = frame.body
+	CreateLeft(body)
+
+	-- Nothing picked (no rings).
+	empty = MakeLabel(body, "Make a ring with New Ring.", "GameFontDisable")
+	empty:SetPoint("CENTER", LEFT_WIDTH / 2, 0)
+
+	right = CreateFrame("Frame", nil, body)
+	right:SetPoint("TOPLEFT", LEFT_WIDTH + 1, 0)
+	right:SetPoint("BOTTOMRIGHT")
+	CreateHeader()
+	CreateStage()
+	CreateInspector()
 
 	frame:HookScript("OnShow", Render)
 	frame:HookScript("OnHide", function()
-		selectedSlice, dragging, deleteArmed = nil, nil, false
+		selectedSlice, dragging = nil, nil
+		confirm:Hide()
+		LeaveSearchModes()
 		if ns.notify and ns.notify.ReleaseSuggestions then
 			ns.notify.ReleaseSuggestions()
 		end

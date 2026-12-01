@@ -30,32 +30,40 @@ local module = {
 	default = false,
 	stage = "beta",
 	debugName = "rings",
+	-- The same settings, in the same words, as a ring's own in the ring editor (each ring can
+	-- have its own; these are what Default means there).
 	options = {
 		{
-			key = "radialMenusOpenAt",
-			header = "Using Rings",
+			key = "radialMenusOnTap",
+			header = "When You Tap the Key",
 			type = "choice",
-			name = "Open rings",
-			description = "Where a ring shows: at the mouse, or in the middle of the screen (you still flick from where the mouse is). A ring can have its own (the ring editor).",
+			name = "On tap",
+			description = "Tap a ring's key without moving the mouse: use its tap slice (the gold dot), or keep the ring open to click a slice (the middle is the tap slice; right-click or Esc closes it).",
+			default = "slice",
+			choices = { { "slice", "Use the Tap Slice" }, { "open", "Keep the Ring Open" } },
+		},
+		{
+			key = "radialMenusAfterUse",
+			header = "After Using a Slice",
+			type = "choice",
+			name = "After use",
+			description = "Close the ring, or keep it open to use another (mark three targets in a row); right-click or Esc closes it.",
+			default = "close",
+			choices = { { "close", "Close the Ring" }, { "open", "Keep the Ring Open" } },
+		},
+		{
+			key = "radialMenusOpenAt",
+			header = "While a Ring Is Open",
+			type = "choice",
+			name = "Opens",
+			description = "Where a ring shows: at the mouse, or in the middle of the screen (you still flick from where the mouse is).",
 			default = "mouse",
 			choices = { { "mouse", "At the Mouse" }, { "center", "In the Middle of the Screen" } },
 		},
 		{
-			key = "radialMenusStayOpen",
-			name = "Keep a ring open after a tap",
-			description = "Tap a ring's key without moving the mouse and the ring stays: click a slice to use it, or the middle for its tap slice. Right-click or Esc closes it. Off: a tap uses the tap slice. A ring can have its own (the ring editor).",
-			default = false,
-		},
-		{
-			key = "radialMenusKeepAfterUse",
-			name = "Keep a ring open after using a slice",
-			description = "Use a slice and the ring stays, to use another (mark three targets in a row); Esc or right-click closes it. A ring can have its own (the ring editor).",
-			default = false,
-		},
-		{
 			key = "radialMenusNumberKeys",
 			name = "Number keys use slices",
-			description = "While a ring is open, 1 to 9 and 0 use its first ten slices (numbered on the ring), instead of your action bar. A ring can have its own (the ring editor).",
+			description = "1 to 9 and 0 use the ring's first ten slices (numbered on it), instead of your action bar.",
 			default = true,
 		},
 		{
@@ -69,7 +77,7 @@ local module = {
 			header = "Look",
 			type = "number",
 			name = "Size",
-			description = "How big rings are. A ring can have its own (the ring editor).",
+			description = "How big rings are.",
 			default = 100, min = 70, max = 150, step = 5, format = "%d%%",
 		},
 		{
@@ -248,6 +256,39 @@ local function DropSlice(ring, index)
 end
 
 -- The ring goes, and so do the slices in other rings that opened it.
+local function Copy(value)
+	if type(value) ~= "table" then
+		return value
+	end
+	local copy = {}
+	for key, each in pairs(value) do
+		copy[key] = Copy(each)
+	end
+	return copy
+end
+
+-- A copy of the ring ("Target Markers Copy"), without its key.
+function radial.DuplicateRing(ring)
+	local data = Data()
+	local copy = Copy(ring)
+	copy.id, copy.key = data.nextID, nil
+	data.nextID = data.nextID + 1
+	local taken = {}
+	for _, each in ipairs(data.rings) do
+		taken[each.name] = true
+	end
+	local name, number = ring.name .. " Copy", 2
+	while taken[name] do
+		name = ("%s Copy %d"):format(ring.name, number)
+		number = number + 1
+	end
+	copy.name = name
+	local _, index = radial.Find(ring.id)
+	table.insert(data.rings, (index or #data.rings) + 1, copy)
+	Changed()
+	return copy
+end
+
 function radial.DeleteRing(id)
 	local _, index = radial.Find(id)
 	if not index then
@@ -790,7 +831,7 @@ function radial.StaysOpen(ring)
 	if ring and ring.stayOpen ~= nil then
 		return ring.stayOpen
 	end
-	return ns:GetValue("radialMenusStayOpen") == true
+	return ns:GetValue("radialMenusOnTap") == "open"
 end
 
 -- After using a slice: stays open for the next (Target Markers: mark three in a row).
@@ -798,7 +839,7 @@ function radial.KeepsOpen(ring)
 	if ring and ring.keepOpen ~= nil then
 		return ring.keepOpen
 	end
-	return ns:GetValue("radialMenusKeepAfterUse") == true
+	return ns:GetValue("radialMenusAfterUse") == "open"
 end
 
 -- While it's open, 1-9 and 0 use its first ten slices.
@@ -1243,18 +1284,32 @@ end)
 -- Keys
 ------------------------------------------------------------------------------
 
--- "ALT-Q" as the game writes it in Key Bindings ("Alt-Q", "Mouse Button 4").
+-- A key as it reads on a keycap: "ALT-Q" -> "Alt + Q", "BUTTON4" -> "Mouse 4".
+local KEY_NAMES = { ALT = "Alt", CTRL = "Ctrl", SHIFT = "Shift", META = "Cmd", BUTTON3 = "Middle Mouse",
+	BUTTON4 = "Mouse 4", BUTTON5 = "Mouse 5" }
+
 function radial.KeyText(key)
 	if not key then
 		return "No Key"
 	end
-	if GetBindingText then
-		local text = GetBindingText(key)
-		if type(text) == "string" and text ~= "" then
-			return text
+	local parts, rest = {}, key
+	while true do
+		local modifier, after = rest:match("^(%u+)%-(.+)$")
+		if not modifier or not (modifier == "ALT" or modifier == "CTRL" or modifier == "SHIFT" or modifier == "META") then
+			break
 		end
+		table.insert(parts, KEY_NAMES[modifier])
+		rest = after
 	end
-	return key
+	local base = KEY_NAMES[rest]
+	if not base and GetBindingText then
+		base = GetBindingText(rest)
+	end
+	if type(base) ~= "string" or base == "" then
+		base = rest
+	end
+	table.insert(parts, #base == 1 and base:upper() or base)
+	return table.concat(parts, " + ")
 end
 
 -- What the key does in the game's own bindings (its name), if anything.
@@ -1433,6 +1488,18 @@ local HELP = {
 		"/nra rings - open the ring editor",
 	},
 }
+
+-- The tap and after-use settings were checkboxes (Keep a ring open after a tap / after using a
+-- slice): now choices, as in the ring editor.
+function module:Migrate(db)
+	if db.radialMenusStayOpen ~= nil and db.radialMenusOnTap == nil then
+		db.radialMenusOnTap = db.radialMenusStayOpen and "open" or "slice"
+	end
+	if db.radialMenusKeepAfterUse ~= nil and db.radialMenusAfterUse == nil then
+		db.radialMenusAfterUse = db.radialMenusKeepAfterUse and "open" or "close"
+	end
+	db.radialMenusStayOpen, db.radialMenusKeepAfterUse = nil, nil
+end
 
 function module:OnInitialize()
 	CreateSecureFrames()

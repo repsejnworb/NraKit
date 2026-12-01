@@ -221,9 +221,8 @@ are welcome (`/nra debug rings`, then `/nra debug copy`, shows what it did).*
 **Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the
 mouse toward a slice and **let go** to use it. Works in combat.
 
-- Let go without moving to use the ring's **tap slice** (a gold dot). Or turn on **Keep a ring open
-  after a tap**: tap the key and the ring stays, to be clicked (the middle is the tap slice;
-  right-click or Esc closes it).
+- **On tap:** let go without moving to use the ring's **tap slice** (a gold dot), or keep the ring
+  open to be clicked (the middle is the tap slice; right-click or Esc closes it).
 - Comes with a **Target Markers** ring: the skull on top, the others round it, and a tap clears the
   target's marker. And a **Trade Skills** ring: every profession's window (Disenchant, a campfire, Find
   Minerals and Find Herbs, and Forever's camp skills too), each character seeing only the ones it knows. Give them a key to use them.
@@ -232,23 +231,29 @@ mouse toward a slice and **let go** to use it. Works in combat.
   in (out of combat: in combat the ring stays as it was until it ends).
 - **Spells you don't know** are left out of the live ring (any rank counts), so one ring fits all your
   characters. The editor still shows them.
-- **The editor** (`/nra rings`) shows the ring itself. **Drop** spells, items, mounts, toys and macros on
-  it, **drag** a slice round to move it, click one to change it, make it the tap slice or remove it.
-  Or pick a kind and type a name, with **suggestions as you type**. Raid markers and **NraKit's own
-  windows** (Farm Goals, Notifications...) are one click each, and **Macro Text** takes any macro line.
+- **The editor** (`/nra rings`): the ring's name and its key (a keycap: click it, press the key), and
+  the ring itself, big, with a **"+"** where the next slice goes.
+  - **One search** under the ring finds spells, items, mounts, toys, macros, raid markers, your other
+    rings and **NraKit's own windows** (Farm Goals, Notifications...), saying what each is. **More...**
+    has markers, rings and windows to click, and **Macro Text** for any macro line.
+  - **Drop** spells, items, mounts, toys and macros on the ring, and **drag** a slice round to move it.
+  - Beside it, the **inspector**: the ring's own settings, or, with a slice clicked, that slice: change
+    it (it keeps its name, icon and Show Only), give it a name or the icon of a spell or item, Show
+    Only, make it the tap slice, remove it.
+  - **...** has Share in Chat, Duplicate and Delete (it asks first).
 - **Rings inside rings:** put one of your rings on another. Let go on it and that ring opens in its
   place, to click one of its slices.
 - **Show Only:** a slice can show only in or out of combat, in a group or solo, mounted or not,
   indoors or outdoors. It's checked each time the ring opens; the others close up round the gap.
 - **Share in Chat** puts a link to the ring in your chat box. Others with NraKit click it to see the
   ring (and every slice, macros in full) and add it, with the rings inside it. Your key stays yours.
-- A ring can be for **everyone**, **one class** or **one character**. Its key can have Alt, Ctrl or
+- A ring can be **for** everyone, one class or one character. Its key can have Alt, Ctrl or
   Shift, or be a mouse button (4, 5 or the middle one); NraKit says when it replaces one of the game's
   bindings.
-- **Keep it open after use:** use a slice and the ring stays for the next (mark three targets in a
-  row); Esc or right-click closes it. For every ring, or each its own.
+- **After use:** close the ring, or keep it open for the next (mark three targets in a row); Esc or
+  right-click closes it.
 - **Number keys:** while a ring is open, 1 to 9 and 0 use its first ten slices (numbered on the ring),
-  instead of your action bar. Can be turned off, for every ring or one.
+  instead of your action bar.
 - **Tooltips** of the slice you point at show beside the ring, and slices turn **red** out of range of
   your target and **blue** when you're short of mana or rage, as action bars do.
 - Spells cast your **highest rank**. Cooldowns sweep round each slice (in combat the game hides the
@@ -256,11 +261,11 @@ mouse toward a slice and **let go** to use it. Works in combat.
 - **Import from OPie** (with OPie loaded) copies the rings you made there: spells, items, mounts,
   toys, macros, macro text, raid markers, rings inside rings and their show-when conditions. OPie's
   own special slices are left out (it says which). Unbind them in OPie so the keys are NraKit's.
-- Settings: open at the mouse or in the middle of the screen, keep open after a tap or after use,
-  number keys, tooltips, size and cooldown numbers. **Each ring can have its own** opening place, tap,
-  after use, number keys and size: **Ring Settings** in the editor, with a line under the ring's name
-  saying how it behaves (what it sets itself in gold). Default follows the settings.
-  `/nra preview rings` shows one in the middle of the screen.
+- **Settings** (also the button under the rings): on tap, after use, where rings open, number keys,
+  tooltips, size and cooldown numbers. **Each ring can have its own** on tap, after use, opening
+  place, number keys and size, in the editor's inspector: **Default** follows Settings (and says what
+  that is), and what a ring sets itself shows in gold. `/nra preview rings` shows one in the middle
+  of the screen.
 
 [Back to the overview](#features-at-a-glance)
 

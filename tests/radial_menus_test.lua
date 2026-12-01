@@ -262,7 +262,7 @@ return {
 		end)
 
 		t.test("Keep a ring open after a tap: click a slice, the middle, or right-click to close", function()
-			ns:SetSetting("radialMenusStayOpen", true)
+			ns:SetSetting("radialMenusOnTap", "open")
 			t.equal(UseRing("ALT-R", 0, 0), nil, "a tap uses nothing")
 			t.ok(catcher:IsShown() and anchor:IsShown(), "the ring stays, waiting for a click")
 			t.equal(catcher.bound.ESCAPE, "RightButton", "Esc closes it")
@@ -278,7 +278,7 @@ return {
 			UseRing("ALT-R", 0, 0)
 			t.equal(UseRing("ALT-R", 0, 100), nil, "its key again closes it")
 			t.ok(not anchor:IsShown(), "closed")
-			ns:SetSetting("radialMenusStayOpen", false)
+			ns:SetSetting("radialMenusOnTap", "slice")
 			t.equal(UseRing("ALT-R", 0, 100).marker, 8, "off again: flick works as before")
 		end)
 
@@ -296,9 +296,9 @@ return {
 			t.equal(UseRing("ALT-R", 0, 25).action, "clear", "kept-open off for this ring, though the setting is on")
 			radial.SetRingOption(markers, "scale", nil)
 			radial.SetRingOption(markers, "stayOpen", nil)
-			ns:SetSetting("radialMenusStayOpen", true)
+			ns:SetSetting("radialMenusOnTap", "open")
 			t.ok(radial.StaysOpen(markers), "no setting of its own: the feature's")
-			ns:SetSetting("radialMenusStayOpen", false)
+			ns:SetSetting("radialMenusOnTap", "slice")
 			radial.SetRingOption(markers, "openAt", "center")
 			t.ok(wow.secure.executed[#wow.secure.executed].body:find("ring.center = true", 1, true), "opens in the middle")
 			radial.SetRingOption(markers, "openAt", nil)
@@ -546,14 +546,18 @@ return {
 		-- The editor
 		------------------------------------------------------------------------
 
-		local function AddBox()
+		local function Search()
+			return radial.searchBox
+		end
+		local function Suggested()
+			local items = {}
 			for _, frame in ipairs(wow.frames) do
-				local hint = rawget(frame, "hint")
-				if frame.kind == "EditBox" and wow.visible(frame) and type(hint) == "table"
-					and rawget(hint, "text") == "A spell you know" then
-					return frame
+				local item = rawget(frame, "item")
+				if type(item) == "table" and wow.visible(frame) then
+					items[item.text] = item.note
 				end
 			end
+			return items
 		end
 		local function Selected()
 			for _, ring in ipairs(radial.Rings()) do
@@ -562,8 +566,17 @@ return {
 				end
 			end
 		end
+		local function Shown(text)
+			return wow.findAll(function(frame)
+				local value = rawget(frame, "text")
+				if type(value) == "table" then
+					value = rawget(value, "text")
+				end
+				return type(value) == "string" and value:find(text, 1, true) and wow.visible(frame)
+			end)[1]
+		end
 
-		t.test("New Ring, then add a spell by name with suggestions", function()
+		t.test("New Ring, then one search for every kind: spells, markers, NraKit's windows...", function()
 			ns:OpenRings(true)
 			t.ok(NraKitRingsFrame:IsShown(), "the editor opens")
 			-- Esc closes it: nothing in it takes the keyboard (until you set a key).
@@ -574,37 +587,58 @@ return {
 			t.ok(wow.click("New Ring"), "New Ring")
 			local ring = Selected()
 			t.ok(ring, "made")
-			local box = AddBox()
-			t.ok(box, "a spell box")
+			local box = Search()
+			t.ok(box, "the search box under the ring")
 			box:SetFocus()
 			wow.type(box, "fro")
-			local items = {}
-			for _, frame in ipairs(wow.frames) do
-				local item = rawget(frame, "item")
-				if type(item) == "table" and wow.visible(frame) then
-					items[item.text] = true
-				end
-			end
-			t.ok(items["Frostbolt"] and items["Frost Nova"], "your spells suggested")
+			local items = Suggested()
+			t.equal(items["Frostbolt"], "spell", "your spells, saying what they are")
+			t.ok(items["Frost Nova"], "both")
+			wow.type(box, "sku")
+			t.equal(Suggested()["Skull"], "raid marker", "raid markers too")
+			wow.type(box, "radial")
+			t.equal(Suggested()["Radial Menus"], "NraKit window", "and NraKit's windows")
 			wow.type(box, "Frostbolt")
 			t.ok(wow.click("Add"), "Add")
 			t.equal(#ring.slices, 1, "added")
 			t.equal(ring.slices[1].id, 116, "Frostbolt")
-			wow.type(box, "Not A Spell")
+			wow.type(box, "skull")
+			box.scripts.OnEnterPressed(box)
+			t.equal(ring.slices[2].kind, "marker", "Enter adds too, any kind")
+			wow.type(box, "Not A Thing")
 			wow.click("Add")
-			t.equal(#ring.slices, 1, "a name that isn't a spell isn't added")
+			t.equal(#ring.slices, 2, "a name that's nothing isn't added")
+			t.ok(Shown("Nothing called Not A Thing"), "and it says so")
+			radial.RemoveSlice(ring, 2)
+		end)
+
+		t.test("More...: markers, rings, NraKit's windows and Macro Text", function()
+			local ring = Selected()
+			local root = wow.newMenu()
+			radial.MoreMenu(root, ring)
+			local markers = wow.menuEntry(root.entries, "Raid Marker")
+			t.ok(markers and wow.menuEntry(markers.entries, "Skull"), "raid markers")
+			local rings = wow.menuEntry(root.entries, "Ring (opens it)")
+			t.ok(rings and wow.menuEntry(rings.entries, "Target Markers"), "your other rings")
+			t.equal(wow.menuEntry(rings.entries, "New Ring"), nil, "not this one")
+			wow.menuEntry(root.entries, "Macro Text...").onClick()
+			local box = Search()
+			t.equal(rawget(box.hint, "text"), "/cast [mod:shift] Blink; Frost Nova", "the box takes a macro now")
+			wow.type(box, "/cast Blink")
+			wow.click("Add")
+			t.equal(ring.slices[#ring.slices].text, "/cast Blink", "added")
+			t.equal(rawget(Search().hint, "text"), "Add a spell, item, mount, toy or macro...", "back to searching")
+			radial.RemoveSlice(ring, #ring.slices)
 		end)
 
 		t.test("drop things on the ring to add them", function()
 			local ring = Selected()
 			cursor = { "spell", 2, "spell", 1953 }
-			radial.FromCursor()
-			local slice = radial.FromCursor()
-			t.equal(slice.id, 1953, "a spell from the spellbook")
+			t.equal(radial.FromCursor().id, 1953, "a spell from the spellbook")
 			cursor = { "item", 6948 }
 			t.equal(radial.FromCursor().kind, "item", "an item from the bags")
 			cursor = { "spell", 2, "spell", 1953 }
-			-- The preview takes the drop.
+			-- The ring takes the drop.
 			for _, frame in ipairs(wow.frames) do
 				if frame.scripts.OnReceiveDrag and wow.visible(frame) then
 					frame.scripts.OnReceiveDrag(frame)
@@ -616,18 +650,45 @@ return {
 			t.equal(cursor, nil, "the cursor is empty again")
 		end)
 
-		t.test("tap slice, move and remove", function()
+		t.test("a slice picked: the inspector shows it; change it, name it, make it the tap slice", function()
 			local ring = Selected()
-			radial.SetTapSlice(ring, 2)
+			local slice = radial.display -- (the live ring isn't the editor's)
+			local editorSlice
+			for _, frame in ipairs(wow.frames) do
+				if rawget(frame, "place") == 2 and frame.scripts.OnClick and wow.visible(frame) then
+					editorSlice = frame
+				end
+			end
+			t.ok(editorSlice, "the editor's second slice")
+			editorSlice.scripts.OnClick(editorSlice, "LeftButton")
+			t.ok(Shown("SLICE"), "the slice's panel")
+			t.ok(Shown("Blink"), "its name")
+			t.ok(wow.click("Tap Slice"), "Tap Slice")
+			t.equal(ring.quick, 2, "it's the tap slice")
+			t.ok(wow.click("Change..."), "Change...")
+			local box = Search()
+			t.ok(rawget(box.hint, "text"):find("Change Blink to", 1, true), "the box says what it changes")
+			wow.type(box, "Frost Nova")
+			wow.click("Change")
+			t.equal(ring.slices[2].id, 122, "changed")
+			t.equal(#ring.slices, 2, "not added")
+			t.equal(ring.quick, 2, "still the tap slice")
+			t.ok(wow.click("Done"), "Done")
+			t.ok(Shown("RING"), "back to the ring's panel")
+			_ = slice
+		end)
+
+		t.test("move and remove keep the tap slice right", function()
+			local ring = Selected()
 			radial.MoveSlice(ring, 2, 1)
-			t.equal(ring.slices[1].id, 1953, "moved")
+			t.equal(ring.slices[1].id, 122, "moved")
 			t.equal(ring.quick, 1, "the tap slice moved with it")
 			radial.RemoveSlice(ring, 1)
 			t.equal(ring.quick, nil, "removed: no tap slice")
 			t.equal(#ring.slices, 1, "one left")
 		end)
 
-		t.test("a key: press it (with Alt); another ring's key is refused", function()
+		t.test("a key: press it (with Alt); another ring's key is refused; it reads like a keycap", function()
 			local ring = Selected()
 			modifiers.alt = true
 			radial.TakeKey("R")
@@ -636,48 +697,63 @@ return {
 			modifiers.alt = false
 			t.equal(ring.key, "ALT-Q", "Alt-Q")
 			t.equal(bindings["ALT-Q"] ~= nil, true, "in use at once")
+			t.equal(radial.KeyText("ALT-SHIFT-q"), "Alt + Shift + Q", "keycap")
+			t.equal(radial.KeyText("BUTTON4"), "Mouse 4", "a mouse button")
+			t.ok(Shown("Alt + Q"), "on the keycap")
 		end)
 
-		t.test("Ring Settings: a line saying how the ring behaves, a menu to set its own", function()
+		t.test("the ring's panel: its own settings, Default naming Radial Menus'", function()
 			local ring = Selected()
-			local summary = wow.findAll(function(frame)
-				local text = rawget(frame, "text")
-				return type(text) == "string" and text:find("Opens at the mouse", 1, true) and wow.visible(frame)
-			end)[1]
-			t.ok(summary, "the line")
-			t.equal(summary.text, "Opens at the mouse  ·  a tap uses the tap slice  ·  closes after use  ·  number keys  ·  size 100%",
-				"everything from Settings")
+			t.ok(Shown("Default (Use the Tap Slice)"), "On Tap")
+			t.ok(Shown("Default (Close the Ring)"), "After Use")
+			t.ok(Shown("Default (On)"), "Number Keys")
+			radial.SetRingOption(ring, "numberKeys", false)
+			local off = Shown("Off")
+			t.ok(off, "its own shows")
+			t.ok(wow.click("Reset to Defaults"), "Reset to Defaults")
+			t.equal(ring.numberKeys, nil, "back to Settings")
+			ns:SetSetting("radialMenusOnTap", "open")
+			t.ok(Shown("Default (Keep the Ring Open)"), "Default follows Settings")
+			ns:SetSetting("radialMenusOnTap", "slice")
+		end)
+
+		t.test("...: Duplicate, Share in Chat, Delete (asked first)", function()
+			local ring = Selected()
 			local root = wow.newMenu()
-			radial.RingSettingsMenu(root, ring)
-			local keys = wow.menuEntry(root.entries, "Number Keys: On")
-			t.ok(keys, "a submenu per setting, saying what's in use")
-			t.ok(wow.menuEntry(keys.entries, "Default (On: 1 to 0 Use Slices)"), "Default names Settings' choice")
-			wow.menuEntry(keys.entries, "Off").onClick()
-			t.equal(ring.numberKeys, false, "this ring: off")
-			t.ok(summary.text:find("|cffffd100no number keys|r", 1, true), "its own shows in gold: " .. summary.text)
+			radial.RingMenu(root, ring)
+			local count = #radial.Rings()
+			wow.menuEntry(root.entries, "Duplicate").onClick()
+			t.equal(#radial.Rings(), count + 1, "a copy")
+			local copy = radial.Rings()[#radial.Rings()]
+			t.equal(copy.name, "New Ring Copy", "named so")
+			t.equal(copy.key, nil, "without the key")
+			radial.DeleteRing(copy.id)
+			-- Picked again: the copy went.
+			ns:OpenRings(true)
 			root = wow.newMenu()
-			radial.RingSettingsMenu(root, ring)
-			t.ok(wow.menuEntry(root.entries, "Number Keys: Off"), "the menu says so too")
-			wow.menuEntry(root.entries, "All to Default").onClick()
-			t.equal(ring.numberKeys, nil, "all back to Settings")
+			radial.RingMenu(root, Selected())
+			wow.menuEntry(root.entries, "Delete Ring").onClick()
+			t.equal(#radial.Rings(), count, "not yet")
+			t.ok(Shown("This can't be undone"), "asks")
+			t.ok(wow.click("Delete"), "Delete")
+			t.equal(#radial.Rings(), count - 1, "deleted")
+			t.equal(bindings["ALT-Q"], nil, "its key is free")
 		end)
 
 		t.test("Settings, under the rings, opens Radial Menus' settings", function()
 			t.ok(wow.click("Settings"), "the button")
 			t.ok(NraKitOptionsFrame:IsShown(), "NraKit's settings")
 			NraKitOptionsFrame:Hide()
-			ns:OpenRings(true)
-		end)
-
-		t.test("Delete Ring asks with a second click", function()
-			local count = #radial.Rings()
-			t.ok(wow.click("Delete Ring"), "Delete Ring")
-			t.equal(#radial.Rings(), count, "not yet")
-			t.ok(wow.click("Click Again to Delete"), "again")
-			t.equal(#radial.Rings(), count - 1, "deleted")
-			t.equal(bindings["ALT-Q"], nil, "its key is free")
 			NraKitRingsFrame:Hide()
 			t.noErrors()
+		end)
+
+		t.test("the old tap and after-use checkboxes become the new choices", function()
+			local db = { radialMenusStayOpen = true, radialMenusKeepAfterUse = false }
+			ns.modules.radialMenus:Migrate(db)
+			t.equal(db.radialMenusOnTap, "open", "kept open after a tap")
+			t.equal(db.radialMenusAfterUse, "close", "closes after use")
+			t.equal(db.radialMenusStayOpen, nil, "the old one's gone")
 		end)
 
 		------------------------------------------------------------------------

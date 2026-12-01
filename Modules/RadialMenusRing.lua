@@ -151,6 +151,44 @@ function radial.CreateRingView(parent, options)
 		return slice
 	end
 
+	-- "+" where the next slice goes (the editor): click it to add one, or drop something on it.
+	function view:Ghost()
+		if not self.ghost then
+			local ghost = CreateFrame("Button", nil, self)
+			ghost:SetSize(SLICE, SLICE)
+			ghost.ring = Circle(ghost, "BACKGROUND", SLICE + 6, 1, 1, 1, 0.12)
+			ghost.ring:SetPoint("CENTER")
+			ghost.fill = Circle(ghost, "BORDER", SLICE, 0.05, 0.05, 0.07, 1)
+			ghost.fill:SetPoint("CENTER")
+			ghost.plus = ghost:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+			ghost.plus:SetPoint("CENTER", 0, 1)
+			ghost.plus:SetText("+")
+			ghost.plus:SetTextColor(unpack(UI.TEXT_DIM))
+			ghost:SetScript("OnEnter", function(each)
+				each.plus:SetTextColor(unpack(UI.GOLD))
+				if options.onGhostEnter then
+					options.onGhostEnter(each)
+				end
+			end)
+			ghost:SetScript("OnLeave", function(each)
+				each.plus:SetTextColor(unpack(UI.TEXT_DIM))
+				GameTooltip_Hide()
+			end)
+			ghost:SetScript("OnClick", function()
+				if options.onGhost then
+					options.onGhost()
+				end
+			end)
+			ghost:SetScript("OnReceiveDrag", function()
+				if options.onReceiveDrag then
+					options.onReceiveDrag(nil)
+				end
+			end)
+			self.ghost = ghost
+		end
+		return self.ghost
+	end
+
 	-- The slice at a place (nil: none).
 	function view:Data(place)
 		return self.ring and place and self.order[place] and self.ring.slices[self.order[place]]
@@ -167,8 +205,11 @@ function radial.CreateRingView(parent, options)
 		end
 		self.order = order
 		local count = #order
-		local radius = radial.Radius(count)
-		local size = radial.ViewSize(count)
+		-- The editor's ghost slot (where the next slice goes) takes a place of its own.
+		local places = count + ((options.ghost and ring and #ring.slices < radial.MAX_SLICES) and 1 or 0)
+		self.places = places
+		local radius = radial.Radius(places)
+		local size = radial.ViewSize(places)
 		self:SetSize(size, size)
 		self.disc:SetSize(size, size)
 		self.discEdge:SetSize(size + 2, size + 2)
@@ -177,9 +218,16 @@ function radial.CreateRingView(parent, options)
 		for index, slice in ipairs(self.slices) do
 			slice:SetShown(index <= count)
 		end
+		if options.ghost then
+			local ghost = self:Ghost()
+			ghost:SetShown(places > count)
+			local angle = radial.Angle(places, places)
+			ghost:ClearAllPoints()
+			ghost:SetPoint("CENTER", self, "CENTER", radius * math.cos(angle), radius * math.sin(angle))
+		end
 		for index = 1, count do
 			local slice = self:Slice(index)
-			local angle = radial.Angle(index, count)
+			local angle = radial.Angle(index, places)
 			slice:ClearAllPoints()
 			slice:SetPoint("CENTER", self, "CENTER", radius * math.cos(angle), radius * math.sin(angle))
 			local data = self:Data(index)
