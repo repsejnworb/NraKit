@@ -895,6 +895,10 @@ local function LoadGoal(goal)
 	elseif formStanding then
 		amount = nil
 	end
+	-- The box takes money ("300g") for a gold goal: say so before filling it in. Left numbers-only
+	-- (from an item goal), the game drops the "g" and the target can't be read, so Save stayed grey
+	-- until it was typed again.
+	form.amount:SetNumeric(goal.type ~= "gold")
 	form.amount:SetText(amount and tostring(amount) or "")
 end
 

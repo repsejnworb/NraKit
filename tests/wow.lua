@@ -134,6 +134,10 @@ local methods = {
 		end
 	end,
 	SetText = function(self, text)
+		-- A numbers-only box keeps only the digits, like the game.
+		if rawget(self, "numeric") and type(text) == "string" then
+			text = text:gsub("%D", "")
+		end
 		self.text = text
 		if self.scripts.OnTextChanged then
 			self.scripts.OnTextChanged(self, false)
@@ -154,8 +158,13 @@ local methods = {
 	IsEnabled = function(self)
 		return self.enabled
 	end,
+	-- A numbers-only box keeps only the digits of what's put in it, like the game.
 	SetNumeric = function(self, numeric)
 		rawset(self, "numeric", numeric)
+		local text = rawget(self, "text")
+		if numeric and type(text) == "string" then
+			rawset(self, "text", (text:gsub("%D", "")))
+		end
 		if numeric then
 			rawset(self, "everNumeric", true)
 		end

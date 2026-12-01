@@ -457,6 +457,27 @@ return {
 			NraKitDB.inventory[realm]["Bank Alt"], NraKitDB.inventory[realm]["Old Twink"] = nil, nil
 		end)
 
+		t.test("Edit a gold goal right after an item goal: its target is there, Save works at once", function()
+			ClearGoals(ns)
+			local realm = ns.inventory.GetRealm()
+			NraKitDB.inventory[realm]["Banker Nra"] = { class = "MAGE", money = 270000, seen = { money = time() } }
+			ns:OpenGoalsWindow("new")
+			wow.click("Item") -- the amount box: numbers only
+			local goal = ns.goals.AddGoal({ type = "gold", target = 3000000 })
+			ns:OpenGoalsWindow("edit", goal.id)
+			t.equal(wow.amountBox().text, "300g", "the target, as money")
+			local row = wow.findAll(function(frame)
+				return rawget(frame, "characterName") == "Banker Nra" and wow.visible(frame)
+			end)[1]
+			row:SetChecked(true)
+			row.scripts.OnClick(row)
+			t.ok(wow.click("Save Changes"), "Save Changes, without typing the target again")
+			t.equal(goal.target, 3000000, "same target")
+			t.equal(#goal.characters, 2, "and the bank alt counted")
+			NraKitGoalsFrame:Hide()
+			NraKitDB.inventory[realm]["Banker Nra"] = nil
+		end)
+
 		t.test("a 1g goal counts up in silver and copper", function()
 			ClearGoals(ns)
 			wow.data.money = 0
