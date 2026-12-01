@@ -24,7 +24,7 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
-	{ version = "Unreleased", entries = {
+	{ version = "0.38.0", date = "2026-12-01", entries = {
 		{ "new", title = "Notifications", module = "notify", beta = true,
 			"An alert when **something happens** that you asked about: an NPC speaks, bags nearly full, a buff runs out, you land.",
 			points = {
