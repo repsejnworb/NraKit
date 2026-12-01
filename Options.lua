@@ -840,8 +840,9 @@ function Render()
 					table.insert(cards, { module = module, forceOpen = match == "options" or subsection ~= nil })
 				end
 			end
-			-- A section picked that holds just one feature (Alerts & Toasts, Mail): it's open.
-			if #cards == 1 and selectedSection and query == "" then
+			-- The section of an always-on feature (Alerts & Toasts) picked: its options are all
+			-- there is to see, so they're open (under All Features it folds like the rest).
+			if #cards == 1 and selectedSection and query == "" and cards[1].module.alwaysOn then
 				cards[1].forceOpen = true
 			end
 			if #cards > 0 then
