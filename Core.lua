@@ -32,6 +32,11 @@ ns.moduleOrder = {}
 --               `requires = <module key>` greys it out while that other module is off, and
 --               `disabledBy = <option key>` greys it out while that other option is on (it
 --               takes this one's place).
+--               { key, type = "custom", Create(parent) -> frame (made once; frame:Refresh()
+--                 redraws it), height }                     the NraKit window shows the frame
+--                                                           there (Alerts' live preview); it
+--                                                           saves nothing and Blizzard's page
+--                                                           skips it
 --   Migrate(self, db)                    optional; called on load before defaults are filled
 --                                        in, to carry over settings that moved (see Mail.lua)
 --   OnInitialize(self)                   called once on PLAYER_LOGIN
@@ -110,7 +115,9 @@ local function InitializeDB()
 		end
 		SetDefault(module.key, module.default)
 		for _, option in ipairs(module.options or {}) do
-			SetDefault(option.key, option.default, option.type)
+			if option.type ~= "custom" then
+				SetDefault(option.key, option.default, option.type)
+			end
 		end
 	end
 end

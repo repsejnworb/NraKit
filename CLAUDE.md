@@ -83,7 +83,10 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   countdown). A feature's own frame can look and stack like them: `toast.Skin(frame)` then `toast.Dock(frame)` (the
   reminders card). `ns.arrival.Add{...}` adds a feature's part to the one message for entering a zone. Use these for
   any feature's on-screen message.
-  A module with `alwaysOn = true` (Alerts) has no on/off switch, just its options.
+  A module with `alwaysOn = true` (Alerts) has no on/off switch, just its options. An option of `type = "custom"`
+  (`Create(parent) -> frame` with `frame:Refresh()`) puts a frame of the module's own in the NraKit window (Alerts'
+  live preview); Blizzard's page skips it. `ns:AddOptionsButton(..., keepOpen)`: true keeps the window open (a
+  preview), else the window makes way for what the button opens.
 - `Debug.lua` – debug logging for features (`ns:RegisterDebug(name, description)` at load, `ns:Debug(name, format, ...)`;
   cheap when off). `/nra debug <name>` turns one on (saved, so it survives /reload; a chat line after login says so),
   `/nra debug copy` shows the last 200 lines in a box to copy (chat copies badly). **Add debug lines where behaviour

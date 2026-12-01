@@ -23,6 +23,30 @@ return {
 			NraKitOptionsFrame:Hide()
 		end)
 
+		t.test("Alerts' settings: a live preview card; Preview keeps the window; Move gives it back", function()
+			toast.ClearCards()
+			ns:OpenSettings("Alerts", "alerts")
+			local panel = ns.modules.alerts.options[2].frame
+			t.ok(panel and panel:IsShown(), "a live preview under Style")
+			t.ok(rawget(panel, "card"):IsShown(), "a card in it")
+			t.equal(#toast.Cards(), 0, "(not one of the real ones)")
+			ns:SetSetting("alertsStyle", "original")
+			t.ok(not rawget(panel, "card"):IsShown() and rawget(panel, "text"):IsShown(), "Original: the floating text")
+			ns:SetSetting("alertsStyle", "cards")
+			t.ok(rawget(panel, "card"):IsShown(), "Cards again")
+
+			t.ok(wow.click("Preview Alerts"), "Preview Alerts")
+			t.ok(NraKitOptionsFrame:IsShown(), "the window stays")
+			t.ok(#toast.Cards() > 0, "the real cards show")
+			toast.ClearCards()
+
+			t.ok(wow.click("Move Alerts"), "Move Alerts")
+			t.ok(not NraKitOptionsFrame:IsShown(), "the window goes while you drag")
+			t.ok(wow.click("Done"), "Done")
+			t.ok(NraKitOptionsFrame:IsShown(), "and comes back")
+			NraKitOptionsFrame:Hide()
+		end)
+
 		t.test("a feature's message is a card: eyebrow, title, body", function()
 			toast.ClearCards()
 			toast.Show({ style = "big", heading = "Goal complete", text = "4,000 Silk Cloth", detail = "in 1h 15m",

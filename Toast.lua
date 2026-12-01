@@ -595,12 +595,13 @@ local function CardOnUpdate(self, elapsed)
 	end
 end
 
-local function CreateCard()
-	local frame = CreateFrame("Frame", nil, UIParent)
+-- A card frame. inPanel: drawn inside a settings panel (the live preview), not in the stack.
+local function CreateCard(inPanel)
+	local frame = CreateFrame("Frame", nil, inPanel or UIParent)
 	frame:SetSize(CARD_WIDTH, 80)
-	frame:SetFrameStrata("HIGH")
+	frame:SetFrameStrata(inPanel and inPanel:GetFrameStrata() or "HIGH")
 	frame:Hide()
-	frame:EnableMouse(true)
+	frame:EnableMouse(not inPanel)
 	toast.Skin(frame)
 	frame:SetScript("OnMouseUp", function(self, button)
 		local onClick = self.onClick
@@ -677,6 +678,9 @@ local function CreateCard()
 	frame.shine:SetBlendMode("ADD")
 	frame.shine:Hide()
 
+	if inPanel then
+		return frame
+	end
 	frame:SetScript("OnUpdate", CardOnUpdate)
 	frame:HookScript("OnHide", function(self)
 		for index, each in ipairs(cards) do
@@ -888,8 +892,9 @@ local function ShowMeters(frame, meters, above, textWidth)
 	return height
 end
 
-local function DisplayCard(spec)
-	local frame = table.remove(freeCards) or CreateCard()
+-- Fills a card with spec's content and lays it out (its height); the look follows the Alerts
+-- settings. Shared by the stack and the settings' live preview.
+local function FillCard(frame, spec)
 	local cardWidth = spec.sections and #spec.sections > 1 and WIDE_CARD or CARD_WIDTH
 	frame:SetWidth(cardWidth)
 	frame:SetScale(CardScale() * (spec.size or 1))
@@ -985,6 +990,18 @@ local function DisplayCard(spec)
 	frame:SetHeight(math.max(hasPicture and (PICTURE + 2 * CARD_PAD) or 0, textHeight + 2 * CARD_PAD + 2))
 
 	frame.timer:SetColorTexture(mood[1], mood[2], mood[3], 0.7)
+end
+
+-- While a preview is up (Preview Alerts), cards show in front of NraKit's windows.
+local frontUntil = 0
+function toast.InFrontFor(seconds)
+	frontUntil = GetTime() + seconds
+end
+
+local function DisplayCard(spec)
+	local frame = table.remove(freeCards) or CreateCard()
+	frame:SetFrameStrata(GetTime() < frontUntil and "FULLSCREEN_DIALOG" or "HIGH")
+	FillCard(frame, spec)
 	frame.duration = spec.duration or toast.DefaultDuration()
 	if spec.countdown then
 		-- Not past running out (and saying so for a moment).
@@ -1064,6 +1081,90 @@ function toast.IsShowing(style)
 end
 
 ------------------------------------------------------------------------------
+-- The live preview (in Alerts' settings): one card over a bright bit of "world", in the look
+-- picked, redrawn as the settings change; its time line runs down at the time picked, again
+-- and again.
+------------------------------------------------------------------------------
+
+local PREVIEW_HEIGHT = 140
+local PREVIEW_SAMPLE = { eyebrow = "Goal complete", text = "4,000 Silk Cloth", detail = "in 1h 15m  ·  worth 84g",
+	icon = 132905, mood = "good" }
+local previews = {} -- every live preview made (redrawn together)
+
+local function PreviewOnUpdate(self, elapsed)
+	local duration = toast.DefaultDuration()
+	self.age = ((self.age or 0) + elapsed) % (duration + CARD_FADE)
+	local left = duration - self.age
+	self:SetAlpha(left < 0 and 1 + left / CARD_FADE or 1)
+	self.timer:SetWidth(math.max((self:GetWidth() - 2) * math.max(left, 0) / duration, 0.01))
+end
+
+function toast.CreatePreview(parent)
+	local panel = CreateFrame("Frame", nil, parent)
+	panel:SetHeight(PREVIEW_HEIGHT)
+	-- "The world": sky, hills and sand, bright enough that how see-through the card is shows.
+	for index, band in ipairs({
+		{ 0, 0.4, { 0.55, 0.72, 0.9 }, { 0.78, 0.86, 0.93 } },
+		{ 0.4, 0.62, { 0.42, 0.58, 0.3 }, { 0.56, 0.68, 0.36 } },
+		{ 0.62, 1, { 0.86, 0.72, 0.46 }, { 0.93, 0.82, 0.58 } },
+	}) do
+		local texture = panel:CreateTexture(nil, "BACKGROUND", nil, index)
+		texture:SetColorTexture(band[3][1], band[3][2], band[3][3], 1)
+		if texture.SetGradient and CreateColor then
+			texture:SetGradient("VERTICAL", CreateColor(band[4][1], band[4][2], band[4][3], 1), CreateColor(band[3][1], band[3][2], band[3][3], 1))
+		end
+		texture:SetPoint("TOPLEFT", 0, -PREVIEW_HEIGHT * band[1])
+		texture:SetPoint("RIGHT")
+		texture:SetHeight(PREVIEW_HEIGHT * (band[2] - band[1]))
+	end
+	UI.AddBorder(panel)
+	panel.card = CreateCard(panel)
+	panel.card:SetScript("OnUpdate", PreviewOnUpdate)
+	-- The Original look: floating text.
+	panel.heading = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	panel.heading:SetPoint("TOP", 0, -34)
+	panel.heading:SetTextColor(0.3, 0.85, 0.35)
+	panel.text = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	panel.text:SetPoint("TOP", panel.heading, "BOTTOM", 0, -6)
+	panel.text:SetTextColor(1, 1, 1)
+	panel.detail = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	panel.detail:SetPoint("TOP", panel.text, "BOTTOM", 0, -6)
+
+	function panel:Refresh()
+		local original = toast.Style() == "original"
+		self.card:SetShown(not original)
+		self.heading:SetShown(original)
+		self.text:SetShown(original)
+		self.detail:SetShown(original)
+		if original then
+			self.heading:SetText(PREVIEW_SAMPLE.eyebrow:upper())
+			self.text:SetText(PREVIEW_SAMPLE.text)
+			self.detail:SetText(PREVIEW_SAMPLE.detail)
+			return
+		end
+		FillCard(self.card, PREVIEW_SAMPLE)
+		-- Its size, as far as it fits in the panel.
+		local width = math.max(self:GetWidth(), 200)
+		local scale = math.min(CardScale(), (width - 24) / CARD_WIDTH, (PREVIEW_HEIGHT - 16) / self.card:GetHeight())
+		self.card:SetScale(scale)
+		self.card:ClearAllPoints()
+		self.card:SetPoint("CENTER", self, "CENTER", 0, 0)
+		self.card:Show()
+	end
+	table.insert(previews, panel)
+	return panel
+end
+
+-- An Alerts setting changed: the live previews show it.
+function toast.RefreshPreviews()
+	for _, panel in ipairs(previews) do
+		if panel:IsShown() then
+			panel:Refresh()
+		end
+	end
+end
+
+------------------------------------------------------------------------------
 -- Moving the stack
 ------------------------------------------------------------------------------
 
@@ -1102,6 +1203,11 @@ local function CreateMover()
 	done:SetPoint("BOTTOMRIGHT", -10, 10)
 	done:SetScript("OnClick", function()
 		mover:Hide()
+		local onDone = mover.onDone
+		mover.onDone = nil
+		if onDone then
+			onDone()
+		end
 	end)
 	local reset = UI.CreateFlatButton(mover, "Reset Position", 22)
 	reset:SetWidth(reset.text:GetStringWidth() + 22)
@@ -1112,11 +1218,12 @@ local function CreateMover()
 	end)
 end
 
--- Shows where the cards go, to drag somewhere else (Done hides it again).
-function toast.Move()
+-- Shows where the cards go, to drag somewhere else (Done hides it again, then onDone).
+function toast.Move(onDone)
 	if not mover then
 		CreateMover()
 	end
+	mover.onDone = onDone
 	mover:Show()
 end
 

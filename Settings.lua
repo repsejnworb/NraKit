@@ -68,9 +68,12 @@ function ns:SetSetting(key, value)
 end
 
 -- Adds a button to a module's options (both UIs show it), e.g. to open a list page.
-function ns:AddOptionsButton(moduleKey, label, description, onClick)
+-- keepOpen: the NraKit window stays open (a preview to look at), rather than making way for the
+-- window the button opens.
+function ns:AddOptionsButton(moduleKey, label, description, onClick, keepOpen)
 	self.optionsButtons[moduleKey] = self.optionsButtons[moduleKey] or {}
-	table.insert(self.optionsButtons[moduleKey], { label = label, description = description, onClick = onClick })
+	table.insert(self.optionsButtons[moduleKey], { label = label, description = description, onClick = onClick,
+		keepOpen = keepOpen })
 end
 
 local function RegisterSetting(category, key, name, varType, default, onChanged)
@@ -169,42 +172,44 @@ local function RegisterModuleOptions(category, module, moduleSetting, moduleInit
 		if option.header then
 			AddHeader(layout, option.header)
 		end
-		local setting, initializer = CreateControl(subcategory, option, function(value)
-			if module.OnOptionChanged then
-				module:OnOptionChanged(option.key, value)
-			end
-		end)
-		controls[option.key] = { setting = setting, initializer = initializer }
+		if option.type ~= "custom" then -- only the NraKit window draws these (a live preview)
+			local setting, initializer = CreateControl(subcategory, option, function(value)
+				if module.OnOptionChanged then
+					module:OnOptionChanged(option.key, value)
+				end
+			end)
+			controls[option.key] = { setting = setting, initializer = initializer }
 
-		-- An option that needs another module (option.requires) greys out while it's off, and
-		-- one another option takes the place of (option.disabledBy) while that one is on.
-		local function RequiredOn()
-			return (not option.requires or NraKitDB[option.requires] == true)
-				and not (option.disabledBy and NraKitDB[option.disabledBy] == true)
-		end
-		-- Re-check (grey out or not) when the option that takes its place changes.
-		if option.disabledBy and initializer.AddEvaluateStateCVar then
-			initializer:AddEvaluateStateCVar(addonName .. "_" .. option.disabledBy)
-		end
-		local function ModuleOn()
-			return not moduleSetting or moduleSetting:GetValue()
-		end
-		local parent = option.parent and controls[option.parent]
-		if parent then
-			-- Parent is on this page, so Blizzard indents the option under it.
-			initializer:SetParentInitializer(parent.initializer, function()
-				return ModuleOn() and parent.setting:GetValue() and RequiredOn()
-			end)
-		elseif not moduleInitializer then
-			-- An always-on module: nothing to grey out under (just what the option needs).
-			if option.requires or option.disabledBy then
-				initializer:AddModifyPredicate(RequiredOn)
+			-- An option that needs another module (option.requires) greys out while it's off, and
+			-- one another option takes the place of (option.disabledBy) while that one is on.
+			local function RequiredOn()
+				return (not option.requires or NraKitDB[option.requires] == true)
+					and not (option.disabledBy and NraKitDB[option.disabledBy] == true)
 			end
-		else
-			-- Parent is the module switch on the main page: greys out without indenting.
-			initializer:SetParentInitializer(moduleInitializer, function()
-				return moduleSetting:GetValue() and RequiredOn()
-			end)
+			-- Re-check (grey out or not) when the option that takes its place changes.
+			if option.disabledBy and initializer.AddEvaluateStateCVar then
+				initializer:AddEvaluateStateCVar(addonName .. "_" .. option.disabledBy)
+			end
+			local function ModuleOn()
+				return not moduleSetting or moduleSetting:GetValue()
+			end
+			local parent = option.parent and controls[option.parent]
+			if parent then
+				-- Parent is on this page, so Blizzard indents the option under it.
+				initializer:SetParentInitializer(parent.initializer, function()
+					return ModuleOn() and parent.setting:GetValue() and RequiredOn()
+				end)
+			elseif not moduleInitializer then
+				-- An always-on module: nothing to grey out under (just what the option needs).
+				if option.requires or option.disabledBy then
+					initializer:AddModifyPredicate(RequiredOn)
+				end
+			else
+				-- Parent is the module switch on the main page: greys out without indenting.
+				initializer:SetParentInitializer(moduleInitializer, function()
+					return moduleSetting:GetValue() and RequiredOn()
+				end)
+			end
 		end
 	end
 	return subcategory, layout

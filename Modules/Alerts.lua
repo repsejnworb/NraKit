@@ -26,6 +26,15 @@ local module = {
 			choices = { { "cards", "Cards" }, { "original", "Original" } },
 		},
 		{
+			-- A card over a bit of "world", redrawn as these settings change (the NraKit window).
+			key = "alertsLivePreview",
+			type = "custom",
+			height = 140,
+			Create = function(parent)
+				return toast.CreatePreview(parent)
+			end,
+		},
+		{
 			key = "alertsOpacity",
 			type = "number",
 			name = "Background opacity",
@@ -57,8 +66,11 @@ local module = {
 	},
 }
 
--- One of each kind, to see what they look like (Preview Alerts, /nra preview alerts).
+-- One of each kind, to see what they look like (Preview Alerts, /nra preview alerts), in front of
+-- NraKit's windows while they're up.
+local PREVIEW_SECONDS = 20
 local function Preview()
+	toast.InFrontFor(PREVIEW_SECONDS)
 	-- Entering a zone, built like the real one: quests, then a reminder and a to-do.
 	ns.arrival.Add({
 		zone = "Stranglethorn Vale",
@@ -93,17 +105,25 @@ end
 
 ns:RegisterPreview("alerts", "Alerts: one of each kind of message", Preview)
 
+-- Move: the NraKit window would be in the way, so it goes while you drag and comes back (on
+-- Alerts) when you're done.
 ns:AddOptionsButton("alerts", "Move Alerts", "Drag where NraKit's alert cards show.", function()
-	toast.Move()
-end)
-ns:AddOptionsButton("alerts", "Preview Alerts", "Show one of each kind of alert, in the look you picked.", Preview)
-
-function module:OnOptionChanged(key)
-	-- Show what a change looks like straight away.
-	if key ~= "alertsDuration" then
-		toast.ClearCards()
-		Preview()
+	local window = _G.NraKitOptionsFrame
+	local wasOpen = window and window:IsShown()
+	if wasOpen then
+		window:Hide()
 	end
+	toast.Move(function()
+		if wasOpen then
+			ns:OpenSettings(module.name, module.key)
+		end
+	end)
+end, true)
+ns:AddOptionsButton("alerts", "Preview Alerts", "Show one of each kind of alert on screen, in front of this window.", Preview, true)
+
+-- A setting changed: the live preview shows it at once.
+function module:OnOptionChanged()
+	toast.RefreshPreviews()
 end
 
 ns:RegisterModule(module)

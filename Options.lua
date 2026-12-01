@@ -213,6 +213,8 @@ end
 ------------------------------------------------------------------------------
 
 -- Lays out one option row at (x, y); returns the new y.
+local customShown = {} -- modules' own frames drawn this time (option type "custom")
+
 local function AddOption(module, option, byKey, x, y, width)
 	local active = IsOptionActive(module, option, byKey)
 	x = x + OptionDepth(option, byKey) * INDENT
@@ -223,6 +225,20 @@ local function AddOption(module, option, byKey, x, y, width)
 		header:SetTextColor(unpack(option.headerColor or ACCENT))
 		header:SetPoint("TOPLEFT", content, "TOPLEFT", x - OptionDepth(option, byKey) * INDENT, y - 6)
 		y = y - 22
+	end
+
+	-- A frame of the module's own (Alerts' live preview): made once, placed and redrawn here.
+	if option.type == "custom" then
+		option.frame = option.frame or option.Create(content)
+		local custom = option.frame
+		custom:SetFrameLevel(content:GetFrameLevel() + 2)
+		custom:ClearAllPoints()
+		custom:SetPoint("TOPLEFT", content, "TOPLEFT", x + 4, y - 4)
+		custom:SetWidth(math.min(width - 8, option.width or width))
+		custom:Show()
+		customShown[custom] = true
+		custom:Refresh()
+		return y - (option.height or custom:GetHeight()) - 12
 	end
 
 	if option.type == "choice" then
@@ -401,7 +417,9 @@ local function AddCard(module, x, y, width, forceOpen)
 			button.tooltipText = info.description
 			button:SetPoint("TOPLEFT", content, "TOPLEFT", x + 40, y - 6)
 			button:SetScript("OnClick", function()
-				frame:Hide()
+				if not info.keepOpen then
+					frame:Hide()
+				end
 				info.onClick()
 			end)
 			y = y - 34
@@ -790,6 +808,11 @@ function Render()
 	end
 	local scroll = scrollFrame:GetVerticalScroll()
 	pool:ReleaseAll()
+	-- Modules' own frames show again only where they're drawn this time.
+	for custom in pairs(customShown) do
+		custom:Hide()
+	end
+	wipe(customShown)
 
 	local width = content:GetWidth() - 2 * PAD
 	local x, y = PAD, -PAD
