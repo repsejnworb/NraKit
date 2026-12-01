@@ -344,6 +344,7 @@ local function ChoiceSelect(width, get, set, choices)
 end
 
 local HOLDS = { 3, 10, 30, 60 } -- seconds something must stay true (For at Least)
+local ALL_NONE_FROM = 5 -- a pick-several row with more chips than this gets All and None
 local SHOW_FOR_MIN, SHOW_FOR_MAX = 3, 30 -- seconds a card can show (Shown For)
 
 -- A Value trigger's lines: each a value, at least or at most, an amount (and what it's about).
@@ -430,13 +431,43 @@ local function RenderField(field, triggerType, y)
 	elseif field.kind == "chips" then
 		-- Several of them: each on or off, with a checkmark.
 		draft[field.key] = draft[field.key] or {}
+		local picked = draft[field.key]
+		local long = #field.choices > ALL_NONE_FROM
 		local chips = {}
 		for _, choice in ipairs(field.choices) do
-			table.insert(chips, { choice.label, draft[field.key][choice.key] == true, function()
-				draft[field.key][choice.key] = not draft[field.key][choice.key] or nil
-			end, choice.tip })
+			table.insert(chips, { choice.label, picked[choice.key] == true, function()
+				if long and IsShiftKeyDown() then
+					-- Shift-click: only this one.
+					wipe(picked)
+					picked[choice.key] = true
+				else
+					picked[choice.key] = not picked[choice.key] or nil
+				end
+			end, (choice.tip and (choice.tip .. "\n\n") or "") .. (long and "|cff999999Shift-click: only this one.|r" or "") })
 		end
-		local _, extra = ChipRow(chips, y, "check")
+		local _, extra, x = ChipRow(chips, y, "check")
+		-- A long row: All and None at its end (on a line of their own if they don't fit).
+		if long then
+			local all = Link("All", function()
+				for _, choice in ipairs(field.choices) do
+					picked[choice.key] = true
+				end
+			end, "Tick them all.")
+			local none = Link("None", function()
+				wipe(picked)
+			end, "Untick them all, then pick the ones you want.")
+			local dot = formPool:Acquire("hint", function()
+				return MakeLabel(form.content, "", "GameFontDisableSmall")
+			end)
+			dot:SetText("·")
+			if x + all:GetWidth() + none:GetWidth() + 30 > RowRight() then
+				extra = extra + WRAP
+				x = PAD + LABEL_WIDTH
+			end
+			all:SetPoint("TOPLEFT", form.content, "TOPLEFT", x + 10, y - extra - 3)
+			dot:SetPoint("LEFT", all, "RIGHT", 5, 0)
+			none:SetPoint("LEFT", dot, "RIGHT", 5, 0)
+		end
 		y = y - extra
 	elseif field.kind == "radio" then
 		-- One of them: { value, label, tip? }.

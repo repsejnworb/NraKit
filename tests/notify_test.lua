@@ -193,6 +193,31 @@ return {
 			ClearCards()
 		end)
 
+		t.test("the chats: All and None, and Shift-click for only that one", function()
+			Clear()
+			ns:OpenNotify(true)
+			t.ok(wow.click("New Notification"), "New Notification")
+			t.ok(wow.click("None"), "None")
+			t.ok(wow.click("Save"), "Save")
+			t.equal(#notify.Rules(), 0, "none picked: can't save")
+			t.ok(wow.click("All"), "All")
+			IsShiftKeyDown = function()
+				return true
+			end
+			t.ok(wow.click("Whispers"), "Shift-click Whispers")
+			IsShiftKeyDown = function()
+				return false
+			end
+			t.ok(wow.click("Save"), "Save")
+			local channels = notify.Rules()[1].channels
+			local picked = {}
+			for key in pairs(channels) do
+				table.insert(picked, key)
+			end
+			t.equal(table.concat(picked, ","), "whisper", "only whispers")
+			NraKitNotifyFrame:Hide()
+		end)
+
 		t.test("Say, Yell and Emote are separate; an old Say & Yell gets all three", function()
 			Clear()
 			local rule = notify.New("chat")
