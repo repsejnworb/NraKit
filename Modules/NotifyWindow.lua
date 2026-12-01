@@ -1,7 +1,7 @@
 local _, ns = ...
 
--- The Notify window (/nra notify): its own window rather than a tab (the tab strip is full).
--- While the feature is off it shows only that (UI.CreateOffPanel), with a button to turn it on.
+-- The Notify window (/nra notify), a tab of NraKit's window. While the feature is off, opening
+-- it shows the shared "feature is off" page instead (UI.ShowTab), with a button to turn it on.
 -- Active: what you're waiting for; click one (or Edit) to change it. Done: notifications that
 -- fired once, with when and what fired them; Re-arm puts one back. New Notification (or Edit)
 -- swaps the list for a form: what to watch for (the trigger's own fields), once or every time,
@@ -9,7 +9,7 @@ local _, ns = ...
 
 local UI = ns.UI
 local notify = ns.notify
-local WIDTH, HEIGHT = 620, 480
+local WIDTH, HEIGHT = UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT
 local PAD = UI.PAD
 local ROW_HEIGHT = 46
 local TOP_HEIGHT = 44
@@ -24,7 +24,7 @@ local HELP = "Get an alert when something happens. For example:\n"
 	.. "  - or click New Notification.\n\n"
 	.. "A notification fires once (then waits in Done, to re-arm) or every time."
 
-local frame, scroll, listPanel, form, offPanel, footerLeft, clearDone, newButton
+local frame, scroll, listPanel, form, footerLeft, clearDone, newButton
 local tabChips = {}
 local pool = UI.CreatePool()
 local formPool = UI.CreatePool()
@@ -386,15 +386,10 @@ function Render()
 	if not (frame and frame:IsShown()) then
 		return
 	end
-	-- While the feature is off, nothing fires: the window says so instead of showing the list.
-	local on = ns:IsModuleEnabled("notify")
-	offPanel:SetShown(not on)
-	local editing = on and draft ~= nil
+	local editing = draft ~= nil
 	form:SetShown(editing)
-	listPanel:SetShown(on and not editing)
-	if not on then
-		return
-	elseif editing then
+	listPanel:SetShown(not editing)
+	if editing then
 		RenderForm()
 		return
 	end
@@ -435,7 +430,7 @@ end
 ------------------------------------------------------------------------------
 
 local function CreateWindow()
-	frame = UI.CreateWindow("NraKitNotifyFrame", "Notify", WIDTH, HEIGHT, 0)
+	frame = UI.CreateWindow("NraKitNotifyFrame", "Notify", WIDTH, HEIGHT, 0, "notify")
 	local body = frame.body
 
 	-- The list: Active / Done, New Notification.
@@ -509,9 +504,6 @@ local function CreateWindow()
 	cancel:SetPoint("RIGHT", save, "LEFT", -6, 0)
 	cancel:SetScript("OnClick", CloseForm)
 
-	offPanel = UI.CreateOffPanel(body)
-	offPanel:SetModule(ns.modules.notify)
-
 	frame:HookScript("OnShow", Render)
 	frame:HookScript("OnHide", function()
 		draft, editingID = nil, nil -- an unsaved form isn't kept
@@ -519,8 +511,12 @@ local function CreateWindow()
 	notify.onChanged = Render
 end
 
--- Toggles the window (or just shows it, with `show`).
+-- Toggles the window (or just shows it, with `show`). While Notify is off: the page saying so.
 function ns:OpenNotify(show)
+	if not ns:IsModuleEnabled("notify") then
+		UI.ShowTab("notify")
+		return
+	end
 	if not frame then
 		CreateWindow()
 	end
@@ -531,6 +527,14 @@ function ns:OpenNotify(show)
 		frame:SetShown(not frame:IsShown())
 	end
 end
+
+UI.RegisterTab({
+	key = "notify", label = "Notify", menuLabel = "Notify", order = 7.5, frameName = "NraKitNotifyFrame",
+	open = function()
+		ns:OpenNotify(true)
+	end,
+	module = "notify",
+})
 
 ns:AddOptionsButton("notify", "Open Notify", "Your notifications: add, edit and re-arm them (/nra notify).", function()
 	ns:OpenNotify(true)

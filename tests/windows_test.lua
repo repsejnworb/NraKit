@@ -24,23 +24,25 @@ return {
 			end)[1]
 		end
 
-		t.test("every tab is there, also for features that are off", function()
+		t.test("only the tabs of features that are on", function()
 			ns:OpenSettings()
 			t.ok(NraKitOptionsFrame:IsShown(), "settings open")
 			t.ok(Tab("inventory"), "Inventory tab")
 			t.ok(Tab("notes"), "Notes tab")
-			t.ok(Tab("goals"), "Goals tab while Farm Goals is off")
-			t.ok(Tab("items"), "Lookup tab while Lookup is off")
+			t.ok(not Tab("goals"), "no Goals tab while Farm Goals is off")
+			t.ok(not Tab("items"), "no Lookup tab while Lookup is off")
+			t.equal(NraKitOptionsFrame.tabStrip.rows, 1, "one row")
 		end)
 
-		t.test("a tab whose feature is off says what it does and turns it on", function()
-			t.ok(wow.click("Goals"), "Goals tab")
+		t.test("opening a window whose feature is off says what it does and turns it on", function()
+			ns.UI.ShowTab("goals")
 			t.ok(NraKitFeatureOffFrame:IsShown(), "the feature-is-off page")
+			t.ok(Tab("goals"), "with its tab, while you're on it")
 			t.ok(not NraKitOptionsFrame:IsShown(), "in place of settings")
 			t.ok(wow.findAll(function(frame)
 				return wow.visible(frame) and frame.text == ns.modules.farmGoals.description
 			end)[1], "its description")
-			t.ok(wow.click("Lookup"), "another off tab")
+			ns.UI.ShowTab("items")
 			t.ok(NraKitFeatureOffFrame:IsShown(), "still the page")
 			t.ok(wow.click("Turn on Lookup"), "turn-on button")
 			t.equal(NraKitDB.itemLookup, true, "turned on")
@@ -49,6 +51,28 @@ return {
 			ns:SetSetting("itemLookup", false)
 			t.ok(NraKitFeatureOffFrame:IsShown(), "turned off again: back to the page")
 			NraKitFeatureOffFrame:Hide()
+		end)
+
+		t.test("tabs that don't fit wrap onto a second row; the window grows by it", function()
+			local turnedOn = {}
+			for _, tab in ipairs(ns.UI.GetTabs()) do
+				if tab.module and not ns:IsModuleEnabled(tab.module) then
+					ns:SetSetting(tab.module, true)
+					table.insert(turnedOn, tab.module)
+				end
+			end
+			ns:OpenSettings()
+			t.equal(NraKitOptionsFrame.tabStrip.rows, 2, "two rows")
+			t.equal(NraKitOptionsFrame:GetHeight(), ns.UI.WINDOW_HEIGHT + 26, "a row taller")
+			t.ok(Tab("notify") and Tab("sell"), "all of them")
+			for _, key in ipairs(turnedOn) do
+				ns:SetSetting(key, false)
+			end
+			NraKitOptionsFrame:Hide()
+			ns:OpenSettings()
+			t.equal(NraKitOptionsFrame.tabStrip.rows, 1, "back to one row")
+			t.equal(NraKitOptionsFrame:GetHeight(), ns.UI.WINDOW_HEIGHT, "and its height")
+			NraKitOptionsFrame:Hide()
 		end)
 
 		t.test("a tab replaces the open window", function()

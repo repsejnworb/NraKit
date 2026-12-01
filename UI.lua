@@ -93,10 +93,12 @@ end
 -- one is open at a time, always at the same place (NraKitDB.windowPosition, saved when
 -- one is dragged), so switching tabs looks like one window changing pages.
 --
--- Every tab is always there, so they keep their places and players find what they haven't
--- turned on. A tab whose feature is off is dimmed and opens a page saying what the feature
--- does, with a button to turn it on (which then opens the real window). The strips follow
--- features being switched on and off (UI.RefreshTabs, called by Settings.lua).
+-- Only the tabs of features that are on show (and the one you're on); when they don't fit in
+-- the title bar they wrap onto more rows, and the window grows by that much so what's in it
+-- keeps its size. Opening a window whose feature is off (its command, UI.ShowTab) shows a page
+-- saying what the feature does, with a button to turn it on (which then opens the real
+-- window). The strips follow features being switched on and off (UI.RefreshTabs, called by
+-- Settings.lua).
 ------------------------------------------------------------------------------
 
 local tabs = {} -- { key, label, menuLabel, order, frameName, open, module }
@@ -253,14 +255,34 @@ function UI.Undock()
 	end
 end
 
+local TAB_GAP = 2
+local TAB_ROW = 26 -- each row of tabs after the first makes the title bar this much taller
+
+-- A title bar with this many rows of tabs: taller by the extra rows, and the window with it.
+local function SetTabRows(frame, rows)
+	local extra = (rows - 1) * TAB_ROW
+	frame.tabStrip.rows = rows
+	frame.titleBar:SetHeight(UI.TITLE_HEIGHT + extra)
+	frame:SetHeight(frame.baseHeight + extra)
+	frame.body:SetPoint("TOPLEFT", frame.sidebarWidth, -UI.TITLE_HEIGHT - 1 - extra)
+	if frame.sidebar then
+		frame.sidebar:SetPoint("TOPLEFT", 0, -UI.TITLE_HEIGHT - extra)
+	end
+end
+
 function RefreshTabStrip(frame)
 	local strip = frame.tabStrip
 	for _, button in ipairs(strip.buttons) do
 		button:Hide()
 	end
-	local anchor
-	for index, tab in ipairs(UI.GetTabs()) do
-		local button = strip.buttons[index]
+	-- Rows start right of "NraKit" and end before the close button.
+	local start = UI.PAD + 2 + frame.title:GetStringWidth() + 18
+	local limit = frame:GetWidth() - 40
+	local x, row, index = start, 0, 0
+	for _, tab in ipairs(UI.GetTabs()) do
+		if UI.IsTabOn(tab) or tab.key == frame.tabKey then
+			index = index + 1
+			local button = strip.buttons[index]
 		if not button then
 			button = UI.CreateFlatButton(frame.titleBar, "", 22)
 			button:SetScript("OnClick", function(self)
@@ -270,23 +292,22 @@ function RefreshTabStrip(frame)
 			end)
 			strip.buttons[index] = button
 		end
-		button.tabKey = tab.key
-		-- richLabel: the label with colours, while its feature is on.
-		button.text:SetText(tab.richLabel and UI.IsTabOn(tab) and tab.richLabel or tab.label)
-		button:SetWidth(button.text:GetStringWidth() + 22)
-		button:SetSelected(tab.key == frame.tabKey)
-		if not UI.IsTabOn(tab) and tab.key ~= frame.tabKey then
-			button.text:SetTextColor(unpack(UI.TEXT_DIM)) -- its feature is off
+			button.tabKey = tab.key
+			-- richLabel: the label with colours, while its feature is on.
+			button.text:SetText(tab.richLabel and UI.IsTabOn(tab) and tab.richLabel or tab.label)
+			local width = button.text:GetStringWidth() + 22
+			button:SetWidth(width)
+			button:SetSelected(tab.key == frame.tabKey)
+			if x + width > limit and x > start then
+				row, x = row + 1, start
+			end
+			button:ClearAllPoints()
+			button:SetPoint("LEFT", frame.titleBar, "TOPLEFT", x, -UI.TITLE_HEIGHT / 2 - 1 - row * TAB_ROW)
+			button:Show()
+			x = x + width + TAB_GAP
 		end
-		button:ClearAllPoints()
-		if anchor then
-			button:SetPoint("LEFT", anchor, "RIGHT", 2, 0)
-		else
-			button:SetPoint("LEFT", frame.title, "RIGHT", 18, -1)
-		end
-		button:Show()
-		anchor = button
 	end
+	SetTabRows(frame, row + 1)
 end
 
 -- Showing one tab window closes the others and puts it where they were.
@@ -342,14 +363,15 @@ function UI.CreateWindow(globalName, titleText, width, height, sidebarWidth, tab
 	UI.AddLine(titleBar, "BOTTOM")
 	frame.titleBar = titleBar
 
+	-- The title and close button stay on the first row when tabs take more (RefreshTabStrip).
 	local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	title:SetPoint("LEFT", UI.PAD + 2, 0)
+	title:SetPoint("LEFT", titleBar, "TOPLEFT", UI.PAD + 2, -UI.TITLE_HEIGHT / 2)
 	title:SetText(titleText)
 	title:SetTextColor(unpack(UI.ACCENT))
 	frame.title = title
 
 	local close = CreateFrame("Button", nil, titleBar, "UIPanelCloseButtonNoScripts")
-	close:SetPoint("RIGHT", -4, 0)
+	close:SetPoint("RIGHT", titleBar, "TOPRIGHT", -4, -UI.TITLE_HEIGHT / 2)
 	close:SetScript("OnClick", function()
 		frame:Hide()
 	end)
@@ -371,6 +393,7 @@ function UI.CreateWindow(globalName, titleText, width, height, sidebarWidth, tab
 	body:SetPoint("BOTTOMRIGHT", -1, 1)
 	frame.body = body
 
+	frame.baseHeight, frame.sidebarWidth = height, sidebarWidth
 	if tabKey then
 		title:SetText("NraKit")
 		frame.tabKey = tabKey

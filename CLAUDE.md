@@ -59,10 +59,11 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   tabs/chips, search box, scroll area, widget pools, colours). New windows should use it. NraKit's main windows are
   tabs of one app: `UI.CreateWindow(..., tabKey)` at `UI.WINDOW_WIDTH`x`UI.WINDOW_HEIGHT` plus `UI.RegisterTab{ key, label,
   menuLabel, order, frameName, open, module }` gives the tab strip, one-open-at-a-time, a shared position and an
-  entry in the addon button's right-click menu. Tabs always show; while `module` is off the tab is dimmed and opens a
-  shared "feature is off" page (name, description, turn-on button) instead of the window. A window that isn't a
-  tab does the same with `UI.CreateOffPanel(body)` (shown in place of its content while its feature is off; see
-  NotifyWindow.lua): never open a working-looking window for a feature that's off. Add window OnShow/OnHide handlers with `HookScript`, not `SetScript`.
+  entry in the addon button's right-click menu. Only tabs whose `module` is on show; when they don't fit they wrap
+  onto a second row (the window grows by that, so content keeps its size). Opening a window whose feature is off
+  (`UI.ShowTab(key)`, e.g. from its command) shows a shared "feature is off" page (name, description, turn-on
+  button) instead: never open a working-looking window for a feature that's off. A window that isn't a tab can
+  show the same with `UI.CreateOffPanel(body)`. Add window OnShow/OnHide handlers with `HookScript`, not `SetScript`.
   Long lists go a page at a time with `UI.CreatePager(footer, pageSize, onPage)`: page buttons, and back on the same
   page and scroll when you return to the same list (another tab or mode) while only the page number is kept (see Lookup).
   Use it for any new paged list.

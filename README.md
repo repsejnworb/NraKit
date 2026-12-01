@@ -94,8 +94,10 @@ Type `/nrakit` (or `/nra`) to open NraKit's window.
 - Features are grouped in a sidebar, with a search box, an on/off switch per feature and its options
   right underneath.
 - The same settings are also in the game's Settings panel under **AddOns → NraKit**.
-- NraKit's windows (Settings, Inventory, Goals, Notes, Items, Wishlist, Reminders & To-Do) work as **tabs of one window**. Tabs of
-  features that are off are dimmed: they say what the feature does and turn it on with one click.
+- NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notify, Shopping List,
+  Sell List) work as **tabs of one window**. Only the tabs of features you've turned on show, on a second row when
+  they don't fit. Opening one whose feature is off (by its command) says what it does and turns it on with one
+  click.
 - NraKit is also in the **addon button by the minimap**: left-click for settings, right-click for a
   menu of its windows.
 
