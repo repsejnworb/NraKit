@@ -675,7 +675,7 @@ your health and mana are back, Well Fed runs out, you land, something attacks yo
 
 - **Triggers:**
   - **Chat Message:** who it's from (an NPC or a player), what it contains, both, or neither ("any
-    whisper"), in the chat you pick: NPCs, whispers, say and yell, party and raid, guild, channels
+    whisper"), in the chat you pick: NPCs, whispers, say, yell and emotes, party and raid, guild, channels
     (Trade, LookingForGroup...) and the game's own System lines. Ready-made: Auction Sold, Outbid,
     Friend Online.
   - **Value:** a number about you is **at least** or **at most** an amount: health %, mana or power %,

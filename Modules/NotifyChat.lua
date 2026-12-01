@@ -16,7 +16,9 @@ local CHANNELS = {
 	{ key = "npc", label = "NPCs", phrase = "NPC chat", tip = "What NPCs say, yell, emote and whisper. An NPC's say only reaches players close to it; a yell reaches the whole zone.",
 		events = { "MONSTER_SAY", "MONSTER_YELL", "MONSTER_EMOTE", "MONSTER_WHISPER", "RAID_BOSS_EMOTE", "RAID_BOSS_WHISPER" } },
 	{ key = "whisper", label = "Whispers", phrase = "a whisper", tip = "Players whispering you.", events = { "WHISPER" } },
-	{ key = "nearby", label = "Say & Yell", phrase = "say or yell", tip = "Players saying, yelling or emoting near you.", events = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE" } },
+	{ key = "say", label = "Say", phrase = "say", tip = "Players saying something near you.", events = { "SAY" } },
+	{ key = "yell", label = "Yell", phrase = "a yell", tip = "Players yelling (it reaches further than say).", events = { "YELL" } },
+	{ key = "emote", label = "Emote", phrase = "an emote", tip = "Players' emotes near you: typed (/e) or built in (/wave).", events = { "EMOTE", "TEXT_EMOTE" } },
 	{ key = "group", label = "Party & Raid", phrase = "party or raid chat", tip = "Your party, raid and instance chat, and raid warnings.",
 		events = { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" } },
 	{ key = "guild", label = "Guild", phrase = "guild chat", tip = "Guild and officer chat.", events = { "GUILD", "OFFICER" } },
@@ -107,6 +109,16 @@ local function ChannelList(rule)
 		end
 	end
 	return #labels == #CHANNELS and "all chat" or table.concat(labels, ", ")
+end
+
+-- Say, yell and emote were one choice ("Say & Yell") before: a notification with it gets all
+-- three, so it fires as it did.
+local function Upgrade(rule)
+	local channels = rule.channels
+	if channels and channels.nearby then
+		channels.nearby = nil
+		channels.say, channels.yell, channels.emote = true, true, true
+	end
 end
 
 local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, channelName, _, _, guid)
@@ -256,6 +268,7 @@ notify.RegisterType({
 		end
 	end,
 	Events = function(rule)
+		Upgrade(rule)
 		local events = {}
 		for _, channel in ipairs(CHANNELS) do
 			if rule.channels and rule.channels[channel.key] then
@@ -268,6 +281,7 @@ notify.RegisterType({
 	end,
 	Check = Check,
 	Sentence = function(rule)
+		Upgrade(rule)
 		local places, all = {}, true
 		for _, channel in ipairs(CHANNELS) do
 			if rule.channels and rule.channels[channel.key] then
@@ -296,6 +310,7 @@ notify.RegisterType({
 			color = npc and { 1, 1, 0.62 } or { 1, 0.5, 1 }, icon = not npc and WHISPER_ICON or nil }
 	end,
 	Describe = function(rule)
+		Upgrade(rule)
 		local text
 		if rule.from and rule.text then
 			text = string.format("%s says \"%s\"", rule.from, rule.text)

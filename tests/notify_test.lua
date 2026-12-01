@@ -172,13 +172,13 @@ return {
 			Clear()
 			ns:OpenNotify(true)
 			t.ok(wow.click("New Notification"), "New Notification")
-			for _, chip in ipairs({ "NPCs", "Say & Yell", "Party & Raid", "Guild", "Channels", "System", "Whispers" }) do
+			for _, chip in ipairs({ "NPCs", "Say", "Yell", "Emote", "Party & Raid", "Guild", "Channels", "System", "Whispers" }) do
 				t.ok(wow.click(chip), chip .. " off")
 			end
 			t.ok(wow.click("Save"), "Save")
 			t.equal(#notify.Rules(), 0, "no chat picked: not added")
 			t.ok(wow.click("Whispers"), "Whispers on")
-			t.ok(wow.click("Say & Yell"), "and Say & Yell")
+			t.ok(wow.click("Say"), "and Say")
 			t.ok(wow.click("Save"), "Save")
 			local rule = notify.Rules()[1]
 			t.ok(rule and not rule.from and not rule.text, "added, with neither")
@@ -190,6 +190,28 @@ return {
 			Say("CHAT_MSG_WHISPER", "hi", "Nra-Brown")
 			t.ok(rule.done, "a whisper to yourself (testing it)")
 			NraKitNotifyFrame:Hide()
+			ClearCards()
+		end)
+
+		t.test("Say, Yell and Emote are separate; an old Say & Yell gets all three", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.channels, rule.once, rule.cooldown = { say = true }, false, 0
+			notify.Add(rule)
+			Say("CHAT_MSG_EMOTE", "waves", "Bob")
+			t.equal(#wow.printed, 0, "an emote isn't Say")
+			Say("CHAT_MSG_YELL", "hey", "Bob")
+			t.equal(#wow.printed, 0, "nor a yell")
+			Say("CHAT_MSG_SAY", "hey", "Bob")
+			t.ok(Printed("Bob"), "a say is")
+
+			Clear()
+			local old = notify.New("chat")
+			old.channels, old.once, old.cooldown = { nearby = true }, false, 0
+			notify.Add(old)
+			t.ok(old.channels.say and old.channels.yell and old.channels.emote and not old.channels.nearby, "upgraded")
+			Say("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob")
+			t.ok(Printed("Bob"), "and fires as before")
 			ClearCards()
 		end)
 
