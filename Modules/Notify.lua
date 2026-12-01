@@ -19,7 +19,8 @@ local _, ns = ...
 --   Describe(rule) -> text, where?               the list's two lines
 -- }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
--- The list and /nra notify work while the module is off (nothing fires; the window says so).
+-- While the module is off, /nra notify opens a window that says so (with a button to turn it
+-- on); quick adds still add, and open it.
 
 local module = {
 	key = "notify",
@@ -392,7 +393,7 @@ local function AddFromCommand(field, value, isNPC)
 	local text, where = notify.Describe(rule)
 	ns:Print(string.format("Added: %s |cff808080(%s)|r", text, where))
 	if not ns:IsModuleEnabled(module.key) then
-		ns:Print("|cffff6060Notify is off, so nothing fires.|r Turn it on in the NraKit window (/nra).")
+		OpenList() -- it says Notify is off, with a button to turn it on
 	end
 end
 

@@ -388,32 +388,50 @@ end
 
 local offPage
 
-local function CreateOffPage()
-	offPage = UI.CreateWindow("NraKitFeatureOffFrame", "", UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT, 0, "_off")
-	local body = offPage.body
-	offPage.name = body:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
-	offPage.name:SetPoint("TOP", 0, -110)
-	offPage.name:SetTextColor(unpack(UI.GOLD))
-	offPage.status = body:CreateFontString(nil, "OVERLAY", "GameFontDisable")
-	offPage.status:SetPoint("TOP", offPage.name, "BOTTOM", 0, -8)
-	offPage.status:SetText("This feature is off.")
-	offPage.description = body:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	offPage.description:SetPoint("TOP", offPage.status, "BOTTOM", 0, -24)
-	offPage.description:SetWidth(520)
-	offPage.description:SetJustifyH("CENTER")
-	offPage.description:SetSpacing(3)
-	offPage.turnOn = UI.CreateFlatButton(body, "", 32)
-	offPage.turnOn:SetSelected(true)
-	offPage.turnOn:SetPoint("TOP", offPage.description, "BOTTOM", 0, -30)
-	offPage.turnOn:SetScript("OnClick", function()
+-- What a window shows in place of its content while its feature is off: the feature's name,
+-- "This feature is off.", its description, a big Turn On button and Its Settings. Fills
+-- `parent`; panel:SetModule(module) fills it in. Turning the feature on is left to the window
+-- (it redraws when its module's OnEnabledChanged runs); tabs get this through UI.ShowTab.
+function UI.CreateOffPanel(parent)
+	local panel = CreateFrame("Frame", nil, parent)
+	panel:SetAllPoints()
+	panel.name = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+	panel.name:SetPoint("TOP", 0, -110)
+	panel.name:SetTextColor(unpack(UI.GOLD))
+	panel.status = panel:CreateFontString(nil, "OVERLAY", "GameFontDisable")
+	panel.status:SetPoint("TOP", panel.name, "BOTTOM", 0, -8)
+	panel.status:SetText("This feature is off.")
+	panel.description = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	panel.description:SetPoint("TOP", panel.status, "BOTTOM", 0, -24)
+	panel.description:SetWidth(520)
+	panel.description:SetJustifyH("CENTER")
+	panel.description:SetSpacing(3)
+	panel.turnOn = UI.CreateFlatButton(panel, "", 32)
+	panel.turnOn:SetSelected(true)
+	panel.turnOn:SetPoint("TOP", panel.description, "BOTTOM", 0, -30)
+	panel.turnOn:SetScript("OnClick", function()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-		ns:SetSetting(offPage.module.key, true) -- UI.RefreshTabs then opens the real window
+		ns:SetSetting(panel.module.key, true)
 	end)
-	offPage.settings = UI.CreateFlatButton(body, "Its Settings", 22)
-	offPage.settings:SetPoint("TOP", offPage.turnOn, "BOTTOM", 0, -12)
-	offPage.settings:SetScript("OnClick", function()
-		ns:OpenSettings(offPage.module.name, offPage.module.key)
+	panel.settings = UI.CreateFlatButton(panel, "Its Settings", 22)
+	panel.settings:SetPoint("TOP", panel.turnOn, "BOTTOM", 0, -12)
+	panel.settings:SetScript("OnClick", function()
+		ns:OpenSettings(panel.module.name, panel.module.key)
 	end)
+	function panel:SetModule(module)
+		self.module = module
+		self.name:SetText(module.name)
+		self.description:SetText(module.description)
+		self.turnOn.text:SetText("Turn on " .. module.name)
+		self.turnOn:SetWidth(self.turnOn.text:GetStringWidth() + 40)
+	end
+	return panel
+end
+
+local function CreateOffPage()
+	-- Turning the feature on: UI.RefreshTabs then opens the real window.
+	offPage = UI.CreateWindow("NraKitFeatureOffFrame", "", UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT, 0, "_off")
+	offPage.panel = UI.CreateOffPanel(offPage.body)
 end
 
 function ShowOffPage(tab)
@@ -426,10 +444,7 @@ function ShowOffPage(tab)
 	end
 	offPage.module = module
 	offPage.tabKey = tab.key
-	offPage.name:SetText(module.name)
-	offPage.description:SetText(module.description)
-	offPage.turnOn.text:SetText("Turn on " .. module.name)
-	offPage.turnOn:SetWidth(offPage.turnOn.text:GetStringWidth() + 40)
+	offPage.panel:SetModule(module)
 	if offPage:IsShown() then
 		RefreshTabStrip(offPage) -- from one off tab to another
 	else
