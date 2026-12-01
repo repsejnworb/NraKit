@@ -51,18 +51,6 @@ function ns:Debug(name, text, ...)
 	print("|cffff9933NraKit debug (" .. name .. "):|r " .. tostring(text))
 end
 
--- Like ns:Debug, but only into the copy box (long dumps that would flood chat), whether or not
--- the feature's debug is on.
-function ns:DebugLog(name, text, ...)
-	if select("#", ...) > 0 then
-		text = string.format(text, ...)
-	end
-	table.insert(lines, string.format("%s %s: %s", date("%H:%M:%S"), name, tostring(text)))
-	if #lines > DEBUG_KEEP then
-		table.remove(lines, 1)
-	end
-end
-
 -- The lines kept (for the copy box, and tests).
 function ns:DebugLines()
 	return lines
