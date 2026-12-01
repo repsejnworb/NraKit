@@ -71,6 +71,16 @@ local methods = {
 	end,
 	SetScript = function(self, name, fn)
 		self.scripts[name] = fn
+		-- Like the game: a key script turns the frame's keyboard on (it then takes every key, Esc too).
+		if fn and (name == "OnKeyDown" or name == "OnKeyUp") then
+			rawset(self, "keyboard", true)
+		end
+	end,
+	EnableKeyboard = function(self, on)
+		rawset(self, "keyboard", on and true or false)
+	end,
+	IsKeyboardEnabled = function(self)
+		return rawget(self, "keyboard") == true
 	end,
 	GetScript = function(self, name)
 		return self.scripts[name]

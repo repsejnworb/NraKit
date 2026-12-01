@@ -908,6 +908,9 @@ local function CreateWindow()
 		Render()
 	end)
 	keyButton:SetScript("OnKeyDown", OnKeyDown)
+	-- A key script turns the keyboard on: off until you set a key, or it takes every key (Esc
+	-- wouldn't close the window).
+	keyButton:EnableKeyboard(false)
 	keyButton:SetScript("OnEnter", function(self)
 		UI.ShowTooltip(self, "Ring Key", "Click, then press the key (or Mouse Button 4 or 5, or the middle button) that opens this ring. Right-click to take the key off.")
 	end)

@@ -566,6 +566,11 @@ return {
 		t.test("New Ring, then add a spell by name with suggestions", function()
 			ns:OpenRings(true)
 			t.ok(NraKitRingsFrame:IsShown(), "the editor opens")
+			-- Esc closes it: nothing in it takes the keyboard (until you set a key).
+			local taking = wow.findAll(function(frame)
+				return frame.kind ~= "EditBox" and rawget(frame, "keyboard") == true and wow.visible(frame)
+			end)
+			t.equal(#taking, 0, "no frame takes the keys, Esc included")
 			t.ok(wow.click("New Ring"), "New Ring")
 			local ring = Selected()
 			t.ok(ring, "made")
