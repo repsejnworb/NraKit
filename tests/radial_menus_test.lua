@@ -139,12 +139,12 @@ return {
 			return rawget(catcher, "attributes")
 		end
 
-		t.test("starts with a Target Markers ring: skull on top, Clear Marker the quick slice, no key yet", function()
+		t.test("starts with a Target Markers ring: skull on top, Clear Marker the tap slice, no key yet", function()
 			local ring = radial.Rings()[1]
 			t.equal(ring.name, "Target Markers", "the ring")
 			t.equal(#ring.slices, 9, "8 markers and Clear")
 			t.equal(ring.slices[1].id, 8, "skull first, at the top")
-			t.equal(ring.quick, 9, "Clear Marker is the quick slice")
+			t.equal(ring.quick, 9, "Clear Marker is the tap slice")
 			t.equal(radial.Describe(ring.slices[9]), "Clear Marker", "named")
 			t.equal(ring.key, nil, "no key: nothing taken from your bindings")
 			t.equal(next(bindings), nil, "so no key in use")
@@ -239,13 +239,13 @@ return {
 			t.ok(not anchor:IsShown(), "the ring closes")
 		end)
 
-		t.test("let go without moving: the quick slice", function()
+		t.test("let go without moving: the tap slice", function()
 			local used = UseRing("ALT-R", 3, -4)
 			t.equal(used and used.action, "clear", "Clear Marker")
 			t.equal(used.marker, nil, "no marker left over from before")
-			radial.SetQuick(markers, nil)
-			t.equal(UseRing("ALT-R", 0, 0), nil, "no quick slice: nothing")
-			radial.SetQuick(markers, 9)
+			radial.SetTapSlice(markers, nil)
+			t.equal(UseRing("ALT-R", 0, 0), nil, "no tap slice: nothing")
+			radial.SetTapSlice(markers, 9)
 		end)
 
 		t.test("the ring shows where the mouse is while the key is down", function()
@@ -271,7 +271,7 @@ return {
 			t.ok(not catcher:IsShown() and not anchor:IsShown(), "closed")
 			UseRing("ALT-R", 0, 0)
 			used = Click(0, 0)
-			t.equal(used and used.action, "clear", "the middle: the quick slice")
+			t.equal(used and used.action, "clear", "the middle: the tap slice")
 			UseRing("ALT-R", 0, 0)
 			t.equal(Click(0, 100, "RightButton"), nil, "right-click: nothing")
 			t.ok(not anchor:IsShown(), "and closed")
@@ -338,6 +338,13 @@ return {
 			t.equal(anchor.bound["1"], nil, "turned off: 1 stays your action bar's")
 			Run(wow.secure.wraps[opener].body, opener, "LeftButton", false)
 			ns:SetSetting("radialMenusNumberKeys", true)
+			radial.SetRingOption(markers, "numberKeys", false)
+			Sync()
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
+			t.equal(anchor.bound["1"], nil, "off for this ring only")
+			t.equal(radial.display.slices[1].number.text, "", "and no numbers on its slices")
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", false)
+			radial.SetRingOption(markers, "numberKeys", nil)
 		end)
 
 		t.test("red out of range, blue short of mana, as action bars", function()
@@ -453,7 +460,7 @@ return {
 			radial.AddSlice(ring, { kind = "spell", id = 116, show = { combat = "combat" } })
 			radial.AddSlice(ring, { kind = "spell", id = 1953 })
 			radial.AddSlice(ring, { kind = "spell", id = 122, show = { combat = "nocombat", group = "nogroup" } })
-			radial.SetQuick(ring, 1)
+			radial.SetTapSlice(ring, 1)
 			radial.SetKey(ring, "K")
 			t.equal(radial.ConditionText(ring.slices[3]), "[nocombat,nogroup]", "as a macro conditional")
 			t.equal(radial.ConditionWords(ring.slices[3]), "out of combat, solo", "in words")
@@ -462,10 +469,10 @@ return {
 			t.equal(UseRing("K", 0, -100).spell, "Frost Nova", "Frost Nova below")
 			t.equal(anchor:GetAttribute("nrakit-visible"), "2,3,", "the look is told which show")
 			t.equal(#radial.display.order, 2, "and draws two")
-			t.equal(UseRing("K", 0, 0), nil, "the quick slice (Frostbolt) doesn't show: nothing")
+			t.equal(UseRing("K", 0, 0), nil, "the tap slice (Frostbolt) doesn't show: nothing")
 			now = { combat = true, nogroup = true }
 			t.equal(UseRing("K", 0, 100).spell, "Frostbolt", "in combat: Frostbolt on top")
-			t.equal(UseRing("K", 0, 0).spell, "Frostbolt", "and it's the quick slice")
+			t.equal(UseRing("K", 0, 0).spell, "Frostbolt", "and it's the tap slice")
 			ring.slices[2].showText = "[group]"
 			radial.Changed()
 			t.equal(UseRing("K", 0, -100).spell, "Frostbolt", "an OPie condition counts too: only Frostbolt, every way")
@@ -604,14 +611,14 @@ return {
 			t.equal(cursor, nil, "the cursor is empty again")
 		end)
 
-		t.test("quick slice, move and remove", function()
+		t.test("tap slice, move and remove", function()
 			local ring = Selected()
-			radial.SetQuick(ring, 2)
+			radial.SetTapSlice(ring, 2)
 			radial.MoveSlice(ring, 2, 1)
 			t.equal(ring.slices[1].id, 1953, "moved")
-			t.equal(ring.quick, 1, "the quick slice moved with it")
+			t.equal(ring.quick, 1, "the tap slice moved with it")
 			radial.RemoveSlice(ring, 1)
-			t.equal(ring.quick, nil, "removed: no quick slice")
+			t.equal(ring.quick, nil, "removed: no tap slice")
 			t.equal(#ring.slices, 1, "one left")
 		end)
 
@@ -626,23 +633,28 @@ return {
 			t.equal(bindings["ALT-Q"] ~= nil, true, "in use at once")
 		end)
 
-		t.test("the editor shows a ring's own settings, Default naming the feature's", function()
-			local texts = {}
-			for _, frame in ipairs(wow.frames) do
+		t.test("Ring Settings: a line saying how the ring behaves, a menu to set its own", function()
+			local ring = Selected()
+			local summary = wow.findAll(function(frame)
 				local text = rawget(frame, "text")
-				if type(text) == "table" and wow.visible(frame) then
-					texts[rawget(text, "text") or ""] = true
-				end
-			end
-			t.ok(texts["Default (At the Mouse)"], "Opens")
-			t.ok(texts["Default (Use the Quick Slice)"], "After a Tap")
-			t.ok(texts["Default (100%)"], "Size")
-			radial.SetRingOption(Selected(), "stayOpen", true)
-			t.ok(wow.findAll(function(frame)
-				local text = rawget(frame, "text")
-				return type(text) == "table" and rawget(text, "text") == "Keep It Open" and wow.visible(frame)
-			end)[1], "its own shows")
-			radial.SetRingOption(Selected(), "stayOpen", nil)
+				return type(text) == "string" and text:find("Opens at the mouse", 1, true) and wow.visible(frame)
+			end)[1]
+			t.ok(summary, "the line")
+			t.equal(summary.text, "Opens at the mouse  ·  a tap uses the tap slice  ·  closes after use  ·  number keys  ·  size 100%",
+				"everything from Settings")
+			local root = wow.newMenu()
+			radial.RingSettingsMenu(root, ring)
+			local keys = wow.menuEntry(root.entries, "Number Keys: On")
+			t.ok(keys, "a submenu per setting, saying what's in use")
+			t.ok(wow.menuEntry(keys.entries, "Default (On: 1 to 0 Use Slices)"), "Default names Settings' choice")
+			wow.menuEntry(keys.entries, "Off").onClick()
+			t.equal(ring.numberKeys, false, "this ring: off")
+			t.ok(summary.text:find("|cffffd100no number keys|r", 1, true), "its own shows in gold: " .. summary.text)
+			root = wow.newMenu()
+			radial.RingSettingsMenu(root, ring)
+			t.ok(wow.menuEntry(root.entries, "Number Keys: Off"), "the menu says so too")
+			wow.menuEntry(root.entries, "All to Default").onClick()
+			t.equal(ring.numberKeys, nil, "all back to Settings")
 		end)
 
 		t.test("Delete Ring asks with a second click", function()

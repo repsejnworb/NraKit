@@ -16,7 +16,7 @@ local _, ns = ...
 --   PART <id> <i> <n> <data>   piece i of n
 -- The ring: lines, fields split by tabs (escaped inside fields). The first ring is the one
 -- shared; the others are rings inside it (a "ring" slice's id is its place in this list):
---   R <name> <quick slice> <fills itself: "questItems", or empty>
+--   R <name> <tap slice> <fills itself: "questItems", or empty>
 --   S <kind> <id> <name> <text> <label> <icon> <show: group=value,...> <OPie condition>
 
 local UI = ns.UI

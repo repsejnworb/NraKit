@@ -12,8 +12,8 @@ local WIDTH, HEIGHT = UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT
 local PAD = UI.PAD
 local LEFT_WIDTH = 232
 local CARD_HEIGHT = 52
-local PREVIEW_HEIGHT = 190
-local PREVIEW_TOP = 112 -- below the name, For, this ring's settings and the status line
+local PREVIEW_HEIGHT = 200
+local PREVIEW_TOP = 98 -- below the name, For, this ring's settings and the status line
 local RIGHT_WIDTH = WIDTH - LEFT_WIDTH - 1
 
 local frame, list, right, empty, preview, view, nameBox, keyButton, deleteButton, status
@@ -47,6 +47,96 @@ end
 
 local function Selected()
 	return selectedID and radial.Find(selectedID)
+end
+
+------------------------------------------------------------------------------
+-- A ring's own settings (nil: Radial Menus' setting). Each: its key, menu label, choices
+-- { value, label }, the value in use (radial), and words for the summary line.
+------------------------------------------------------------------------------
+
+local SIZES = {}
+for size = 70, 150, 10 do
+	table.insert(SIZES, { size, size .. "%" })
+end
+
+local RING_SETTINGS = {
+	{ key = "openAt", label = "Opens", current = radial.OpenAt,
+		choices = { { "mouse", "At the Mouse" }, { "center", "In the Middle of the Screen" } },
+		words = { mouse = "opens at the mouse", center = "opens in the middle" } },
+	{ key = "stayOpen", label = "After a Tap", current = radial.StaysOpen,
+		choices = { { false, "Use the Tap Slice" }, { true, "Keep It Open" } },
+		words = { [false] = "a tap uses the tap slice", [true] = "a tap keeps it open" } },
+	{ key = "keepOpen", label = "After Using a Slice", current = radial.KeepsOpen,
+		choices = { { false, "Close the Ring" }, { true, "Keep It Open" } },
+		words = { [false] = "closes after use", [true] = "stays open after use" } },
+	{ key = "numberKeys", label = "Number Keys", current = radial.NumberKeys,
+		choices = { { true, "On: 1 to 0 Use Slices" }, { false, "Off" } },
+		words = { [true] = "number keys", [false] = "no number keys" } },
+	{ key = "scale", label = "Size", current = radial.Scale, choices = SIZES },
+}
+radial.RING_SETTINGS = RING_SETTINGS
+
+local function Words(setting, value)
+	if setting.words then
+		return setting.words[value]
+	end
+	return "size " .. tostring(value) .. "%"
+end
+
+local function ChoiceLabel(setting, value)
+	for _, choice in ipairs(setting.choices) do
+		if choice[1] == value then
+			return choice[2]
+		end
+	end
+	return tostring(value)
+end
+
+-- "Opens at the mouse · a tap uses the tap slice · ...", what the ring sets itself in gold.
+function radial.RingSummary(ring)
+	local parts = {}
+	for _, setting in ipairs(RING_SETTINGS) do
+		local text = Words(setting, setting.current(ring))
+		if ring[setting.key] ~= nil then
+			text = "|cffffd100" .. text .. "|r"
+		end
+		table.insert(parts, text)
+	end
+	local summary = table.concat(parts, "  ·  ")
+	return summary:sub(1, 1):upper() .. summary:sub(2)
+end
+
+-- The Ring Settings menu: a submenu per setting, Default (naming Radial Menus' own) first.
+function radial.RingSettingsMenu(root, ring)
+	for _, setting in ipairs(RING_SETTINGS) do
+		local own = ring[setting.key]
+		local label = setting.label .. ": " .. ChoiceLabel(setting, setting.current(ring))
+		local submenu = root:CreateButton(own ~= nil and ("|cffffd100" .. label .. "|r") or label)
+		submenu:CreateRadio(("Default (%s)"):format(ChoiceLabel(setting, setting.current(nil))), function()
+			return ring[setting.key] == nil
+		end, function()
+			radial.SetRingOption(ring, setting.key, nil)
+		end)
+		for _, choice in ipairs(setting.choices) do
+			submenu:CreateRadio(choice[2], function()
+				return ring[setting.key] == choice[1]
+			end, function()
+				radial.SetRingOption(ring, setting.key, choice[1])
+			end)
+		end
+	end
+	root:CreateDivider()
+	local reset = root:CreateButton("All to Default", function()
+		for _, setting in ipairs(RING_SETTINGS) do
+			ring[setting.key] = nil
+		end
+		radial.Changed()
+	end)
+	local any = false
+	for _, setting in ipairs(RING_SETTINGS) do
+		any = any or ring[setting.key] ~= nil
+	end
+	reset:SetEnabled(any)
 end
 
 local function SetStatus(text, r, g, b)
@@ -629,9 +719,7 @@ local function RenderRing()
 	deleteButton.text:SetText(deleteArmed and "Click Again to Delete" or "Delete Ring")
 	deleteButton:SetWidth(deleteButton.text:GetStringWidth() + 20)
 	RenderLimits(ring)
-	for _, select in ipairs(right.selects) do
-		select:Refresh()
-	end
+	right.summary:SetText(radial.RingSummary(ring))
 
 	-- What to know: in combat, no key, a key the game uses for something else.
 	if notice then
@@ -867,108 +955,28 @@ local function CreateWindow()
 	end
 
 	status = MakeLabel(right, "", "GameFontDisableSmall")
-	-- This ring's own settings: Default is the feature's (Settings).
-	local function Default(text)
-		return "Default (" .. text .. ")"
-	end
-	local function ChoiceLabel(choices, value)
-		for _, choice in ipairs(choices) do
-			if choice[1] == value then
-				return choice[2]
-			end
+	-- This ring's own settings: a line saying how it behaves (its own in gold), and Ring
+	-- Settings, a menu with each one (Default: the feature's, named).
+	right.summary = MakeLabel(right, "", "GameFontHighlightSmall")
+	right.summary:SetPoint("TOPLEFT", PAD + 2, -PAD - 66)
+	right.summary:SetPoint("RIGHT", -PAD, 0)
+	right.summary:SetWordWrap(false)
+	local settingsButton = UI.CreateFlatButton(right, "Ring Settings", 22)
+	settingsButton:SetPoint("TOPRIGHT", -PAD, -PAD - 34)
+	settingsButton:SetScript("OnClick", function(self)
+		local ring = Selected()
+		if ring then
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				radial.RingSettingsMenu(root, ring)
+			end)
 		end
-		return tostring(value)
-	end
-	local OPEN_AT = { { "mouse", "At the Mouse" }, { "center", "In the Middle" } }
-	local AFTER_TAP = { { false, "Use the Quick Slice" }, { true, "Keep It Open" } }
-	local selects, x = {}, PAD + 2
-	local function Select(label, width, key, choices, toValue, fromValue)
-		local caption = MakeLabel(right, label, "GameFontNormalSmall")
-		caption:SetPoint("TOPLEFT", x, -PAD - 70)
-		caption:SetTextColor(unpack(UI.TEXT_DIM))
-		local select = UI.CreateChoiceSelect(right, {
-			width = width,
-			choices = choices,
-			get = function()
-				local ring = Selected()
-				local value = ring and ring[key]
-				if value == nil then
-					return "default"
-				end
-				return fromValue and fromValue(value) or value
-			end,
-			set = function(value)
-				local ring = Selected()
-				if ring then
-					radial.SetRingOption(ring, key, value ~= "default" and (toValue and toValue(value) or value) or nil)
-				end
-			end,
-		})
-		select:SetPoint("LEFT", caption, "RIGHT", 6, 0)
-		table.insert(selects, select)
-		x = x + caption:GetStringWidth() + width + 20
-		return select
-	end
-	Select("Opens", 150, "openAt", function()
-		local list = { { "default", Default(ChoiceLabel(OPEN_AT, radial.OpenAt(nil))) } }
-		for _, choice in ipairs(OPEN_AT) do
-			table.insert(list, choice)
-		end
-		return list
 	end)
-	-- Booleans as text in the menu ("on"/"off").
-	Select("After a Tap", 160, "stayOpen", function()
-		local list = { { "default", Default(ChoiceLabel(AFTER_TAP, radial.StaysOpen(nil))) } }
-		for _, choice in ipairs(AFTER_TAP) do
-			table.insert(list, { choice[1] and "on" or "off", choice[2] })
-		end
-		return list
-	end, function(value)
-		return value == "on"
-	end, function(value)
-		return value and "on" or "off"
+	settingsButton:SetScript("OnEnter", function(self)
+		UI.ShowTooltip(self, "Ring Settings", "How this ring opens and behaves. Default follows Radial Menus' settings; what this ring sets itself shows in gold.")
 	end)
-	Select("Size", 110, "scale", function()
-		local list = { { "default", Default(radial.Scale(nil) .. "%") } }
-		for size = 70, 150, 10 do
-			table.insert(list, { size, size .. "%" })
-		end
-		return list
-	end)
-	-- After using a slice, on the For row's right.
-	local AFTER_USE = { { "off", "Close the Ring" }, { "on", "Keep It Open" } }
-	local keepSelect = UI.CreateChoiceSelect(right, {
-		width = 170,
-		choices = function()
-			return { { "default", Default(radial.KeepsOpen(nil) and "Keep It Open" or "Close the Ring") }, AFTER_USE[1],
-				AFTER_USE[2] }
-		end,
-		get = function()
-			local ring = Selected()
-			if not ring or ring.keepOpen == nil then
-				return "default"
-			end
-			return ring.keepOpen and "on" or "off"
-		end,
-		set = function(value)
-			local ring = Selected()
-			if ring then
-				local keep
-				if value ~= "default" then
-					keep = value == "on"
-				end
-				radial.SetRingOption(ring, "keepOpen", keep)
-			end
-		end,
-	})
-	keepSelect:SetPoint("TOPRIGHT", -PAD, -PAD - 34)
-	local keepCaption = MakeLabel(right, "After Using", "GameFontNormalSmall")
-	keepCaption:SetPoint("RIGHT", keepSelect, "LEFT", -6, 0)
-	keepCaption:SetTextColor(unpack(UI.TEXT_DIM))
-	table.insert(selects, keepSelect)
-	right.selects = selects
+	settingsButton:SetScript("OnLeave", GameTooltip_Hide)
 
-	status:SetPoint("TOPLEFT", PAD + 2, -PAD - 92)
+	status:SetPoint("TOPLEFT", PAD + 2, -PAD - 82)
 	status:SetPoint("RIGHT", -PAD, 0)
 	status:SetWordWrap(true)
 
@@ -1029,7 +1037,7 @@ local function CreateWindow()
 			end
 			local name = radial.Describe(data)
 			local info = radial.KINDS[data.kind]
-			local text = (info and info.label or "") .. (ring.quick == index and ", the quick slice" or "")
+			local text = (info and info.label or "") .. (ring.quick == index and ", the tap slice" or "")
 			if data.kind == "ring" then
 				text = text .. "\nLet go on it to open that ring, then click one of its slices."
 			end
@@ -1057,7 +1065,7 @@ local function CreateWindow()
 	preview.emptyText = MakeLabel(preview, "Empty ring", "GameFontDisable")
 	preview.emptyText:SetPoint("CENTER")
 
-	-- The slice picked on the preview: it, Quick Slice, Remove. Otherwise a hint.
+	-- The slice picked on the preview: it, Tap Slice, Remove. Otherwise a hint.
 	sliceBar = CreateFrame("Frame", nil, right)
 	sliceBar:SetPoint("TOPLEFT", PAD, -PAD - PREVIEW_TOP - PREVIEW_HEIGHT - 4)
 	sliceBar:SetPoint("RIGHT", -PAD, 0)
@@ -1093,16 +1101,16 @@ local function CreateWindow()
 			radial.RemoveSlice(ring, index)
 		end
 	end)
-	sliceBar.quick = UI.CreateFlatButton(sliceBar.picked, "Quick Slice", 22)
+	sliceBar.quick = UI.CreateFlatButton(sliceBar.picked, "Tap Slice", 22)
 	sliceBar.quick:SetPoint("RIGHT", remove, "LEFT", -4, 0)
 	sliceBar.quick:SetScript("OnClick", function()
 		local ring = Selected()
 		if ring and selectedSlice then
-			radial.SetQuick(ring, ring.quick ~= selectedSlice and selectedSlice or nil)
+			radial.SetTapSlice(ring, ring.quick ~= selectedSlice and selectedSlice or nil)
 		end
 	end)
 	sliceBar.quick:SetScript("OnEnter", function(self)
-		UI.ShowTooltip(self, "Quick Slice", "Tap the ring's key without moving the mouse to use this one (or click the middle of a ring kept open). Marked with a gold dot.")
+		UI.ShowTooltip(self, "Tap Slice", "Tap the ring's key without moving the mouse to use this one (or click the middle of a ring kept open). Marked with a gold dot.")
 	end)
 	sliceBar.quick:SetScript("OnLeave", GameTooltip_Hide)
 

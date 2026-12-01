@@ -153,7 +153,7 @@ A **clean, flat look** for the game's own damage meter.
 
 ### Radial Menus *(beta)*
 **Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the mouse toward a slice and **let go** to use it. Works in combat.
-- Let go without moving to use the ring's **quick slice**, or keep the ring open after a tap and **click** a slice. Set it for all rings, or **per ring** (with where it opens and its size).
+- Let go without moving to use the ring's **tap slice**, or keep the ring open after a tap and **click** a slice. Set it for all rings, or **per ring** in its **Ring Settings** (with where it opens, number keys and its size).
 - **Tooltips**, **red out of range** and blue short of mana, and **number keys** 1 to 0 for the slices while a ring is open.
 - **Keep it open after use** to mark three targets in a row.
 - Comes with a **Target Markers** ring (the skull on top, a tap clears the marker) and a **Trade Skills** ring: every profession's window, each character seeing the ones it knows. Plus a **Quest Items** ring that fills itself with the quest items you can use.

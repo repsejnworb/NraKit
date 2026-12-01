@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Radial Menus: rings of spells, items, mounts, toys, macros, raid markers and NraKit's own
 -- windows. Hold a ring's key, flick the mouse toward a slice and let go to use it; let go
--- without moving to use the ring's quick slice (or, with "Keep a ring open after a tap", the
+-- without moving to use the ring's tap slice (or, with "Keep a ring open after a tap", the
 -- ring stays to be clicked). The editor is RadialMenusWindow.lua, the ring's look
 -- RadialMenusRing.lua.
 --
@@ -43,7 +43,7 @@ local module = {
 		{
 			key = "radialMenusStayOpen",
 			name = "Keep a ring open after a tap",
-			description = "Tap a ring's key without moving the mouse and the ring stays: click a slice to use it, or the middle for its quick slice. Right-click or Esc closes it. Off: a tap uses the quick slice. A ring can have its own (the ring editor).",
+			description = "Tap a ring's key without moving the mouse and the ring stays: click a slice to use it, or the middle for its tap slice. Right-click or Esc closes it. Off: a tap uses the tap slice. A ring can have its own (the ring editor).",
 			default = false,
 		},
 		{
@@ -55,7 +55,7 @@ local module = {
 		{
 			key = "radialMenusNumberKeys",
 			name = "Number keys use slices",
-			description = "While a ring is open, 1 to 9 and 0 use its first ten slices (numbered on the ring), instead of your action bar.",
+			description = "While a ring is open, 1 to 9 and 0 use its first ten slices (numbered on the ring), instead of your action bar. A ring can have its own (the ring editor).",
 			default = true,
 		},
 		{
@@ -99,7 +99,8 @@ radial.MAX_SLICES = MAX_SLICES
 ------------------------------------------------------------------------------
 -- Rings: NraKitDB.radialMenusData = { rings = { ring, ... }, nextID, seeded }
 -- ring = { id, name, key?, limit? = { class = "WARRIOR" } | { character = "Name Surname" },
---          quick? (a slice's index), slices = { slice, ... } }
+--          quick? (the tap slice's index), slices = { slice, ... }, and its own settings (nil: the
+--          feature's): openAt, stayOpen, keepOpen, numberKeys, scale }
 -- slice = { kind, id?, name?, text?, label?, icon? } (see KINDS)
 ------------------------------------------------------------------------------
 
@@ -114,7 +115,7 @@ local function MarkerName(id)
 	return _G["RAID_TARGET_" .. id] or MARKER_NAMES[id] or ("Marker " .. id)
 end
 
--- Skull at the top, then round in the game's order; the quick slice clears the marker.
+-- Skull at the top, then round in the game's order; the tap slice clears the marker.
 local function TargetMarkers(id)
 	local slices = {}
 	for _, marker in ipairs({ 8, 7, 6, 5, 4, 3, 2, 1, 0 }) do
@@ -236,7 +237,7 @@ function radial.NewRing(name)
 	return ring
 end
 
--- Takes a slice out (the quick slice stays the same slice, or none).
+-- Takes a slice out (the tap slice stays the same slice, or none).
 local function DropSlice(ring, index)
 	table.remove(ring.slices, index)
 	if ring.quick == index then
@@ -277,7 +278,7 @@ function radial.RemoveSlice(ring, index)
 	Changed()
 end
 
--- Moves a slice to another place round the ring; the quick slice stays the same slice.
+-- Moves a slice to another place round the ring; the tap slice stays the same slice.
 function radial.MoveSlice(ring, from, to)
 	if from == to or not ring.slices[from] or not ring.slices[to] then
 		return
@@ -295,7 +296,7 @@ function radial.MoveSlice(ring, from, to)
 	Changed()
 end
 
-function radial.SetQuick(ring, index)
+function radial.SetTapSlice(ring, index)
 	ring.quick = index
 	Changed()
 end
@@ -800,6 +801,14 @@ function radial.KeepsOpen(ring)
 	return ns:GetValue("radialMenusKeepAfterUse") == true
 end
 
+-- While it's open, 1-9 and 0 use its first ten slices.
+function radial.NumberKeys(ring)
+	if ring and ring.numberKeys ~= nil then
+		return ring.numberKeys
+	end
+	return ns:GetValue("radialMenusNumberKeys") ~= false
+end
+
 -- Its size in percent.
 function radial.Scale(ring)
 	return ring and ring.scale or ns:GetValue("radialMenusScale") or 100
@@ -856,7 +865,7 @@ local SHOW = [[
 			end
 		end
 		ANCHOR:ClearBindings()
-		if NUMBERS then
+		if shown.numbers then
 			for k = 1, math.min(VN, 10) do
 				ANCHOR:SetBindingClick(true, k == 10 and "0" or tostring(k), CATCHER, "Slice" .. k)
 			end
@@ -880,7 +889,7 @@ local PICK = [[
 	end
 ]]
 
--- The middle: the quick slice, if it shows now.
+-- The middle: the tap slice, if it shows now.
 local QUICK = [[
 	if index == 0 and ring.quick and VSET[ring.quick] then
 		index = ring.quick
@@ -998,7 +1007,6 @@ function radial.SetupSnippet(loaded)
 	local lines = {
 		"RINGS = newtable()",
 		"STAYING, OPEN = false, nil",
-		"NUMBERS = " .. Quote(ns:GetValue("radialMenusNumberKeys") ~= false),
 		"local ring, slice",
 	}
 	local place, known = {}, {}
@@ -1011,9 +1019,9 @@ function radial.SetupSnippet(loaded)
 	for index, ring in ipairs(loaded) do
 		table.insert(lines, ("ring = newtable() RINGS[%d] = ring ring.n = %d ring.quick = %s"):format(index,
 			#ring.slices, ring.quick and ring.slices[ring.quick] and tostring(ring.quick) or "nil"))
-		table.insert(lines, ("ring.dead = %s ring.stay = %s ring.center = %s ring.keep = %s"):format(
+		table.insert(lines, ("ring.dead = %s ring.stay = %s ring.center = %s ring.keep = %s ring.numbers = %s"):format(
 			Quote(radial.DeadZone(ring)), Quote(radial.StaysOpen(ring)), Quote(radial.OpenAt(ring) == "center"),
-			Quote(radial.KeepsOpen(ring))))
+			Quote(radial.KeepsOpen(ring)), Quote(radial.NumberKeys(ring))))
 		for sliceIndex, slice in ipairs(ring.slices) do
 			local parts = { ("slice = newtable() ring[%d] = slice"):format(sliceIndex) }
 			for name, value in pairs(radial.Attributes(slice) or {}) do

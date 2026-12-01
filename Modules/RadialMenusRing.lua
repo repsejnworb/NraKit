@@ -55,7 +55,7 @@ local function CreateSlice(view, editable)
 	end
 	slice.count = slice:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	slice.count:SetPoint("BOTTOMRIGHT", 2, -2)
-	-- The quick slice: a gold dot (what letting go in the middle uses).
+	-- The tap slice: a gold dot (what letting go in the middle uses).
 	slice.quick = Circle(slice, "OVERLAY", 9, UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], 1)
 	slice.quick:SetPoint("CENTER", slice, "TOPRIGHT", -3, -3)
 	-- A ring inside the ring: a small mark that it opens one.
@@ -187,7 +187,7 @@ function radial.CreateRingView(parent, options)
 			slice.icon:SetTexture(icon)
 			slice.quick:SetShown(ring.quick == order[index])
 			slice.nested:SetShown(data.kind == "ring")
-			local numbered = options.numbers and index <= 10 and ns:GetValue("radialMenusNumberKeys") ~= false
+			local numbered = options.numbers and index <= 10 and radial.NumberKeys(ring)
 			slice.number:SetText(numbered and tostring(index % 10) or "")
 		end
 		self.highlight, self.selected = nil, nil
@@ -239,7 +239,7 @@ function radial.CreateRingView(parent, options)
 		SetSliceSize(slice, lit and SLICE * 1.18 or SLICE)
 	end
 
-	-- The slice the mouse points at (0: the middle; the quick slice's name shows then).
+	-- The slice the mouse points at (0: the middle; the tap slice's name shows then).
 	function view:SetHighlight(index, dx, dy)
 		local ring = self.ring
 		self.highlight = index
@@ -273,7 +273,7 @@ function radial.CreateRingView(parent, options)
 			if start then
 				self.detail:SetText(("%ds"):format(math.ceil(start + duration - GetTime())))
 			else
-				self.detail:SetText(index == 0 and "Quick slice" or "")
+				self.detail:SetText(index == 0 and "Tap slice" or "")
 			end
 		else
 			self.name:SetText(ring and ring.name or "")

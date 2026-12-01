@@ -29,7 +29,7 @@ ns.changelog = {
 			"**Rings** of your spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go.",
 			points = {
 				"Works **in combat**, with tooltips, **red out of range**, and **number keys** 1 to 0 for its slices.",
-				"A tap uses the **quick slice**, or the ring stays to click, even **after each use** (mark three in a row). For all rings or **each its own**.",
+				"Tap the key to use the ring's **tap slice**, or keep the ring open to click, even **after each use**. For all rings or **each its own**.",
 				"Comes with **Target Markers**, **Trade Skills** (each character's professions) and **Quest Items**, which fills itself from your bags.",
 				"The editor is the ring itself: **drop spells, items and mounts on it**, drag slices round, type a name with suggestions.",
 				"**Rings inside rings**, slices that **show only** in combat or in a group, **sharing in chat** and **Import from OPie**.",
