@@ -556,16 +556,17 @@ local function CardOnUpdate(self, elapsed)
 		self.endsAt = math.max(self.endsAt, self.age + CARD_HOVER_GRACE)
 	end
 	self.close:SetAlpha(hovered and 0.9 or 0)
+	-- Fully there for its whole time (the line along the bottom running down), then it fades.
 	local left = self.endsAt - self.age
-	if left <= 0 then
+	if left <= -CARD_FADE then
 		self:Hide()
 		return
 	end
 	local slideIn = math.min(self.age / SLIDE_IN, 1)
 	self.slide = 14 * (1 - slideIn)
-	self:SetAlpha(math.min(slideIn, left / CARD_FADE, 1))
+	self:SetAlpha(math.min(slideIn, left < 0 and 1 + left / CARD_FADE or 1))
 	PlaceCard(self)
-	self.timer:SetWidth(math.max((self:GetWidth() - 2) * math.min(left / self.duration, 1), 0.01))
+	self.timer:SetWidth(math.max((self:GetWidth() - 2) * math.min(math.max(left, 0) / self.duration, 1), 0.01))
 	if self.countdown then
 		local title = CountdownTitle(self.countdown)
 		if title ~= self.title:GetText() then
@@ -706,7 +707,9 @@ local function Row(frame, index)
 	return row
 end
 
-local function ShowRows(frame, lines, above, left)
+-- Each line hangs under the one before it (the first under `above`, which starts where the text
+-- does), so they all line up with the title.
+local function ShowRows(frame, lines, above)
 	for _, row in ipairs(frame.rows) do
 		row:Hide()
 	end
@@ -726,8 +729,7 @@ local function ShowRows(frame, lines, above, left)
 		row.icon:SetShown(header and (entry.atlas or entry.icon) ~= nil)
 		row:ClearAllPoints()
 		local gap = index == 1 and 8 or (header and 8 or 1)
-		row:SetPoint("TOPLEFT", frame, "TOPLEFT", left, 0)
-		row:SetPoint("TOP", previous, "BOTTOM", 0, -gap)
+		row:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, -gap)
 		row:SetPoint("RIGHT", frame, "RIGHT", -CARD_PAD, 0)
 		row:Show()
 		height = height + 16 + gap
@@ -846,7 +848,7 @@ local function DisplayCard(spec)
 	local last = body and frame.body or frame.title
 
 	local linesHeight
-	linesHeight, last = ShowRows(frame, spec.lines or {}, last, left)
+	linesHeight, last = ShowRows(frame, spec.lines or {}, last)
 
 	frame.note:ClearAllPoints()
 	frame.note:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -5)

@@ -55,6 +55,40 @@ return {
 			t.equal(table.concat(rows, ", "), "QUESTS (2), Tiger Mastery, Excelsior", "its list")
 		end)
 
+		t.test("the list's lines hang under each other, not from the card's top (they piled up there)", function()
+			-- The card from before is used again: watch where its lines are put.
+			local card = toast.Cards()[1]
+			local anchoredToCard = 0
+			for _, row in ipairs(rawget(card, "rows")) do
+				rawset(row, "SetPoint", function(_, _, relativeTo)
+					if relativeTo == card then
+						anchoredToCard = anchoredToCard + 1
+					end
+				end)
+			end
+			toast.ClearCards()
+			ns.arrival.Add({ zone = "Duskwood", title = "QUESTS (2)", names = { "Worgen in the Woods", "The Night Watch" } })
+			ns.arrival.Flush()
+			t.equal(toast.Cards()[1], card, "the same card")
+			t.equal(anchoredToCard, 3, "only their right edges are the card's (a line each)")
+		end)
+
+		t.test("fully there for its whole time, then it fades", function()
+			toast.ClearCards()
+			NraKitDB.alertsDuration = 3
+			toast.Show({ text = "three seconds" })
+			local card = toast.Cards()[1]
+			for _ = 1, 29 do
+				wow.advance(0.1)
+			end
+			t.equal(card:GetAlpha(), 1, "at 2.9s: not fading yet")
+			wow.advance(0.3)
+			t.ok(card:IsShown() and card:GetAlpha() < 1, "after 3s: fading")
+			wow.advance(0.5)
+			t.ok(not card:IsShown(), "then gone")
+			NraKitDB.alertsDuration = 8
+		end)
+
 		t.test("how many at once (a setting); a celebration is first in line; how big", function()
 			toast.ClearCards()
 			NraKitDB.alertsMax = 2
