@@ -23,7 +23,7 @@ local _, ns = ...
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
-		{ "new", title = "Notify", module = "notify",
+		{ "new", title = "Notifications", module = "notify",
 			"An alert when **something happens** that you asked about: an NPC speaks, bags nearly full, a buff runs out, you land.",
 			points = {
 				"**Chat:** who it's from, what it contains, in the chat you pick (Trade, whispers, the game's own lines).",
@@ -37,7 +37,7 @@ ns.changelog = {
 		{ "new", title = "Alerts", module = "alerts",
 			"NraKit's messages on screen have a **new look**: translucent **cards** in one stack at the top of the screen.",
 			points = {
-				"Goals done, arriving in a zone with quests to hand in, Notify and reminders all look alike now.",
+				"Goals done, arriving in a zone with quests to hand in, notifications and reminders all look alike now.",
 				"A picture, what happened, and a line showing how long it stays. Right-click (or its **x**) to dismiss.",
 				"Move them, and set how see-through, how big, how long and how many at once.",
 			},

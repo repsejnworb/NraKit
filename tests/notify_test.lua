@@ -378,7 +378,7 @@ return {
 			t.ok(rule.done, "on again")
 		end)
 
-		t.test("while Notify is off, opening it shows the page saying so, which turns it on", function()
+		t.test("while Notifications is off, opening it shows the page saying so, which turns it on", function()
 			Clear()
 			ns:SetSetting("notify", false)
 			ns:RunSlashCommand("notify text patrol")
@@ -388,7 +388,7 @@ return {
 			t.equal(wow.click("New Notification"), false, "not the list")
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
 			t.ok(not rule.done, "off: nothing fires")
-			t.ok(wow.click("Turn on Notify"), "it offers to turn it on")
+			t.ok(wow.click("Turn on Notifications"), "it offers to turn it on")
 			t.ok(ns:IsModuleEnabled("notify"), "on")
 			t.ok(NraKitNotifyFrame:IsShown() and not NraKitFeatureOffFrame:IsShown(), "the window in its place")
 			t.ok(wow.click("New Notification"), "the list")

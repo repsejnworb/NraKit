@@ -69,7 +69,7 @@ Grouped as in the NraKit window.
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
-  - [Notify](#notify)
+  - [Notifications](#notifications)
     - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
     - Alerts for values: bags nearly full, health and mana back, low durability
     - Buffs running out, landing, being attacked, loot, quests and cooldowns
@@ -99,7 +99,7 @@ Type `/nrakit` (or `/nra`) to open NraKit's window.
 - Features are grouped in a sidebar, with a search box, an on/off switch per feature and its options
   right underneath.
 - The same settings are also in the game's Settings panel under **AddOns → NraKit**.
-- NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notify, Shopping List,
+- NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notifications, Shopping List,
   Sell List) work as **tabs of one window**. Only the tabs of features you've turned on show, on a second row when
   they don't fit. Opening one whose feature is off (by its command) says what it does and turns it on with one
   click.
@@ -128,7 +128,7 @@ Type `/nrakit` (or `/nra`) to open NraKit's window.
 
 ### Sounds
 
-Alert sounds (Campfire Timer, Unit Scanner, Notify, Farm Goals, Player Notes, Reminders & To-Dos) can be changed:
+Alert sounds (Campfire Timer, Unit Scanner, Notifications, Farm Goals, Player Notes, Reminders & To-Dos) can be changed:
 
 - Pick from a short list of good ones (hover to hear them).
 - Or use **More sounds...** to search every game sound, plus any sounds other addons share through
@@ -143,12 +143,12 @@ Grouped as in the NraKit window.
 #### Alerts
 
 How NraKit's messages on screen look, for every feature: goals done, arriving in a zone with quests
-to hand in, Notify, reminders, abilities you no longer know. Always on: just its options.
+to hand in, notifications, reminders, abilities you no longer know. Always on: just its options.
 
 - **Cards** (the default): translucent cards in one stack at the top of the screen, a picture, what
   happened, and a line along the bottom showing how long it stays. The mouse on one keeps it up;
   right-click it (or its x) to dismiss it; a goal done gets a shine.
-- **Original:** the floating text in the middle of the screen. Notify, reminders and anything with
+- **Original:** the floating text in the middle of the screen. Notifications, reminders and anything with
   buttons stay cards.
 - **Move Alerts** puts the stack where you like. Set how see-through and how big the cards are, how
   long they stay and how many show at once. **Preview Alerts** shows one of each.
@@ -658,7 +658,7 @@ Alerts you when a **mob or player from your list** shows up.
 
 [Back to the overview](#features-at-a-glance)
 
-#### Notify
+#### Notifications
 
 Alerts you when **something happens** that you asked about: an NPC speaks, your bags are nearly full,
 your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.

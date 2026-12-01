@@ -3,7 +3,7 @@ local _, ns = ...
 -- Alerts: how NraKit's messages on screen look, for every feature (Toast.lua draws them). Cards
 -- (the default): one stack of translucent cards at the top of the screen; or the Original look,
 -- floating text in the middle of the screen. Always on: there's no switch, just the options.
--- Some messages are always cards (Notify's, the reminders card): they have buttons, a picture,
+-- Some messages are always cards (notifications, the reminders card): they have buttons, a picture,
 -- or a countdown that floating text can't show.
 
 local toast = ns.toast
@@ -12,7 +12,7 @@ local module = {
 	key = "alerts",
 	section = "Interface",
 	name = "Alerts",
-	description = "How NraKit's messages on screen look: goals done, arriving in a zone with quests to hand in, Notify, reminders. Cards at the top of the screen (move them where you like), or the Original floating text.",
+	description = "How NraKit's messages on screen look: goals done, arriving in a zone with quests to hand in, notifications, reminders. Cards at the top of the screen (move them where you like), or the Original floating text.",
 	default = true,
 	alwaysOn = true,
 	options = {
@@ -21,7 +21,7 @@ local module = {
 			header = "Look",
 			type = "choice",
 			name = "Style",
-			description = "Cards: translucent cards in one stack, with a picture and a line showing the time left. Original: floating text in the middle of the screen (Notify, reminders and anything with buttons stay cards).",
+			description = "Cards: translucent cards in one stack, with a picture and a line showing the time left. Original: floating text in the middle of the screen (notifications, reminders and anything with buttons stay cards).",
 			default = "cards",
 			choices = { { "cards", "Cards" }, { "original", "Original" } },
 		},

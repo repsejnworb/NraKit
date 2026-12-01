@@ -63,7 +63,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - **Unit Scanner**: an alert when a mob or player from your list shows up
-  - **Notify**
+  - **Notifications**
     - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
     - Alerts for values: bags nearly full, health and mana back, low durability
     - Buffs running out, landing, being attacked, loot, quests and cooldowns
@@ -89,7 +89,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
 Type **/nrakit** (or **/nra**) to open NraKit's own window.
 - Features are grouped in a sidebar, with **search**, an on/off switch per feature and its options right underneath.
 - The same settings are also under **Options → AddOns → NraKit**.
-- NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notify, Shopping List, Sell List) work as **tabs of one window**. Only the tabs of features you've turned on show, on a second row when they don't fit. Opening one whose feature is off (by its command) says what it does and **turns it on with one click**.
+- NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notifications, Shopping List, Sell List) work as **tabs of one window**. Only the tabs of features you've turned on show, on a second row when they don't fit. Opening one whose feature is off (by its command) says what it does and **turns it on with one click**.
 - NraKit is also in the **addon button by the minimap** (no extra minimap button): left-click for settings, right-click for a menu of its windows.
 - **/nra help** lists the chat commands.
 - **/nra preview** shows any of NraKit's on-screen messages (goal complete, quest reminders, alerts...) with made-up content, to see how they look.
@@ -102,12 +102,12 @@ Type **/nrakit** (or **/nra**) to open NraKit's own window.
 - **/nra who** lists who in your guild and group runs NraKit, and how many NraKit users you've come across.
 - Both of these can be switched off.
 
-Alert **sounds are yours to choose** (Campfire Timer, Unit Scanner, Notify, Farm Goals, Player Notes, Reminders & To-Dos): a short list of good ones (hover to hear them), or **More sounds...** to search every game sound and any sounds other addons share through LibSharedMedia.
+Alert **sounds are yours to choose** (Campfire Timer, Unit Scanner, Notifications, Farm Goals, Player Notes, Reminders & To-Dos): a short list of good ones (hover to hear them), or **More sounds...** to search every game sound and any sounds other addons share through LibSharedMedia.
 
 ## Interface
 
 ### Alerts
-How NraKit's messages on screen look, for every feature: goals done, arriving in a zone, Notify, reminders.
+How NraKit's messages on screen look, for every feature: goals done, arriving in a zone, notifications, reminders.
 - **Cards** (the default): translucent cards in one stack at the top of the screen, with a picture and a line showing how long each stays. Right-click (or its x) to dismiss.
 - **Original:** the floating text in the middle of the screen.
 - **Move** the stack anywhere; set how see-through, how big, how long and how many at once. **Preview Alerts** shows one of each.
@@ -378,7 +378,7 @@ Get alerted when a **mob or player from your own list** shows up.
 - Addons can only see units the game already shows you, so keep enemy nameplates on (with Engaged-Only Nameplates, the scanner keeps them on for you).
 - With **Player Notes**, it also alerts you when a player you've labelled **Kill on sight** shows up (optional, on by default).
 
-### Notify
+### Notifications
 Get alerted when **something happens** that you asked about: an NPC speaks, your bags are nearly full, your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.
 - **Chat Message:** who it's from, what it contains, both or neither ("any whisper"), in the chat you pick, the game's own System lines too (ready-made: Auction Sold, Outbid, Friend Online).
 - **Value:** health, mana, free bag slots, durability, gold, an item count, level, XP, rested XP, a reputation or a profession is **at least** or **at most** an amount. Up to three lines at once: health **and** mana full is "rested up".

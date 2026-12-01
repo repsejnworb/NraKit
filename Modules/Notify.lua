@@ -44,7 +44,7 @@ local _, ns = ...
 local module = {
 	key = "notify",
 	section = "Trackers & Reminders",
-	name = "Notify",
+	name = "Notifications",
 	description = "Alerts you when something happens that you asked about: an NPC or player says something, a value is reached (bags nearly full, health and mana back), a buff runs out, you land, something attacks you, a loot, a quest done, a cooldown ready. Each fires once (then waits in Done to be re-armed) or every time, only when you want (while AFK...). /nra notify opens the list.",
 	default = false,
 	options = {
@@ -87,7 +87,7 @@ local module = {
 local notify = {}
 ns.notify = notify
 
-ns:RegisterDebug("notify", "Notify: what each notification checked and why it fired or didn't")
+ns:RegisterDebug("notify", "Notifications: what each notification checked and why it fired or didn't")
 
 local types, typeOrder = {}, {}
 local byEvent = {} -- event -> { rule, ... } (armed rules for this character)
@@ -217,7 +217,7 @@ local function Rebuild()
 	eventFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
 	if not ns:IsModuleEnabled(module.key) then
 		ticker:Hide()
-		ns:Debug("notify", "Notify is off: listening to nothing")
+		ns:Debug("notify", "Notifications is off: listening to nothing")
 		return
 	end
 	for _, rule in ipairs(notify.Rules()) do
@@ -673,7 +673,7 @@ end
 ------------------------------------------------------------------------------
 
 local HELP = {
-	summary = "Notify: an alert when an NPC or player says something, or a word comes up in chat",
+	summary = "Notifications: an alert when something happens (an NPC speaks, bags nearly full, a buff runs out...)",
 	usage = {
 		"/nra notify - open the list (add, edit, re-arm)",
 		"/nra notify from - when your target says anything (once)",
@@ -722,7 +722,7 @@ local function AddFromCommand(field, value, isNPC)
 	local text, where = notify.Describe(rule)
 	ns:Print(string.format("Added: %s |cff808080(%s)|r", text, where))
 	if not ns:IsModuleEnabled(module.key) then
-		OpenList() -- it says Notify is off, with a button to turn it on
+		OpenList() -- it says Notifications is off, with a button to turn it on
 	end
 end
 
@@ -767,13 +767,14 @@ local function OnSlashCommand(input)
 end
 
 -- /nra preview notify: the alert for a made-up notification.
-ns:RegisterPreview("notify", "Notify: the alert when a notification fires (message and sound)", function()
+ns:RegisterPreview("notify", "Notifications: the alert when a notification fires (message and sound)", function()
 	Alert({ note = "Your own note shows here" }, { who = "Hogger", heading = "Hogger yells", tag = "NPC · Yell", npcID = 448,
 		message = "More bones to gnaw on...", color = { 1, 0.25, 0.25 } })
 end)
 
 function module:OnInitialize()
 	ns:RegisterSlashCommand("notify", OnSlashCommand, HELP)
+	ns:RegisterSlashCommand("notifications", OnSlashCommand, HELP)
 	Rebuild()
 	Toggled()
 end

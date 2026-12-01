@@ -835,7 +835,7 @@ end
 ------------------------------------------------------------------------------
 
 local function CreateWindow()
-	frame = UI.CreateWindow("NraKitNotifyFrame", "Notify", WIDTH, HEIGHT, 0, "notify")
+	frame = UI.CreateWindow("NraKitNotifyFrame", "Notifications", WIDTH, HEIGHT, 0, "notify")
 	local body = frame.body
 
 	-- The list: Active / Done, New Notification.
@@ -977,13 +977,13 @@ function ns:OpenNotify(show)
 end
 
 UI.RegisterTab({
-	key = "notify", label = "Notify", menuLabel = "Notify", order = 7.5, frameName = "NraKitNotifyFrame",
+	key = "notify", label = "Notifications", menuLabel = "Notifications", order = 7.5, frameName = "NraKitNotifyFrame",
 	open = function()
 		ns:OpenNotify(true)
 	end,
 	module = "notify",
 })
 
-ns:AddOptionsButton("notify", "Open Notify", "Your notifications: add, edit and re-arm them (/nra notify).", function()
+ns:AddOptionsButton("notify", "Open Notifications", "Your notifications: add, edit and re-arm them (/nra notify).", function()
 	ns:OpenNotify(true)
 end)

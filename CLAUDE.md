@@ -69,7 +69,7 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   page and scroll when you return to the same list (another tab or mode) while only the page number is kept (see Lookup).
   Use it for any new paged list. Forms: `UI.CreateTextBox(parent, width, hint)` (flat, the hint inside while empty)
   rather than Blizzard's InputBoxTemplate, and `UI.SetChipChecked(chip, on)` for pick-several chips (a checkmark, so
-  they read differently from pick-one chips); see the Notify form.
+  they read differently from pick-one chips); see the Notifications form.
 - `Toast.lua` – NraKit's messages on screen (`ns.toast.Show{ heading/eyebrow, text/title, detail/body, icon/atlas,
   lines, duration, onClick, skipIfBusy, key, mood = "neutral"|"good"|"warning", celebrate, tag, note, meters, countdown,
   card }`). Two looks (the Alerts feature, `Modules/Alerts.lua`, always on): Cards (default: translucent cards in one
