@@ -1,0 +1,189 @@
+-- Notify: chat notifications (who, what, which chat), once (then Done, re-armed) or every
+-- time (with a cooldown), only in a zone or on one character, and the window's form.
+
+local THORSEN = "Time for my patrol.  I'll be back shortly." -- two spaces, as he says it
+
+return {
+	enable = { "notify" },
+	run = function(t, ns, wow)
+		local notify = ns.notify
+		wow.data.units.player = { name = "Nra", surname = "Brown" }
+
+		local function Printed(text)
+			for _, line in ipairs(wow.printed) do
+				if line:find(text, 1, true) then
+					return true
+				end
+			end
+			return false
+		end
+		local function Clear()
+			wipe(notify.Rules())
+			notify.Changed()
+			wipe(wow.printed)
+		end
+		local function Say(event, text, sender)
+			wipe(wow.printed)
+			wow.fire(event, text, sender)
+		end
+		local function Box(key)
+			return wow.findAll(function(frame)
+				return rawget(frame, "fieldKey") == key and wow.visible(frame)
+			end)[1]
+		end
+
+		t.test("/nra notify from (your target): fires once when they speak, then waits in Done", function()
+			Clear()
+			wow.data.units.target = { name = "Private Thorsen", isPlayer = false }
+			ns:RunSlashCommand("notify from")
+			wow.data.units.target = nil
+			local rule = notify.Rules()[1]
+			t.equal(rule and rule.from, "Private Thorsen", "added from the target")
+			t.ok(rule.once, "once")
+			t.ok(rule.channels.npc and not rule.channels.guild, "an NPC: just NPC chat")
+
+			Say("CHAT_MSG_MONSTER_SAY", "Move along.", "Guard Thomas")
+			t.ok(not rule.done, "someone else talking: no")
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "he spoke: done")
+			t.ok(Printed("Private Thorsen"), "the alert in chat")
+			t.ok(rule.fired:find("Time for my patrol. I'll be back", 1, true), "Done keeps what he said")
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.equal(#wow.printed, 0, "done: not again")
+
+			notify.Rearm(rule.id)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "re-armed: fires again")
+		end)
+
+		t.test("text: any case, any spaces; only in the chat picked", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.text = "time for my PATROL. i'll"
+			rule.channels = { npc = true }
+			notify.Add(rule)
+			Say("CHAT_MSG_GUILD", THORSEN, "Bob")
+			t.ok(not rule.done, "guild isn't picked")
+			Say("CHAT_MSG_MONSTER_YELL", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "matched")
+		end)
+
+		t.test("from: a player's first name matches First-Surname; your own messages never fire", function()
+			Clear()
+			local rule = notify.Add(notify.New("chat"))
+			rule.from, rule.once = "Bob", false
+			notify.Changed()
+			Say("CHAT_MSG_GUILD", "hi", "Bobby-Smith")
+			t.equal(#wow.printed, 0, "Bobby isn't Bob")
+			Say("CHAT_MSG_GUILD", "hi", "Bob-Smith")
+			t.ok(Printed("Bob Smith"), "Bob Smith")
+
+			Clear()
+			local mine = notify.New("chat")
+			mine.text = "lf tank"
+			notify.Add(mine)
+			Say("CHAT_MSG_CHANNEL", "LF tank for Deadmines", "Nra-Brown")
+			t.ok(not mine.done, "you said it: no")
+			Say("CHAT_MSG_CHANNEL", "|cffffffffLF|r tank for |Hitem:1|h[Deadmines]|h", "Kel-Thar")
+			t.ok(mine.done, "colour codes and links don't get in the way")
+		end)
+
+		t.test("every time: not again within the cooldown", function()
+			Clear()
+			NraKitDB.notifyCooldown = 60
+			local rule = notify.New("chat")
+			rule.text, rule.once = "wts", false
+			notify.Add(rule)
+			Say("CHAT_MSG_CHANNEL", "WTS stuff", "Seller")
+			t.ok(Printed("Seller"), "first")
+			Say("CHAT_MSG_CHANNEL", "WTS stuff", "Seller")
+			t.equal(#wow.printed, 0, "within the cooldown: quiet")
+			wow.advance(61)
+			Say("CHAT_MSG_CHANNEL", "WTS stuff", "Seller")
+			t.ok(Printed("Seller"), "after it: again")
+			t.ok(not rule.done, "never done")
+		end)
+
+		t.test("only in a zone; only on one character", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.text, rule.zone = "patrol", "Westfall"
+			notify.Add(rule)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(not rule.done, "in Elwynn Forest: no")
+			rule.zone = "elwynn forest"
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "in its zone")
+
+			Clear()
+			local other = notify.New("chat")
+			other.text, other.character = "patrol", "Alt Brown"
+			notify.Add(other)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(not other.done, "another character's")
+		end)
+
+		t.test("secret messages are skipped", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.text = "patrol"
+			notify.Add(rule)
+			local real = issecretvalue
+			issecretvalue = function()
+				return true
+			end
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			issecretvalue = real
+			t.ok(not rule.done, "skipped")
+		end)
+
+		t.test("the module off: nothing listens", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.text = "patrol"
+			notify.Add(rule)
+			ns:SetSetting("notify", false)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(not rule.done, "off")
+			ns:SetSetting("notify", true)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "on again")
+		end)
+
+		t.test("the window: a new notification from the form, re-armed from Done", function()
+			Clear()
+			ns:OpenNotify(true)
+			t.ok(wow.click("New Notification"), "New Notification")
+			t.ok(wow.click("Save"), "Save with nothing filled in")
+			t.equal(#notify.Rules(), 0, "not added: something's missing")
+			wow.type(Box("from"), "Private Thorsen")
+			wow.type(Box("text"), "time for my patrol")
+			t.ok(wow.click("Party & Raid"), "a chat chip (off)")
+			t.ok(wow.click("Every Time"), "every time")
+			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays when a chip redraws the form")
+			wow.type(Box("zone"), "Elwynn Forest")
+			t.ok(wow.click("Save"), "Save")
+			local rule = notify.Rules()[1]
+			t.equal(rule and rule.text, "time for my patrol", "added")
+			t.ok(not rule.once, "every time")
+			t.ok(not rule.channels.group and rule.channels.npc, "without party and raid")
+			t.equal(rule.zone, "Elwynn Forest", "the zone")
+
+			t.ok(wow.click("Edit"), "Edit")
+			t.ok(wow.click("Once"), "once")
+			wow.type(Box("zone"), "")
+			t.ok(wow.click("Save"), "Save")
+			rule = notify.Rules()[1]
+			t.ok(rule.once and not rule.zone, "changed")
+
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "fired")
+			t.ok(wow.click("Done (1)"), "the Done tab")
+			t.ok(wow.click("Re-arm"), "Re-arm")
+			t.ok(not rule.done, "waiting again")
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(wow.click("Clear Done"), "Clear Done")
+			t.equal(#notify.Rules(), 0, "cleared")
+		end)
+	end,
+}

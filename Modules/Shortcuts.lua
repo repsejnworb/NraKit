@@ -39,6 +39,7 @@ local SHORTCUTS = {
 	{ "note", "note", "playerNotes" },
 	{ "wish", "wish", "wishlist" },
 	{ "scan", "scan", "unitScanner" },
+	{ "notify", "notify", "notify" },
 	{ "done", "done", "turnInQuests" },
 }
 local CLAIM_DELAY = 3 -- seconds after entering the world

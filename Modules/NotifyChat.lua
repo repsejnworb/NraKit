@@ -1,0 +1,130 @@
+local _, ns = ...
+
+-- Notify's chat trigger: someone (an NPC or a player) says something, or some words come up,
+-- in the chat you pick. Rule fields: from (a name; empty for anyone), text (words the message
+-- contains; empty for anything), channels = { npc = true, ... } (see CHANNELS).
+--
+-- Names and text compare in lower case with spaces squeezed; a first name alone matches a
+-- player's "Firstname Surname". Colour codes and links are taken out of the message first, so
+-- "[Linen Cloth]" is just its name. Text and names can be secret values (in instances, mostly):
+-- those messages are skipped. Your own messages never fire.
+
+local notify = ns.notify
+
+local CHANNELS = {
+	{ key = "npc", label = "NPCs", tip = "What NPCs say, yell, emote and whisper. An NPC's say only reaches players close to it; a yell reaches the whole zone.",
+		events = { "MONSTER_SAY", "MONSTER_YELL", "MONSTER_EMOTE", "MONSTER_WHISPER", "RAID_BOSS_EMOTE", "RAID_BOSS_WHISPER" } },
+	{ key = "whisper", label = "Whispers", tip = "Players whispering you.", events = { "WHISPER" } },
+	{ key = "nearby", label = "Say & Yell", tip = "Players saying, yelling or emoting near you.", events = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE" } },
+	{ key = "group", label = "Party & Raid", tip = "Your party, raid and instance chat, and raid warnings.",
+		events = { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" } },
+	{ key = "guild", label = "Guild", tip = "Guild and officer chat.", events = { "GUILD", "OFFICER" } },
+	{ key = "channels", label = "Channels", tip = "Trade, General, LookingForGroup and the other numbered channels.", events = { "CHANNEL" } },
+	{ key = "system", label = "System", tip = "The game's own yellow lines, like a friend coming online. They have no sender.", events = { "SYSTEM" } },
+}
+local function IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value)
+end
+
+-- The message as it reads: colour codes and link markup taken out, spaces squeezed.
+local function Plain(text)
+	text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "")
+	return (text:gsub("%s+", " "):gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- A player's name in chat can be "Firstname-Surname"; typed, "Firstname Surname" or just "Firstname".
+local function NameKey(name)
+	return notify.Normalize((name:gsub("%-", " ")))
+end
+
+local function NameMatches(sender, from)
+	sender, from = NameKey(sender), NameKey(from)
+	return sender == from or sender:sub(1, #from + 1) == from .. " "
+end
+
+local function IsMe(sender)
+	local me = ns:PlayerName()
+	return me ~= nil and NameKey(sender) == NameKey(me)
+end
+
+local function ChannelList(rule)
+	local labels = {}
+	for _, channel in ipairs(CHANNELS) do
+		if rule.channels and rule.channels[channel.key] then
+			table.insert(labels, channel.label)
+		end
+	end
+	return #labels == #CHANNELS and "all chat" or table.concat(labels, ", ")
+end
+
+local function Check(rule, event, text, sender)
+	if IsSecret(text) or IsSecret(sender) then
+		ns:Debug("notify", "%s: secret message or sender, skipped", event)
+		return nil
+	end
+	if type(text) ~= "string" then
+		return nil
+	end
+	sender = type(sender) == "string" and sender or ""
+	if sender ~= "" and IsMe(sender) then
+		return nil
+	end
+	if rule.from and (sender == "" or not NameMatches(sender, rule.from)) then
+		return nil
+	end
+	local plain = Plain(text)
+	if rule.text and not notify.Normalize(plain):find(notify.Normalize(rule.text), 1, true) then
+		return nil
+	end
+	ns:Debug("notify", "%s from %s matched rule %s", event, sender, tostring(rule.id))
+	return sender ~= "" and (sender:gsub("%-", " ")) or "System", plain
+end
+
+notify.RegisterType({
+	key = "chat",
+	name = "Chat Message",
+	order = 1,
+	channels = CHANNELS,
+	fields = {
+		{ key = "from", kind = "text", label = "From", hint = "An NPC or player; empty for anyone", target = true },
+		{ key = "text", kind = "text", label = "Contains", hint = "Words in the message; empty for anything" },
+		{ key = "channels", kind = "chips", label = "In", choices = CHANNELS },
+	},
+	Defaults = function(rule)
+		rule.channels = {}
+		for _, channel in ipairs(CHANNELS) do
+			rule.channels[channel.key] = true
+		end
+	end,
+	Validate = function(rule)
+		if not rule.from and not rule.text then
+			return "Say who it's from, what it contains, or both."
+		end
+		if not next(rule.channels or {}) then
+			return "Pick at least one kind of chat."
+		end
+	end,
+	Events = function(rule)
+		local events = {}
+		for _, channel in ipairs(CHANNELS) do
+			if rule.channels and rule.channels[channel.key] then
+				for _, event in ipairs(channel.events) do
+					table.insert(events, "CHAT_MSG_" .. event)
+				end
+			end
+		end
+		return events
+	end,
+	Check = Check,
+	Describe = function(rule)
+		local text
+		if rule.from and rule.text then
+			text = string.format("%s says \"%s\"", rule.from, rule.text)
+		elseif rule.from then
+			text = rule.from .. " says anything"
+		else
+			text = string.format("Anyone says \"%s\"", rule.text or "")
+		end
+		return text, ChannelList(rule)
+	end,
+})

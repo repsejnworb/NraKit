@@ -50,6 +50,9 @@ Modules\CampfireTimer.lua
 Modules\FarmGoals.lua
 Modules\FarmGoalsWindow.lua
 Modules\UnitScanner.lua
+Modules\Notify.lua
+Modules\NotifyChat.lua
+Modules\NotifyWindow.lua
 Modules\PlayerNotes.lua
 Modules\PlayerNotesWindow.lua
 Modules\PlayerNotesShare.lua

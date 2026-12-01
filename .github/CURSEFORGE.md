@@ -62,6 +62,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - **Unit Scanner**: an alert when a mob or player from your list shows up
+  - **Notify**: an alert when an NPC or player says something, or a word comes up in chat
 - **Social**
   - **Player Notes**
     - Labels, tags, stars and dated notes on players
@@ -96,7 +97,7 @@ Type **/nrakit** (or **/nra**) to open NraKit's own window.
 - **/nra who** lists who in your guild and group runs NraKit, and how many NraKit users you've come across.
 - Both of these can be switched off.
 
-Alert **sounds are yours to choose** (Campfire Timer, Unit Scanner, Farm Goals, Player Notes, Reminders & To-Dos): a short list of good ones (hover to hear them), or **More sounds...** to search every game sound and any sounds other addons share through LibSharedMedia.
+Alert **sounds are yours to choose** (Campfire Timer, Unit Scanner, Notify, Farm Goals, Player Notes, Reminders & To-Dos): a short list of good ones (hover to hear them), or **More sounds...** to search every game sound and any sounds other addons share through LibSharedMedia.
 
 ## Interface
 
@@ -365,6 +366,15 @@ Get alerted when a **mob or player from your own list** shows up.
 - Units are found through nameplates, mouseover, your and your group's targets, **minimap markers** (rares) and **NPC yells and emotes**. The nameplate range can optionally be raised while scanning.
 - Addons can only see units the game already shows you, so keep enemy nameplates on (with Engaged-Only Nameplates, the scanner keeps them on for you).
 - With **Player Notes**, it also alerts you when a player you've labelled **Kill on sight** shows up (optional, on by default).
+
+### Notify
+Get alerted when **something happens**: an NPC or player says something, or some words come up in chat. Like an NPC starting the patrol you're waiting for, or someone in Trade saying "LF tank".
+- Each notification is **who it's from**, **what the message contains**, or both, in the chat you pick: NPCs, whispers, say and yell, party and raid, guild, channels (Trade, LookingForGroup...) and system messages.
+- **Once or every time:** one that fires once moves to **Done** with what was said; **Re-arm** it to wait again. Every time has a cooldown, so spammers don't keep alerting.
+- Optionally **only in a zone** and **only on one character**.
+- **Sound, on-screen message, chat line** and a flashing taskbar icon, each optional.
+- **/nra notify** opens the list. Quick adds: target an NPC and type **/nra notify from**, or **/nra notify text &lt;words&gt;**.
+- An NPC's say only reaches players close to it; a yell reaches the whole zone.
 
 ## Social
 
