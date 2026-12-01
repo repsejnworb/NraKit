@@ -10,8 +10,13 @@ local _, ns = ...
 -- Recipes are read while the profession window is open and saved per character, so the
 -- tooltips work with it closed.
 --
+-- An "Ingredient List" button at the top of the profession window prints the secondaries to
+-- buy for every recipe the list shows (its filters apply: skill-ups only...), one line each,
+-- so you can shop for them in one go. Recipes that share a main ingredient don't both count
+-- it: they're gone through in the list's order, each using up what it would need.
+--
 -- Taint: we only add our own frames to Blizzard's recipe rows (hooksecurefunc on Init)
--- and never write Blizzard's Lua state.
+-- and never write Blizzard's Lua state (the recipe list's data is only read).
 
 local module = {
 	key = "sousChef",
@@ -31,6 +36,12 @@ local module = {
 			key = "sousChefTooltip",
 			name = "Show in item tooltips",
 			description = "On a main ingredient's tooltip, list the recipes it's used in and the secondaries you're missing.",
+			default = true,
+		},
+		{
+			key = "sousChefIngredientButton",
+			name = "Ingredient List button",
+			description = "A button at the top of the profession window that prints, in chat, the secondaries to buy for the recipes it shows (with its filters, like skill-ups only), one line each: \"3x Mild Spices\".",
 			default = true,
 		},
 		{
@@ -121,22 +132,23 @@ local function ReadReagents(recipeID)
 	return slots
 end
 
-local function CountItems(itemIDs)
+local function CountItems(itemIDs, Have)
 	local count = 0
 	for _, itemID in ipairs(itemIDs) do
-		count = count + C_Item.GetItemCount(itemID)
+		count = count + (Have and Have(itemID) or C_Item.GetItemCount(itemID))
 	end
 	return count
 end
 
 -- How many crafts your main ingredients cover, and the secondaries missing for that many
 -- ({ { itemID, count }, ... }, empty if you have everything). nil if the recipe has no
--- main ingredient or you don't have enough of them for one craft.
-local function Evaluate(reagents)
+-- main ingredient or you don't have enough of them for one craft. Have(itemID): how many you
+-- have (default: in your bags; the Ingredient List counts down as recipes use them).
+local function Evaluate(reagents, Have)
 	local crafts, secondaries = math.huge, {}
 	local hasPrimary = false
 	for _, slot in ipairs(reagents) do
-		local have = CountItems(slot.itemIDs)
+		local have = CountItems(slot.itemIDs, Have)
 		if IsVendorItem(slot.itemIDs[1]) then
 			table.insert(secondaries, { slot = slot, have = have })
 		else
@@ -381,6 +393,133 @@ local function HookRecipeList()
 end
 
 ---------------------------------------------------------------------------
+-- Ingredient List
+---------------------------------------------------------------------------
+
+local sousChef = {}
+ns.sousChef = sousChef
+
+-- Whether Sous Chef cares about a recipe: learned, not a recraft, giving skill (if that's the
+-- option).
+local function Counts(recipeInfo)
+	return recipeInfo and recipeInfo.learned and not recipeInfo.isRecraft
+		and (not ns:GetOption("sousChefSkillUpOnly") or GivesSkill(recipeInfo.canSkillUp, recipeInfo.relativeDifficulty))
+end
+
+-- The secondaries to buy for these recipes (in this order): { { itemID, count }, ... } (in
+-- the order first needed), and how many recipes need some. Each recipe uses up the main
+-- ingredients and secondaries it would need, so two recipes for the same meat don't both
+-- count it.
+function sousChef.IngredientList(recipeInfos)
+	local left = {} -- itemID -> how many are left to use
+	local function Have(itemID)
+		if left[itemID] == nil then
+			left[itemID] = C_Item.GetItemCount(itemID)
+		end
+		return left[itemID]
+	end
+	local function Use(itemIDs, count)
+		for _, itemID in ipairs(itemIDs) do
+			local used = math.min(Have(itemID), count)
+			left[itemID] = left[itemID] - used
+			count = count - used
+		end
+	end
+	local toBuy, order, recipes = {}, {}, 0
+	for _, recipeInfo in ipairs(recipeInfos) do
+		local reagents = Counts(recipeInfo) and ReadReagents(recipeInfo.recipeID)
+		local crafts, missing = nil, nil
+		if reagents then
+			crafts, missing = Evaluate(reagents, Have)
+		end
+		if crafts then
+			for _, item in ipairs(missing) do
+				if not toBuy[item.itemID] then
+					table.insert(order, item.itemID)
+				end
+				toBuy[item.itemID] = (toBuy[item.itemID] or 0) + item.count
+			end
+			if #missing > 0 then
+				recipes = recipes + 1
+			end
+			for _, slot in ipairs(reagents) do
+				Use(slot.itemIDs, crafts * slot.quantity)
+			end
+		end
+	end
+	local list = {}
+	for _, itemID in ipairs(order) do
+		table.insert(list, { itemID = itemID, count = toBuy[itemID] })
+	end
+	return list, recipes
+end
+
+-- The recipes the profession window lists now, with its filters (all of them, also those
+-- folded away under a category or scrolled out of view).
+local function ShownRecipes()
+	local scrollBox = GetRecipeScrollBox()
+	local provider = scrollBox and scrollBox.GetDataProvider and scrollBox:GetDataProvider()
+	local list = {}
+	if provider and provider.EnumerateEntireRange then
+		for _, node in provider:EnumerateEntireRange() do
+			local data = node.GetData and node:GetData()
+			if data and data.recipeInfo then
+				table.insert(list, data.recipeInfo)
+			end
+		end
+	end
+	return list
+end
+
+local function ItemLink(itemID)
+	local _, link = C_Item.GetItemInfo(itemID)
+	return link or ItemName(itemID)
+end
+
+-- Prints what to buy for the recipes shown, one line per ingredient.
+function sousChef.PrintIngredientList(recipeInfos)
+	local list, recipes = sousChef.IngredientList(recipeInfos or ShownRecipes())
+	if #list == 0 then
+		ns:Print("Sous Chef: nothing to buy for the recipes shown (you have what they need, or not the main ingredients).")
+		return
+	end
+	ns:Print(string.format("Sous Chef: to buy for %d %s you have the main ingredients for:", recipes, recipes == 1 and "recipe" or "recipes"))
+	for _, item in ipairs(list) do
+		ns:Print(string.format("%dx %s", item.count, ItemLink(item.itemID)))
+	end
+end
+
+-- The button at the top of the profession window (where NraKit Sell List sits at the mailbox).
+local ingredientButton
+
+local function UpdateIngredientButton()
+	if ingredientButton then
+		ingredientButton:SetShown(ns:IsModuleEnabled(module.key) and ns:GetOption("sousChefIngredientButton")
+			and ProfessionAllowed(CurrentProfession()))
+	end
+end
+
+local function CreateIngredientButton()
+	local parent = ProfessionsFrame
+	if ingredientButton or type(parent) ~= "table" or not parent.GetFrameLevel then
+		return
+	end
+	ingredientButton = ns.UI.CreateFlatButton(parent, "Ingredient List", 20)
+	-- Above the window's border and title, which are drawn far above the window itself.
+	local title = parent.TitleContainer
+	ingredientButton:SetFrameLevel((title and title:GetFrameLevel() or parent:GetFrameLevel() + 500) + 5)
+	ingredientButton:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -30, -1)
+	ingredientButton:SetScript("OnClick", function()
+		sousChef.PrintIngredientList()
+	end)
+	ingredientButton:SetScript("OnEnter", function(self)
+		ns.UI.ShowTooltip(self, "Ingredient List", "Prints in chat the secondaries to buy for the recipes shown here (with your filters), one line each.")
+	end)
+	ingredientButton:SetScript("OnLeave", GameTooltip_Hide)
+	UpdateIngredientButton()
+end
+
+---------------------------------------------------------------------------
 -- Item tooltips
 ---------------------------------------------------------------------------
 
@@ -478,6 +617,8 @@ eventFrame:SetScript("OnEvent", function(_, event, arg1)
 			HookRecipeList()
 		end
 	elseif event == "TRADE_SKILL_SHOW" or event == "NEW_RECIPE_LEARNED" then
+		CreateIngredientButton()
+		UpdateIngredientButton() -- shown for Cooking (or every profession, as the option says)
 		QueueSave(true)
 		QueueRefresh()
 	elseif event == "TRADE_SKILL_LIST_UPDATE" then
@@ -510,11 +651,13 @@ function module:OnEnabledChanged(enabled)
 		eventFrame:RegisterEvent("MERCHANT_UPDATE")
 		eventFrame:RegisterEvent("BAG_UPDATE_DELAYED")
 	end
+	UpdateIngredientButton()
 	QueueRefresh()
 end
 
 function module:OnOptionChanged()
 	QueueRefresh()
+	UpdateIngredientButton()
 end
 
 ns:RegisterModule(module)

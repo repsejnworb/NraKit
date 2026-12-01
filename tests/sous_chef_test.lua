@@ -63,6 +63,49 @@ return {
 			t.equal(reads, 0, "skill unchanged: nothing read")
 		end)
 
+		t.test("Ingredient List: what to buy for the recipes shown, each meat counted once", function()
+			-- Meat 2672 (you have 3), Mild Spices 2678 (vendor; you have 1), Refreshing Spring Water 159.
+			local have = { [2672] = 3, [2678] = 1, [159] = 0 }
+			C_Item.GetItemCount = function(id)
+				return have[id] or 0
+			end
+			local SCHEMATICS = {
+				[301] = { { 2672, 1 }, { 2678, 1 } }, -- spiced meat: 1 meat, 1 spice
+				[302] = { { 2672, 1 }, { 159, 2 } }, -- the same meat with water: none left by then
+				[303] = { { 3173, 1 }, { 159, 1 } }, -- a meat you don't have
+			}
+			C_TradeSkillUI.GetRecipeSchematic = function(id)
+				local slots = {}
+				for _, reagent in ipairs(SCHEMATICS[id] or {}) do
+					table.insert(slots, { reagentType = 1, quantityRequired = reagent[2], reagents = { { itemID = reagent[1] } } })
+				end
+				return { reagentSlotSchematics = slots }
+			end
+			C_Item.GetItemNameByID = function(id)
+				return ({ [2678] = "Mild Spices", [159] = "Refreshing Spring Water" })[id]
+			end
+			local function Recipe(id, difficulty)
+				return { recipeID = id, learned = true, canSkillUp = true, relativeDifficulty = difficulty or 1 }
+			end
+			local list, recipes = ns.sousChef.IngredientList({ Recipe(301), Recipe(302), Recipe(303) })
+			t.equal(#list, 1, "one thing to buy")
+			t.equal(list[1].itemID, 2678, "Mild Spices")
+			t.equal(list[1].count, 2, "for 3 meat, having 1 spice: 2")
+			t.equal(recipes, 1, "for one recipe (the next has no meat left)")
+
+			list = ns.sousChef.IngredientList({ Recipe(302), Recipe(301) })
+			t.equal(list[1].itemID, 159, "in the list's order: the water recipe gets the meat")
+			t.equal(list[1].count, 6, "3 crafts, 2 water each")
+
+			NraKitDB.sousChefSkillUpOnly = true
+			list = ns.sousChef.IngredientList({ Recipe(301, 4) })
+			t.equal(#list, 0, "grey (no skill-up): left out, as the option says")
+
+			wipe(wow.printed)
+			ns.sousChef.PrintIngredientList({ Recipe(301) })
+			t.ok(wow.printed[2] and wow.printed[2]:find("2x Mild Spices", 1, true), "printed: one line per ingredient")
+		end)
+
 		t.test("a skill-up saves them again, the reagents kept", function()
 			reads, schematics = 0, 0
 			skill = 60

@@ -238,6 +238,7 @@ No more mousing over every recipe at a vendor. Recipes you **already know get a 
 
 ### Sous Chef
 Have the meat but not the spices? In the cooking window, recipes where you have the **main ingredient** but are missing **vendor-bought extras** (spices, water, flour...) show an icon of **what to buy and how much**.
+- **Ingredient List**, a button at the top of the cooking window, prints in chat everything to buy for the recipes it shows (your filters apply), one line each: "2x Skin of Dwarven Stout".
 - Tooltips on main ingredients list what they cook into and what's missing.
 - Optionally only for recipes that still give skill, and optionally for all professions.
 
