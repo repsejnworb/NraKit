@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- Radial Menus: rings of spells, items, mounts, toys, macros, raid markers and NraKit's own
--- windows. Hold a ring's key, flick the mouse toward a slice and let go to use it; let go
--- without moving to use the ring's tap slice (or, with "Keep a ring open after a tap", the
+-- windows. Hold a ring's key, flick the mouse toward a slot and let go to use it; let go
+-- without moving to use the ring's tap slot (or, with "Keep a ring open after a tap", the
 -- ring stays to be clicked). The editor is RadialMenusWindow.lua, the ring's look
 -- RadialMenusRing.lua.
 --
@@ -11,15 +11,15 @@ local _, ns = ...
 --   - each ring with a key has its own secure button (an opener), and the key is an override
 --     binding that clicks it: pressing the key is the click's down, letting go its up;
 --   - a wrapped OnClick runs before the button's action: on the down it notes where the mouse
---     is and shows the ring's anchor there; on the up it works out the slice from where the
---     mouse went and copies that slice's attributes (type, spell, item...) onto the button,
+--     is and shows the ring's anchor there; on the up it works out the slot from where the
+--     mouse went and copies that slot's attributes (type, spell, item...) onto the button,
 --     which then does it, as an action button would;
---   - the rings' slices live in the restricted environment (RINGS), written out of combat by
+--   - the rings' slots live in the restricted environment (RINGS), written out of combat by
 --     Rebuild; changes made in combat wait for it to end;
 --   - with Keep Open, a tap shows a full-screen catcher button instead; its click (left: the
---     slice under the mouse; right or Esc: close) works the same way.
+--     slot under the mouse; right or Esc: close) works the same way.
 -- What you see is insecure (RadialMenusRing.lua), inside the anchor: it reads the same mouse
--- position and highlights the slice the restricted code will pick, with the same maths
+-- position and highlights the slot the restricted code will pick, with the same maths
 -- (radial.Pick, and PICK below).
 
 local module = {
@@ -38,13 +38,13 @@ local module = {
 			header = "When You Tap the Key",
 			type = "choice",
 			name = "On tap",
-			description = "Tap a ring's key without moving the mouse: use its tap slice (the gold dot), or keep the ring open to click a slice (the middle is the tap slice; right-click or Esc closes it).",
+			description = "Tap a ring's key without moving the mouse: use its tap slot (the gold dot), or keep the ring open to click a slot (the middle is the tap slot; right-click or Esc closes it).",
 			default = "slice",
-			choices = { { "slice", "Use the Tap Slice" }, { "open", "Keep the Ring Open" } },
+			choices = { { "slice", "Use the Tap Slot" }, { "open", "Keep the Ring Open" } },
 		},
 		{
 			key = "radialMenusAfterUse",
-			header = "After Using a Slice",
+			header = "After Using a Slot",
 			type = "choice",
 			name = "After use",
 			description = "Close the ring, or keep it open to use another (mark three targets in a row); right-click or Esc closes it.",
@@ -62,14 +62,14 @@ local module = {
 		},
 		{
 			key = "radialMenusNumberKeys",
-			name = "Number keys use slices",
-			description = "1 to 9 and 0 use the ring's first ten slices (numbered on it), instead of your action bar.",
+			name = "Number keys use slots",
+			description = "1 to 9 and 0 use the ring's first ten slots (numbered on it), instead of your action bar.",
 			default = true,
 		},
 		{
 			key = "radialMenusTooltips",
 			name = "Show tooltips",
-			description = "The tooltip of the slice you point at, beside the ring.",
+			description = "The tooltip of the slot you point at, beside the ring.",
 			default = true,
 		},
 		{
@@ -83,7 +83,7 @@ local module = {
 		{
 			key = "radialMenusCooldownNumbers",
 			name = "Show cooldown numbers",
-			description = "Seconds left on each slice's cooldown, as well as the sweep.",
+			description = "Seconds left on each slot's cooldown, as well as the sweep.",
 			default = true,
 		},
 	},
@@ -95,11 +95,11 @@ ns.radial = radial
 ns:RegisterDebug("rings", "Radial Menus: rings set up, opened and used, and the OPie import")
 
 local MAX_SLICES = 16
-local DEAD_ZONE = 22 -- how far (at 100% size) the mouse moves before a slice counts
+local DEAD_ZONE = 22 -- how far (at 100% size) the mouse moves before a slot counts
 local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
 local MARKER_ICON = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_%d"
 local CLEAR_ICON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up"
--- The attributes a slice can give the button that uses it (SecureTemplates.lua's actions).
+-- The attributes a slot can give the button that uses it (SecureTemplates.lua's actions).
 local ATTRIBUTES = { "type", "spell", "item", "toy", "macro", "macrotext", "marker", "action", "nrakit" }
 
 radial.MAX_SLICES = MAX_SLICES
@@ -107,7 +107,7 @@ radial.MAX_SLICES = MAX_SLICES
 ------------------------------------------------------------------------------
 -- Rings: NraKitDB.radialMenusData = { rings = { ring, ... }, nextID, seeded }
 -- ring = { id, name, key?, limit? = { class = "WARRIOR" } | { character = "Name Surname" },
---          quick? (the tap slice's index), slices = { slice, ... }, and its own settings (nil: the
+--          quick? (the tap slot's index), slices = { slot, ... }, and its own settings (nil: the
 --          feature's): openAt, stayOpen, keepOpen, numberKeys, scale }
 -- slice = { kind, id?, name?, text?, label?, icon? } (see KINDS)
 ------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ local function MarkerName(id)
 	return _G["RAID_TARGET_" .. id] or MARKER_NAMES[id] or ("Marker " .. id)
 end
 
--- Skull at the top, then round in the game's order; the tap slice clears the marker.
+-- Skull at the top, then round in the game's order; the tap slot clears the marker.
 local function TargetMarkers(id)
 	local slices = {}
 	for _, marker in ipairs({ 8, 7, 6, 5, 4, 3, 2, 1, 0 }) do
@@ -245,7 +245,7 @@ function radial.NewRing(name)
 	return ring
 end
 
--- Takes a slice out (the tap slice stays the same slice, or none).
+-- Takes a slot out (the tap slot stays the same slot, or none).
 local function DropSlice(ring, index)
 	table.remove(ring.slices, index)
 	if ring.quick == index then
@@ -255,7 +255,7 @@ local function DropSlice(ring, index)
 	end
 end
 
--- The ring goes, and so do the slices in other rings that opened it.
+-- The ring goes, and so do the slots in other rings that opened it.
 local function Copy(value)
 	if type(value) ~= "table" then
 		return value
@@ -319,7 +319,7 @@ function radial.RemoveSlice(ring, index)
 	Changed()
 end
 
--- Moves a slice to another place round the ring; the tap slice stays the same slice.
+-- Moves a slot to another place round the ring; the tap slot stays the same slot.
 function radial.MoveSlice(ring, from, to)
 	if from == to or not ring.slices[from] or not ring.slices[to] then
 		return
@@ -383,7 +383,7 @@ function radial.ForMe(ring)
 end
 
 ------------------------------------------------------------------------------
--- Slices: what they are, look like and do.
+-- Slots: what they are, look like and do.
 ------------------------------------------------------------------------------
 
 local function SpellName(id)
@@ -404,7 +404,7 @@ local function MountInfo(spellID)
 	end
 end
 
--- A Macro Text slice's picture: the first spell or item it casts or uses.
+-- A Macro Text slot's picture: the first spell or item it casts or uses.
 local function MacroTextIcon(text)
 	local line = type(text) == "string" and text:match("^%s*/[cu][as][se]t?%s+([^\n]+)")
 	if not line then
@@ -414,7 +414,7 @@ local function MacroTextIcon(text)
 	return SpellIcon(line) or (C_Item.GetItemIconByID and C_Item.GetItemIconByID(line)) or QUESTION
 end
 
--- Each kind: Name(slice), Icon(slice), Attributes(slice) -> { type, ... }.
+-- Each kind: Name(slot), Icon(slot), Attributes(slot) -> { type, ... }.
 local KINDS = {
 	spell = {
 		label = "Spell",
@@ -561,7 +561,7 @@ function radial.Attributes(slice)
 end
 
 ------------------------------------------------------------------------------
--- Show Only: a slice can show only in combat, in a group, mounted... (slice.show = { [group key]
+-- Show Only: a slot can show only in combat, in a group, mounted... (slice.show = { [group key]
 -- = condition }), or for an OPie ring, with OPie's own condition text (slice.showText). Both are
 -- macro conditionals, checked each time the ring opens.
 ------------------------------------------------------------------------------
@@ -675,7 +675,7 @@ function radial.Shows(slice)
 	return result ~= nil and result ~= "hide"
 end
 
--- The slices of `ring` that show now, by index.
+-- The slots of `ring` that show now, by index.
 function radial.VisibleOrder(ring)
 	local order = {}
 	for index, slice in ipairs(ring.slices) do
@@ -757,7 +757,7 @@ function radial.Usable(slice)
 end
 
 ------------------------------------------------------------------------------
--- NraKit's own things on a slice: its windows (the tabs of features you have on) and Settings.
+-- NraKit's own things on a slot: its windows (the tabs of features you have on) and Settings.
 ------------------------------------------------------------------------------
 
 local NRAKIT_ICON = "Interface\\AddOns\\NraKit\\Media\\Icon.png"
@@ -789,7 +789,7 @@ function radial.Action(key)
 	end
 end
 
--- The insecure part of a "nrakit" slice: the secure button calls it (SecureTemplates.lua
+-- The insecure part of a "nrakit" slot: the secure button calls it (SecureTemplates.lua
 -- looks up an unknown type as a function on the button).
 local function RunAction(button)
 	local key = button:GetAttribute("nrakit")
@@ -801,7 +801,7 @@ local function RunAction(button)
 end
 
 ------------------------------------------------------------------------------
--- Which slice the mouse points at: 0 for the middle (within `dead`), else 1..count, the
+-- Which slot the mouse points at: 0 for the middle (within `dead`), else 1..count, the
 -- first at the top and on clockwise. The restricted code does the same (PICK).
 ------------------------------------------------------------------------------
 
@@ -813,7 +813,7 @@ function radial.Pick(dx, dy, count, dead)
 	return math.floor(angle * count / 360 + 0.5) % count + 1
 end
 
--- Where slice `index` of `count` sits, as an angle (radians, counterclockwise from the right).
+-- Where slot `index` of `count` sits, as an angle (radians, counterclockwise from the right).
 function radial.Angle(index, count)
 	return math.rad(90 - (index - 1) * 360 / count)
 end
@@ -834,7 +834,7 @@ function radial.StaysOpen(ring)
 	return ns:GetValue("radialMenusOnTap") == "open"
 end
 
--- After using a slice: stays open for the next (Target Markers: mark three in a row).
+-- After using a slot: stays open for the next (Target Markers: mark three in a row).
 function radial.KeepsOpen(ring)
 	if ring and ring.keepOpen ~= nil then
 		return ring.keepOpen
@@ -842,7 +842,7 @@ function radial.KeepsOpen(ring)
 	return ns:GetValue("radialMenusAfterUse") == "open"
 end
 
--- While it's open, 1-9 and 0 use its first ten slices.
+-- While it's open, 1-9 and 0 use its first ten slots.
 function radial.NumberKeys(ring)
 	if ring and ring.numberKeys ~= nil then
 		return ring.numberKeys
@@ -886,7 +886,7 @@ local STAY_OPEN = [[
 	CATCHER:SetBindingClick(true, "ESCAPE", CATCHER, "RightButton")
 ]]
 
--- Which slices show now: those without Show Only, and those whose conditions (macro
+-- Which slots show now: those without Show Only, and those whose conditions (macro
 -- conditionals, "[combat,nogroup]") fit. VIS: their indexes in order, VN: how many, VSET: which.
 -- The anchor gets the ring and the list ("1,3,4,") for the look, and is shown (again: a ring
 -- inside a ring opens in its place). With number keys on, 1-9 and 0 use the first ten shown.
@@ -918,7 +918,7 @@ local SHOW = [[
 	end
 ]]
 
--- `index` from the mouse: a slice's index in the ring (stays 0: the middle); needs OX, OY, VIS.
+-- `index` from the mouse: a slot's index in the ring (stays 0: the middle); needs OX, OY, VIS.
 local PICK = [[
 	local x, y = STAGE:GetMousePosition()
 	if x and VN > 0 then
@@ -930,14 +930,14 @@ local PICK = [[
 	end
 ]]
 
--- The middle: the tap slice, if it shows now.
+-- The middle: the tap slot, if it shows now.
 local QUICK = [[
 	if index == 0 and ring.quick and VSET[ring.quick] then
 		index = ring.quick
 	end
 ]]
 
--- After using a slice: the ring closes, or (Keep Open After Use) waits for the next click.
+-- After using a slot: the ring closes, or (Keep Open After Use) waits for the next click.
 local AFTER_USE = [[
 	if ring.keep and index > 0 then
 		if not STAYING then
@@ -948,7 +948,7 @@ local AFTER_USE = [[
 	end
 ]]
 
--- The slice onto the clicked button (self): a ring inside the ring opens in its place, kept
+-- The slot onto the clicked button (self): a ring inside the ring opens in its place, kept
 -- open to be clicked; anything else's attributes go on the button, which then does it (as a
 -- left click: a number key's click is "Slice3").
 local APPLY = { [[
@@ -1009,7 +1009,7 @@ local OPENER = [[
 ]] .. QUICK .. AFTER_USE .. APPLY
 
 -- The catcher (self) was clicked: the mouse on a ring waiting for a click (left uses, anything
--- else closes), or a number key on any open ring ("Slice3": the third slice shown).
+-- else closes), or a number key on any open ring ("Slice3": the third slot shown).
 local CATCHER_CLICK = [[
 	local ring = OPEN and RINGS[OPEN]
 	local number = strmatch(button or "", "^Slice(%d+)$")
@@ -1129,7 +1129,7 @@ local function Opener(index)
 	if not opener then
 		opener = CreateFrame("Button", "NraKitRing" .. index, UIParent, "SecureActionButtonTemplate")
 		opener:RegisterForClicks("AnyDown", "AnyUp")
-		-- The action happens when the key comes up (the slice is picked then).
+		-- The action happens when the key comes up (the slot is picked then).
 		opener:SetAttribute("useOnKeyDown", false)
 		opener.nrakit = RunAction
 		SecureHandlerWrapScript(opener, "OnClick", header, OPENER)
@@ -1138,7 +1138,7 @@ local function Opener(index)
 	return opener
 end
 
--- The rings' slices and keys into the secure frames (out of combat only: later otherwise).
+-- The rings' slots and keys into the secure frames (out of combat only: later otherwise).
 local function Rebuild()
 	if not header then
 		return
@@ -1172,7 +1172,7 @@ local function Rebuild()
 			local opener = Opener(count)
 			opener:SetAttribute("nrakit-ring", index)
 			SetOverrideBindingClick(opener, false, ring.key, opener:GetName(), "LeftButton")
-			ns:Debug("rings", "Ring %d %s on %s, %d slices", index, ring.name, ring.key, #ring.slices)
+			ns:Debug("rings", "Ring %d %s on %s, %d slots", index, ring.name, ring.key, #ring.slices)
 		end
 	end
 	SecureHandlerExecute(header, radial.SetupSnippet(active))
@@ -1196,7 +1196,7 @@ end
 radial.Changed = Changed
 
 ------------------------------------------------------------------------------
--- Rings that fill themselves (ring.auto): their slices are made here, out of combat; in combat
+-- Rings that fill themselves (ring.auto): their slots are made here, out of combat; in combat
 -- they stay as they were until it ends (the secure frames can't change then).
 ------------------------------------------------------------------------------
 
@@ -1275,7 +1275,7 @@ events:SetScript("OnEvent", function(_, event)
 			Changed()
 		end
 	else
-		-- Spells learned, a new specialization: the slices' names (highest ranks) again.
+		-- Spells learned, a new specialization: the slots' names (highest ranks) again.
 		Rebuild()
 	end
 end)
@@ -1362,7 +1362,7 @@ local function OPieText(text)
 	return not unknown and text or nil
 end
 
--- An OPie slice as ours, or nil (OPie's own kinds: quest items, extra buttons...).
+-- An OPie slot as ours, or nil (OPie's own kinds: quest items, extra buttons...).
 local function FromOPie(slice)
 	local kind, value = slice[1], slice[2]
 	if type(kind) ~= "string" then
@@ -1402,8 +1402,8 @@ local function FromOPie(slice)
 	return ours
 end
 
--- Copies your OPie rings in (not ones already copied), with rings in rings and their slices'
--- show-when conditions. Returns a report: { rings = { names }, skipped = { "Ring: 2" (slices left
+-- Copies your OPie rings in (not ones already copied), with rings in rings and their slots'
+-- show-when conditions. Returns a report: { rings = { names }, skipped = { "Ring: 2" (slots left
 -- out) }, noKey = { names } (OPie's key wasn't a plain one, or is taken) }.
 function radial.ImportOPie()
 	local store = OPieStore()
@@ -1474,7 +1474,7 @@ function radial.ImportOPie()
 		if each.skipped > 0 then
 			table.insert(report.skipped, ("%s: %d"):format(ring.name, each.skipped))
 		end
-		ns:Debug("rings", "Imported OPie ring %s (%d slices, %d left out)", ring.name, #ring.slices, each.skipped)
+		ns:Debug("rings", "Imported OPie ring %s (%d slots, %d left out)", ring.name, #ring.slices, each.skipped)
 	end
 	Changed()
 	return report
@@ -1490,7 +1490,7 @@ local HELP = {
 }
 
 -- The tap and after-use settings were checkboxes (Keep a ring open after a tap / after using a
--- slice): now choices, as in the ring editor.
+-- slot): now choices, as in the ring editor.
 function module:Migrate(db)
 	if db.radialMenusStayOpen ~= nil and db.radialMenusOnTap == nil then
 		db.radialMenusOnTap = db.radialMenusStayOpen and "open" or "slice"

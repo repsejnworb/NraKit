@@ -1,4 +1,4 @@
--- Radial Menus: the rings, the restricted code that opens them and uses a slice (run here in a
+-- Radial Menus: the rings, the restricted code that opens them and uses a slot (run here in a
 -- stand-in for the game's restricted environment), the editor and the OPie import.
 
 local bindings = {} -- key -> button name
@@ -139,12 +139,12 @@ return {
 			return rawget(catcher, "attributes")
 		end
 
-		t.test("starts with a Target Markers ring: skull on top, Clear Marker the tap slice, no key yet", function()
+		t.test("starts with a Target Markers ring: skull on top, Clear Marker the tap slot, no key yet", function()
 			local ring = radial.Rings()[1]
 			t.equal(ring.name, "Target Markers", "the ring")
 			t.equal(#ring.slices, 9, "8 markers and Clear")
 			t.equal(ring.slices[1].id, 8, "skull first, at the top")
-			t.equal(ring.quick, 9, "Clear Marker is the tap slice")
+			t.equal(ring.quick, 9, "Clear Marker is the tap slot")
 			t.equal(radial.Describe(ring.slices[9]), "Clear Marker", "named")
 			t.equal(ring.key, nil, "no key: nothing taken from your bindings")
 			t.equal(next(bindings), nil, "so no key in use")
@@ -194,7 +194,7 @@ return {
 			Sync()
 			UseRing("T", 0, 0)
 			t.equal(anchor:GetAttribute("nrakit-visible"), "1,4,", "the live ring shows First Aid and Alchemy")
-			t.equal(UseRing("T", 0, -100).spell, "Alchemy", "two slices: Alchemy below")
+			t.equal(UseRing("T", 0, -100).spell, "Alchemy", "two slots: Alchemy below")
 			radial.SetKey(trades, nil)
 			table.remove(SPELLS)
 			IsPlayerSpell = nil
@@ -217,7 +217,7 @@ return {
 			t.equal(#old.slices, 16, "all of them")
 		end)
 
-		t.test("the slice under the mouse: the first at the top, then clockwise", function()
+		t.test("the slot under the mouse: the first at the top, then clockwise", function()
 			t.equal(radial.Pick(0, 5, 4, 10), 0, "near the middle: none")
 			t.equal(radial.Pick(0, 50, 4, 10), 1, "up")
 			t.equal(radial.Pick(50, 0, 4, 10), 2, "right")
@@ -227,7 +227,7 @@ return {
 		end)
 
 		local markers = radial.Rings()[1]
-		t.test("with a key, its key opens it: flick and let go to use a slice", function()
+		t.test("with a key, its key opens it: flick and let go to use a slot", function()
 			radial.SetKey(markers, "ALT-R")
 			t.equal(bindings["ALT-R"], "NraKitRing1", "Alt-R clicks the ring's button")
 			local used = UseRing("ALT-R", 0, 100)
@@ -235,16 +235,16 @@ return {
 			t.equal(used.marker, 8, "up: the skull")
 			t.equal(used.action, "toggle", "on, or off again")
 			used = UseRing("ALT-R", 100, 0)
-			t.equal(used.marker, 6, "right: the third slice, the square")
+			t.equal(used.marker, 6, "right: the third slot, the square")
 			t.ok(not anchor:IsShown(), "the ring closes")
 		end)
 
-		t.test("let go without moving: the tap slice", function()
+		t.test("let go without moving: the tap slot", function()
 			local used = UseRing("ALT-R", 3, -4)
 			t.equal(used and used.action, "clear", "Clear Marker")
 			t.equal(used.marker, nil, "no marker left over from before")
 			radial.SetTapSlice(markers, nil)
-			t.equal(UseRing("ALT-R", 0, 0), nil, "no tap slice: nothing")
+			t.equal(UseRing("ALT-R", 0, 0), nil, "no tap slot: nothing")
 			radial.SetTapSlice(markers, 9)
 		end)
 
@@ -261,7 +261,7 @@ return {
 			t.ok(not anchor:IsShown(), "gone")
 		end)
 
-		t.test("Keep a ring open after a tap: click a slice, the middle, or right-click to close", function()
+		t.test("Keep a ring open after a tap: click a slot, the middle, or right-click to close", function()
 			ns:SetSetting("radialMenusOnTap", "open")
 			t.equal(UseRing("ALT-R", 0, 0), nil, "a tap uses nothing")
 			t.ok(catcher:IsShown() and anchor:IsShown(), "the ring stays, waiting for a click")
@@ -271,7 +271,7 @@ return {
 			t.ok(not catcher:IsShown() and not anchor:IsShown(), "closed")
 			UseRing("ALT-R", 0, 0)
 			used = Click(0, 0)
-			t.equal(used and used.action, "clear", "the middle: the tap slice")
+			t.equal(used and used.action, "clear", "the middle: the tap slot")
 			UseRing("ALT-R", 0, 0)
 			t.equal(Click(0, 100, "RightButton"), nil, "right-click: nothing")
 			t.ok(not anchor:IsShown(), "and closed")
@@ -287,7 +287,7 @@ return {
 			t.equal(UseRing("ALT-R", 0, 0), nil, "this ring stays open after a tap, though the setting is off")
 			t.ok(catcher:IsShown(), "waiting for a click")
 			Click(0, 0, "RightButton")
-			t.equal(UseRing("ALT-R", 0, 25).marker, 8, "a short flick picks a slice at 100%")
+			t.equal(UseRing("ALT-R", 0, 25).marker, 8, "a short flick picks a slot at 100%")
 			radial.SetRingOption(markers, "scale", 150)
 			t.equal(radial.DeadZone(markers), 33, "bigger: the middle is bigger too")
 			t.equal(UseRing("ALT-R", 0, 25), nil, "the same flick is the middle now (kept open)")
@@ -304,7 +304,7 @@ return {
 			radial.SetRingOption(markers, "openAt", nil)
 		end)
 
-		t.test("keep a ring open after using a slice: mark one, then the next", function()
+		t.test("keep a ring open after using a slot: mark one, then the next", function()
 			radial.SetRingOption(markers, "keepOpen", true)
 			local used = UseRing("ALT-R", 0, 100)
 			t.equal(used and used.marker, 8, "the skull")
@@ -319,16 +319,16 @@ return {
 			t.ok(not anchor:IsShown(), "back to the setting (off): closes after use")
 		end)
 
-		t.test("number keys use slices while a ring is open (held or waiting)", function()
+		t.test("number keys use slots while a ring is open (held or waiting)", function()
 			Sync()
 			local opener = _G[bindings["ALT-R"]]
 			mouse.x, mouse.y = 500, 400
 			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
 			t.equal(anchor.bound["1"], "Slice1", "1 is bound while it's open")
 			t.equal(anchor.bound["9"], "Slice9", "and 9")
-			t.equal(anchor.bound["0"], nil, "0 only with ten slices")
+			t.equal(anchor.bound["0"], nil, "0 only with ten slots")
 			local used = Run(wow.secure.wraps[catcher].body, catcher, "Slice2") and rawget(catcher, "attributes")
-			t.equal(used and used.marker, 7, "2: the second slice, the cross")
+			t.equal(used and used.marker, 7, "2: the second slot, the cross")
 			t.ok(not anchor:IsShown(), "used: closed")
 			t.equal(next(anchor.bound), nil, "the number keys are yours again")
 			t.equal(Run(wow.secure.wraps[opener].body, opener, "LeftButton", false), false, "letting go of the key after: nothing more")
@@ -342,7 +342,7 @@ return {
 			Sync()
 			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
 			t.equal(anchor.bound["1"], nil, "off for this ring only")
-			t.equal(radial.display.slices[1].number.text, "", "and no numbers on its slices")
+			t.equal(radial.display.slices[1].number.text, "", "and no numbers on its slots")
 			Run(wow.secure.wraps[opener].body, opener, "LeftButton", false)
 			radial.SetRingOption(markers, "numberKeys", nil)
 		end)
@@ -403,7 +403,7 @@ return {
 			radial.DeleteRing(ring.id)
 		end)
 
-		t.test("NraKit's own windows on a slice", function()
+		t.test("NraKit's own windows on a slot", function()
 			local opened = false
 			local tab
 			for _, each in ipairs(ns.UI.GetTabs(false)) do
@@ -446,16 +446,16 @@ return {
 			t.ok(not anchor:IsShown() and not catcher:IsShown(), "closed")
 			UseRing("J", 0, 100)
 			local used = Click(100, 0)
-			t.equal(used and used.spell, "Frost Nova", "its second slice, to the right")
+			t.equal(used and used.spell, "Frost Nova", "its second slot, to the right")
 			t.ok(not anchor:IsShown(), "closed")
-			t.equal(UseRing("J", 0, -100).spell, "Frostbolt", "the outer ring's own slices still work")
+			t.equal(UseRing("J", 0, -100).spell, "Frostbolt", "the outer ring's own slots still work")
 			radial.DeleteRing(inner.id)
-			t.equal(#outer.slices, 1, "deleting Portals takes its slice out of Travel")
+			t.equal(#outer.slices, 1, "deleting Portals takes its slot out of Travel")
 			t.equal(outer.slices[1].id, 116, "Frostbolt left")
 			radial.DeleteRing(outer.id)
 		end)
 
-		t.test("Show Only: a slice shows only when its conditions fit, checked as the ring opens", function()
+		t.test("Show Only: a slot shows only when its conditions fit, checked as the ring opens", function()
 			local ring = radial.NewRing("Fight")
 			radial.AddSlice(ring, { kind = "spell", id = 116, show = { combat = "combat" } })
 			radial.AddSlice(ring, { kind = "spell", id = 1953 })
@@ -469,10 +469,10 @@ return {
 			t.equal(UseRing("K", 0, -100).spell, "Frost Nova", "Frost Nova below")
 			t.equal(anchor:GetAttribute("nrakit-visible"), "2,3,", "the look is told which show")
 			t.equal(#radial.display.order, 2, "and draws two")
-			t.equal(UseRing("K", 0, 0), nil, "the tap slice (Frostbolt) doesn't show: nothing")
+			t.equal(UseRing("K", 0, 0), nil, "the tap slot (Frostbolt) doesn't show: nothing")
 			now = { combat = true, nogroup = true }
 			t.equal(UseRing("K", 0, 100).spell, "Frostbolt", "in combat: Frostbolt on top")
-			t.equal(UseRing("K", 0, 0).spell, "Frostbolt", "and it's the tap slice")
+			t.equal(UseRing("K", 0, 0).spell, "Frostbolt", "and it's the tap slot")
 			ring.slices[2].showText = "[group]"
 			radial.Changed()
 			t.equal(UseRing("K", 0, -100).spell, "Frostbolt", "an OPie condition counts too: only Frostbolt, every way")
@@ -650,7 +650,7 @@ return {
 			t.equal(cursor, nil, "the cursor is empty again")
 		end)
 
-		t.test("a slice picked: the inspector shows it; change it, name it, make it the tap slice", function()
+		t.test("a slot picked: the inspector shows it; change it, name it, make it the tap slot", function()
 			local ring = Selected()
 			local slice = radial.display -- (the live ring isn't the editor's)
 			local editorSlice
@@ -659,12 +659,12 @@ return {
 					editorSlice = frame
 				end
 			end
-			t.ok(editorSlice, "the editor's second slice")
+			t.ok(editorSlice, "the editor's second slot")
 			editorSlice.scripts.OnClick(editorSlice, "LeftButton")
-			t.ok(Shown("SLICE"), "the slice's panel")
+			t.ok(Shown("SLOT"), "the slot's panel")
 			t.ok(Shown("Blink"), "its name")
-			t.ok(wow.click("Tap Slice"), "Tap Slice")
-			t.equal(ring.quick, 2, "it's the tap slice")
+			t.ok(wow.click("Tap Slot"), "Tap Slot")
+			t.equal(ring.quick, 2, "it's the tap slot")
 			t.ok(wow.click("Change..."), "Change...")
 			local box = Search()
 			t.ok(rawget(box.hint, "text"):find("Change Blink to", 1, true), "the box says what it changes")
@@ -672,19 +672,19 @@ return {
 			wow.click("Change")
 			t.equal(ring.slices[2].id, 122, "changed")
 			t.equal(#ring.slices, 2, "not added")
-			t.equal(ring.quick, 2, "still the tap slice")
+			t.equal(ring.quick, 2, "still the tap slot")
 			t.ok(wow.click("Done"), "Done")
 			t.ok(Shown("RING"), "back to the ring's panel")
 			_ = slice
 		end)
 
-		t.test("move and remove keep the tap slice right", function()
+		t.test("move and remove keep the tap slot right", function()
 			local ring = Selected()
 			radial.MoveSlice(ring, 2, 1)
 			t.equal(ring.slices[1].id, 122, "moved")
-			t.equal(ring.quick, 1, "the tap slice moved with it")
+			t.equal(ring.quick, 1, "the tap slot moved with it")
 			radial.RemoveSlice(ring, 1)
-			t.equal(ring.quick, nil, "removed: no tap slice")
+			t.equal(ring.quick, nil, "removed: no tap slot")
 			t.equal(#ring.slices, 1, "one left")
 		end)
 
@@ -704,7 +704,7 @@ return {
 
 		t.test("the ring's panel: its own settings, Default naming Radial Menus'", function()
 			local ring = Selected()
-			t.ok(Shown("Default (Use the Tap Slice)"), "On Tap")
+			t.ok(Shown("Default (Use the Tap Slot)"), "On Tap")
 			t.ok(Shown("Default (Close the Ring)"), "After Use")
 			t.ok(Shown("Default (On)"), "Number Keys")
 			radial.SetRingOption(ring, "numberKeys", false)

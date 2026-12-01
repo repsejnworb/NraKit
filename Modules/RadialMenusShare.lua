@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- Radial Menus in chat: Share in Chat (the ring editor) puts "[NraKit ring: Name]" in your chat
 -- box. For others with Radial Menus on, the text becomes a link; clicking it asks your client
--- for the ring over hidden addon whispers, and a window shows it (the ring itself, what each slice
+-- for the ring over hidden addon whispers, and a window shows it (the ring itself, what each slot
 -- does, macro text in full) with Add Ring and Cancel. The rings inside it come along; your key
 -- and who gets the ring stay yours.
 --
@@ -15,8 +15,8 @@ local _, ns = ...
 --   DENY <id>                  not linked by me (or gone)
 --   PART <id> <i> <n> <data>   piece i of n
 -- The ring: lines, fields split by tabs (escaped inside fields). The first ring is the one
--- shared; the others are rings inside it (a "ring" slice's id is its place in this list):
---   R <name> <tap slice> <fills itself: "questItems", or empty>
+-- shared; the others are rings inside it (a "ring" slot's id is its place in this list):
+--   R <name> <tap slot> <fills itself: "questItems", or empty>
 --   S <kind> <id> <name> <text> <label> <icon> <show: group=value,...> <OPie condition>
 
 local UI = ns.UI
@@ -132,8 +132,8 @@ function share.Encode(ring)
 	return table.concat(lines, "\n")
 end
 
--- Back to { { name, quick, slices }, ... } (the first is the shared ring), or nil. Only what a
--- ring can hold: known kinds, at most MAX_SLICES slices and MAX_RINGS rings.
+-- Back to { { name, quick, slots }, ... } (the first is the shared ring), or nil. Only what a
+-- ring can hold: known kinds, at most MAX_SLICES slots and MAX_RINGS rings.
 function share.Decode(text)
 	local rings, ring = {}, nil
 	for line in (text .. "\n"):gmatch("([^\n]*)\n") do
@@ -407,7 +407,7 @@ local function OnLinkClicked(_, link)
 end
 
 ------------------------------------------------------------------------------
--- Review window: the ring, what each slice does, Add Ring.
+-- Review window: the ring, what each slot does, Add Ring.
 ------------------------------------------------------------------------------
 
 local function Describe(rings, slice)
@@ -428,7 +428,7 @@ local function Render()
 	local main = rings[1]
 	frame.name:SetText(main.name)
 	frame.from:SetText(("Shared by %s"):format(shown.from))
-	-- The preview reads ring slices from your rings: show the shared ones by name instead.
+	-- The preview reads ring slots from your rings: show the shared ones by name instead.
 	local preview = { name = main.name, quick = main.quick, slices = {} }
 	for _, slice in ipairs(main.slices) do
 		if slice.kind == "ring" then

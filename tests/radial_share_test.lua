@@ -52,7 +52,7 @@ return {
 			local rings = share.Decode(share.Encode(ring))
 			t.equal(#rings, 2, "Travel and Portals")
 			t.equal(rings[1].name, "Travel", "first, the shared one")
-			t.equal(rings[1].quick, 3, "its tap slice")
+			t.equal(rings[1].quick, 3, "its tap slot")
 			t.equal(rings[1].key, nil, "not its key")
 			t.equal(rings[1].slices[1].kind, "ring", "the ring inside")
 			t.equal(rings[1].slices[1].id, 2, "by its place in what's shared")
@@ -64,8 +64,8 @@ return {
 			t.equal(rings[1].slices[5].id, "tab:rings", "an NraKit window")
 			t.equal(share.Decode("S\tspell\t116"), nil, "no ring: nothing")
 			local odd = share.Decode("R\tOdd\t9\nS\tspell\t\nS\tnope\t1\nS\tring\t5\nS\tspell\t116")
-			t.equal(#odd[1].slices, 1, "a slice without its spell, an unknown kind, a ring that didn't come: left out")
-			t.equal(odd[1].quick, nil, "no tap slice past the end")
+			t.equal(#odd[1].slices, 1, "a slot without its spell, an unknown kind, a ring that didn't come: left out")
+			t.equal(odd[1].quick, nil, "no tap slot past the end")
 		end)
 
 		t.test("a ring that fills itself goes as just that: it fills itself for whoever adds it", function()
@@ -126,7 +126,7 @@ return {
 			local addedInner = radial.Rings()[count + 2]
 			t.equal(addedInner.name, "Portals 2", "the ring inside")
 			t.equal(added.slices[1].id, addedInner.id, "points at the new one, not yours")
-			t.equal(added.quick, 3, "the tap slice")
+			t.equal(added.quick, 3, "the tap slot")
 			NraKitRingsFrame:Hide()
 			t.noErrors()
 		end)

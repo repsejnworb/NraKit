@@ -1,9 +1,9 @@
 local _, ns = ...
 
--- How a ring looks (Radial Menus): a translucent disc, its slices as round icons clockwise from
+-- How a ring looks (Radial Menus): a translucent disc, its slots as round icons clockwise from
 -- the top with their cooldowns, a gold rim on the one the mouse points at (a little bigger), and
--- in the middle that slice's name. The same view is the live ring (inside the secure anchor, see
--- RadialMenus.lua) and the editor's preview (editable: slices can be clicked and dragged).
+-- in the middle that slot's name. The same view is the live ring (inside the secure anchor, see
+-- RadialMenus.lua) and the editor's preview (editable: slots can be clicked and dragged).
 
 local UI = ns.UI
 local radial = ns.radial
@@ -14,7 +14,7 @@ local GAP = 14 -- between icons round the ring
 local MIN_RADIUS = 66
 local EDGE = 14 -- disc beyond the icons
 
--- How far from the middle the icons sit, for `count` slices.
+-- How far from the middle the icons sit, for `count` slots.
 function radial.Radius(count)
 	return math.max(MIN_RADIUS, count * (SLICE + GAP) / (2 * math.pi))
 end
@@ -55,7 +55,7 @@ local function CreateSlice(view, editable)
 	end
 	slice.count = slice:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 	slice.count:SetPoint("BOTTOMRIGHT", 2, -2)
-	-- The tap slice: a gold dot (what letting go in the middle uses).
+	-- The tap slot: a gold dot (what letting go in the middle uses).
 	slice.quick = Circle(slice, "OVERLAY", 9, UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], 1)
 	slice.quick:SetPoint("CENTER", slice, "TOPRIGHT", -3, -3)
 	-- A ring inside the ring: a small mark that it opens one.
@@ -79,9 +79,9 @@ local function SetSliceSize(slice, size)
 end
 
 -- options: { editable, onClick(index, mouseButton), onDragStart(index), onDragStop(index),
--- onReceiveDrag(index), onEnter(index, frame), onLeave() }; index: the slice's place in the ring.
--- The view's own places (highlight, selected) count the slices it shows: all of them, or the
--- ones in `order` (SetRing; the live ring leaves out slices whose Show Only doesn't fit now).
+-- onReceiveDrag(index), onEnter(index, frame), onLeave() }; index: the slot's place in the ring.
+-- The view's own places (highlight, selected) count the slots it shows: all of them, or the
+-- ones in `order` (SetRing; the live ring leaves out slots whose Show Only doesn't fit now).
 function radial.CreateRingView(parent, options)
 	options = options or {}
 	local view = CreateFrame("Frame", nil, parent)
@@ -151,7 +151,7 @@ function radial.CreateRingView(parent, options)
 		return slice
 	end
 
-	-- "+" where the next slice goes (the editor): click it to add one, or drop something on it.
+	-- "+" where the next slot goes (the editor): click it to add one, or drop something on it.
 	function view:Ghost()
 		if not self.ghost then
 			local ghost = CreateFrame("Button", nil, self)
@@ -189,12 +189,12 @@ function radial.CreateRingView(parent, options)
 		return self.ghost
 	end
 
-	-- The slice at a place (nil: none).
+	-- The slot at a place (nil: none).
 	function view:Data(place)
 		return self.ring and place and self.order[place] and self.ring.slices[self.order[place]]
 	end
 
-	-- Lays out `ring` (nil: empty), all its slices or those in `order` (their indexes).
+	-- Lays out `ring` (nil: empty), all its slots or those in `order` (their indexes).
 	function view:SetRing(ring, order)
 		self.ring = ring
 		if not order then
@@ -205,7 +205,7 @@ function radial.CreateRingView(parent, options)
 		end
 		self.order = order
 		local count = #order
-		-- The editor's ghost slot (where the next slice goes) takes a place of its own.
+		-- The editor's ghost slot (where the next slot goes) takes a place of its own.
 		local places = count + ((options.ghost and ring and #ring.slices < radial.MAX_SLICES) and 1 or 0)
 		self.places = places
 		local radius = radial.Radius(places)
@@ -243,7 +243,7 @@ function radial.CreateRingView(parent, options)
 		self:SetHighlight(0)
 	end
 
-	-- Cooldowns, counts and what can't be used now, for every slice.
+	-- Cooldowns, counts and what can't be used now, for every slot.
 	function view:Refresh()
 		local ring = self.ring
 		if not ring then
@@ -287,7 +287,7 @@ function radial.CreateRingView(parent, options)
 		SetSliceSize(slice, lit and SLICE * 1.18 or SLICE)
 	end
 
-	-- The slice the mouse points at (0: the middle; the tap slice's name shows then).
+	-- The slot the mouse points at (0: the middle; the tap slot's name shows then).
 	function view:SetHighlight(index, dx, dy)
 		local ring = self.ring
 		self.highlight = index
@@ -321,7 +321,7 @@ function radial.CreateRingView(parent, options)
 			if start then
 				self.detail:SetText(("%ds"):format(math.ceil(start + duration - GetTime())))
 			else
-				self.detail:SetText(index == 0 and "Tap slice" or "")
+				self.detail:SetText(index == 0 and "Tap slot" or "")
 			end
 		else
 			self.name:SetText(ring and ring.name or "")
@@ -330,7 +330,7 @@ function radial.CreateRingView(parent, options)
 		end
 	end
 
-	-- The editor's slice being changed (a gold rim of its own).
+	-- The editor's slot being changed (a gold rim of its own).
 	function view:SetSelected(index)
 		self.selected = index
 		for each, slice in ipairs(self.slices) do
@@ -359,7 +359,7 @@ end
 local OPEN_SECONDS = 0.12
 local REFRESH_SECONDS = 0.25
 
--- The slice's tooltip, as the game shows it for a spell or item; its text for a macro.
+-- The slot's tooltip, as the game shows it for a spell or item; its text for a macro.
 function radial.SetTooltip(tooltip, slice)
 	local name = radial.Describe(slice)
 	if (slice.kind == "spell" or slice.kind == "mount") and slice.id and tooltip.SetSpellByID then
@@ -434,11 +434,11 @@ function radial.CreateDisplay(anchor, catcher)
 			self:SetHighlight(index, dx, dy) -- the pointer follows the mouse
 		end
 		if catcher:IsShown() and index == 0 and not ring.quick then
-			self.detail:SetText("Click a slice")
+			self.detail:SetText("Click a slot")
 		end
 	end)
 
-	-- Opened (or a ring inside it opened in its place): the slices the restricted code says
+	-- Opened (or a ring inside it opened in its place): the slots the restricted code says
 	-- show now ("1,3,4,").
 	anchor:HookScript("OnShow", function()
 		local ring, order = radial.previewRing, nil
@@ -468,9 +468,9 @@ function radial.CreateDisplay(anchor, catcher)
 end
 
 -- /nra preview rings: your first ring (or Target Markers) in the middle of the screen for a few
--- seconds; point at its slices. Not in combat (the ring's frame is the game's then).
+-- seconds; point at its slots. Not in combat (the ring's frame is the game's then).
 local PREVIEW_SECONDS = 6
-ns:RegisterPreview("rings", "Radial Menus: a ring in the middle of the screen (point at its slices)", function()
+ns:RegisterPreview("rings", "Radial Menus: a ring in the middle of the screen (point at its slots)", function()
 	local anchor = radial.anchor
 	if not anchor or InCombatLockdown() or anchor:IsShown() then
 		return

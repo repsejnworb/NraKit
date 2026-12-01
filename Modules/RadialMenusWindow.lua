@@ -1,15 +1,15 @@
 local _, ns = ...
 
 -- The ring editor (/nra rings), a tab of NraKit's window.
---   Left: your rings as cards (their key, their first slices), New Ring, Import from OPie (with
+--   Left: your rings as cards (their key, their first slots), New Ring, Import from OPie (with
 --   OPie loaded) and Settings.
 --   Right, the ring you picked: its name as the title and its key as a keycap (click to set);
 --   "..." has Share in Chat, Duplicate and Delete. Under that the ring itself, big, with a "+"
---   where the next slice goes; one search box under it finds spells, items, mounts, toys,
+--   where the next slot goes; one search box under it finds spells, items, mounts, toys,
 --   macros, raid markers, rings and NraKit's windows at once (More... has them too, and Macro
---   Text). Drop things on the ring to add them, drag slices round to move them.
+--   Text). Drop things on the ring to add them, drag slots round to move them.
 --   The inspector on the right: the ring's own settings (Default: Radial Menus' settings, its
---   own in gold), or, with a slice picked, that slice: change, name, icon, Show Only, tap slice,
+--   own in gold), or, with a slot picked, that slot: change, name, icon, Show Only, tap slot,
 --   remove.
 -- Changes are saved as you make them.
 
@@ -38,7 +38,7 @@ local cardPool = UI.CreatePool()
 local selectedID, selectedSlice
 local capturing, dragging
 local macroMode -- the search box takes macro text (More... > Macro Text, or changing one)
-local replacing -- the slice the search box replaces (Change...), by index
+local replacing -- the slot the search box replaces (Change...), by index
 local notice -- { text, r, g, b }: something to say until another ring is picked
 local Render
 
@@ -73,16 +73,16 @@ end
 
 local RING_SETTINGS = {
 	{ key = "stayOpen", label = "On Tap", current = radial.StaysOpen,
-		tip = "Tap the key without moving the mouse: use the tap slice, or keep the ring open to click.",
-		choices = { { false, "Use the Tap Slice" }, { true, "Keep the Ring Open" } } },
+		tip = "Tap the key without moving the mouse: use the tap slot, or keep the ring open to click.",
+		choices = { { false, "Use the Tap Slot" }, { true, "Keep the Ring Open" } } },
 	{ key = "keepOpen", label = "After Use", current = radial.KeepsOpen,
-		tip = "After using a slice: close, or stay open for the next (mark three in a row).",
+		tip = "After using a slot: close, or stay open for the next (mark three in a row).",
 		choices = { { false, "Close the Ring" }, { true, "Keep the Ring Open" } } },
 	{ key = "openAt", label = "Opens", current = radial.OpenAt,
 		tip = "Where the ring shows (you still flick from where the mouse is).",
 		choices = { { "mouse", "At the Mouse" }, { "center", "In the Middle" } } },
 	{ key = "numberKeys", label = "Number Keys", current = radial.NumberKeys,
-		tip = "While it's open, 1 to 9 and 0 use its first ten slices.",
+		tip = "While it's open, 1 to 9 and 0 use its first ten slots.",
 		choices = { { true, "On" }, { false, "Off" } } },
 	{ key = "scale", label = "Size", current = radial.Scale, tip = "How big the ring is.", choices = SIZES },
 }
@@ -137,7 +137,7 @@ local function LimitChoices(ring)
 end
 
 ------------------------------------------------------------------------------
--- What you can put on a slice: one search for every kind, and the slice a name makes.
+-- What you can put on a slot: one search for every kind, and the slot a name makes.
 ------------------------------------------------------------------------------
 
 local function Mounts()
@@ -211,7 +211,7 @@ local function BagItems()
 	return items
 end
 
--- Every kind to search, best first: { note, entries = { { name, icon, slice } } }. Items the
+-- Every kind to search, best first: { note, entries = { { name, icon, slot } } }. Items the
 -- game knows but you don't carry (Lookup's list) from 3 letters.
 local function Sources(query, ring)
 	local function Each(list, make)
@@ -270,9 +270,9 @@ local function Sources(query, ring)
 	return sources
 end
 
-local found = {} -- [lower-case name] = slice: what the last suggestions were
+local found = {} -- [lower-case name] = slot: what the last suggestions were
 
--- Suggestions as you type (UI.AttachAutocomplete), remembering which slice each makes.
+-- Suggestions as you type (UI.AttachAutocomplete), remembering which slot each makes.
 local function Suggestions(query)
 	if macroMode then
 		return nil
@@ -290,7 +290,7 @@ local function Suggestions(query)
 	return ns.notify.Suggest(query, sources)
 end
 
--- The slice a typed name makes (any kind; the first that has it), or nil and what's wrong.
+-- The slot a typed name makes (any kind; the first that has it), or nil and what's wrong.
 function radial.FindSlice(text)
 	text = strtrim(text or "")
 	if text == "" then
@@ -312,7 +312,7 @@ function radial.FindSlice(text)
 end
 
 -- What's on the cursor (dragged from the spellbook, bags, mount journal, toy box, macros) as a
--- slice, or nil.
+-- slot, or nil.
 local function FromCursor()
 	local what, a, _, c = GetCursorInfo()
 	if what == "spell" then
@@ -349,7 +349,7 @@ local function LeaveSearchModes()
 	searchError:SetText("")
 end
 
--- A slice from the search box, More... or the cursor: it replaces the one being changed (it
+-- A slot from the search box, More... or the cursor: it replaces the one being changed (it
 -- keeps its name, icon and Show Only), or goes on the end.
 local function Put(slice)
 	local ring = Selected()
@@ -371,7 +371,7 @@ local function Put(slice)
 	end
 	LeaveSearchModes()
 	if not radial.AddSlice(ring, slice) then
-		notice = { ("A ring holds at most %d slices."):format(radial.MAX_SLICES), 1, 0.3, 0.3 }
+		notice = { ("A ring holds at most %d slots."):format(radial.MAX_SLICES), 1, 0.3, 0.3 }
 		Render()
 	end
 end
@@ -421,7 +421,7 @@ end
 local function SelectSlice(index)
 	local ring = Selected()
 	if ring and ring.auto then
-		index = nil -- its slices come and go by themselves
+		index = nil -- its slots come and go by themselves
 	end
 	selectedSlice = index
 	if replacing or macroMode then
@@ -696,8 +696,8 @@ local function RenderRingPanel(ring)
 	end
 	ringPanel.reset:SetShown(any)
 	ringPanel.note:SetText(ring.auto and AUTO_HINTS[ring.auto] or
-		(#ring.slices == 0 and "Add slices with the search under the ring, or drop spells, items, mounts and toys on it."
-			or "Click a slice to change it; drag it round to move it."))
+		(#ring.slices == 0 and "Add slots with the search under the ring, or drop spells, items, mounts and toys on it."
+			or "Click a slot to change it; drag it round to move it."))
 end
 
 local function RenderSlicePanel(ring, slice)
@@ -776,7 +776,7 @@ end
 -- Window
 ------------------------------------------------------------------------------
 
--- Dragging a slice round the preview: the place it would go (the ghost's place is the end).
+-- Dragging a slot round the preview: the place it would go (the ghost's place is the end).
 local function DragTarget()
 	local ring = Selected()
 	if not ring then
@@ -1027,7 +1027,7 @@ local function CreateStage()
 	status:SetPoint("RIGHT", -PAD, 0)
 	status:SetWordWrap(true)
 
-	-- The ring itself. Drop things on it to add them; click the middle to let go of a slice.
+	-- The ring itself. Drop things on it to add them; click the middle to let go of a slot.
 	preview = CreateFrame("Button", nil, stage)
 	preview:SetPoint("TOPLEFT", 0, -28)
 	preview:SetPoint("RIGHT")
@@ -1051,7 +1051,7 @@ local function CreateStage()
 			end
 		end,
 		onGhostEnter = function(ghost)
-			UI.ShowTooltip(ghost, "Add a Slice", "Type its name under the ring, or drop a spell, item, mount or toy here.")
+			UI.ShowTooltip(ghost, "Add to the Ring", "Type what to add under the ring, or drop a spell, item, mount or toy here.")
 		end,
 		onClick = function(index)
 			if GetCursorInfo() then
@@ -1099,7 +1099,7 @@ local function CreateStage()
 				GameTooltip:AddLine("Shows only: " .. only, 1, 0.82, 0)
 			end
 			if ring.quick == index then
-				GameTooltip:AddLine("The tap slice", 1, 0.82, 0)
+				GameTooltip:AddLine("The tap slot", 1, 0.82, 0)
 			end
 			GameTooltip:Show()
 		end,
@@ -1158,7 +1158,7 @@ local function CreateStage()
 		LeaveSearchModes()
 		Render()
 	end)
-	right.autoNote = MakeLabel(stage, "Its slices come and go by themselves.", "GameFontDisableSmall")
+	right.autoNote = MakeLabel(stage, "Its slots come and go by themselves.", "GameFontDisableSmall")
 	right.autoNote:SetPoint("TOPLEFT", preview, "BOTTOMLEFT", PAD + 2, -12)
 end
 
@@ -1265,11 +1265,11 @@ local function CreateInspector()
 	ringPanel.note:SetPoint("RIGHT", -PAD, 0)
 	ringPanel.note:SetSpacing(2)
 
-	-- A slice: change it, its name and icon, Show Only, tap slice, remove.
+	-- A slot: change it, its name and icon, Show Only, tap slot, remove.
 	slicePanel = CreateFrame("Frame", nil, inspector)
 	slicePanel:SetAllPoints()
 	slicePanel:Hide()
-	local sliceTitle = MakeLabel(slicePanel, "SLICE", "GameFontNormalSmall")
+	local sliceTitle = MakeLabel(slicePanel, "SLOT", "GameFontNormalSmall")
 	sliceTitle:SetPoint("TOPLEFT", PAD, -PAD)
 	sliceTitle:SetTextColor(unpack(UI.TEXT_DIM))
 	local back = UI.CreateFlatButton(slicePanel, "Done", 20)
@@ -1325,7 +1325,7 @@ local function CreateInspector()
 		end
 	end)
 
-	slicePanel.tap = UI.CreateFlatButton(slicePanel, "Tap Slice", 22)
+	slicePanel.tap = UI.CreateFlatButton(slicePanel, "Tap Slot", 22)
 	slicePanel.tap:SetPoint("TOPLEFT", change, "BOTTOMLEFT", 0, -8)
 	slicePanel.tap:SetScript("OnClick", function()
 		local ring = Selected()
@@ -1334,7 +1334,7 @@ local function CreateInspector()
 		end
 	end)
 	slicePanel.tap:SetScript("OnEnter", function(self)
-		UI.ShowTooltip(self, "Tap Slice", "Tap the ring's key without moving the mouse to use this one (or click the middle of a ring kept open). Marked with a gold dot.")
+		UI.ShowTooltip(self, "Tap Slot", "Tap the ring's key without moving the mouse to use this one (or click the middle of a ring kept open). Marked with a gold dot.")
 	end)
 	slicePanel.tap:SetScript("OnLeave", GameTooltip_Hide)
 
