@@ -204,7 +204,8 @@ return {
 			table.remove(data.rings, 2)
 			data.seededTrades = nil
 			t.equal(radial.Rings()[2].name, "Trade Skills", "added")
-			t.equal(radial.Rings()[3], nil, "once")
+			t.equal(radial.Rings()[3].name, "Quest Items", "then Quest Items")
+			t.equal(radial.Rings()[4], nil, "once")
 			-- One made before Find Minerals and Find Herbs: they're added after Smelting, once.
 			local old = radial.Rings()[2]
 			table.remove(old.slices, 12)
@@ -471,6 +472,60 @@ return {
 			t.equal(anchor:GetAttribute("nrakit-visible"), "1,", "alone")
 			radial.DeleteRing(ring.id)
 			now = {}
+		end)
+
+		t.test("Quest Items fills itself from your bags and quest log, as you loot and hand in", function()
+			local ring
+			for _, each in ipairs(radial.Rings()) do
+				if each.auto == "questItems" then
+					ring = each
+				end
+			end
+			t.ok(ring, "the Quest Items ring")
+			local bag = {} -- slot -> { itemID, quest }
+			C_Container.GetContainerNumSlots = function(index)
+				return index == 0 and 4 or 0
+			end
+			C_Container.GetContainerItemInfo = function(index, slot)
+				return index == 0 and bag[slot] and { itemID = bag[slot].itemID } or nil
+			end
+			C_Container.GetContainerItemQuestInfo = function(index, slot)
+				return index == 0 and bag[slot] and bag[slot].quest or { isQuestItem = false }
+			end
+			C_Item.GetItemSpell = function(itemID)
+				return itemID == 5000 and "Use" or nil
+			end
+			bag[1] = { itemID = 5000, quest = { isQuestItem = true } } -- usable quest item
+			bag[2] = { itemID = 5001, quest = { isQuestItem = true } } -- quest item, nothing to use
+			bag[3] = { itemID = 5002, quest = { questID = 99, isActive = false } } -- starts a quest
+			bag[4] = { itemID = 2589, quest = { isQuestItem = false } } -- linen cloth
+			GetQuestLogSpecialItemInfo = function(index)
+				return index == 1 and "|Hitem:5003::|h" or nil
+			end
+			C_QuestLog.GetNumQuestLogEntries = function()
+				return 1
+			end
+			wow.fire("BAG_UPDATE_DELAYED")
+			t.equal(#ring.slices, 3, "the usable one, the quest starter and the quest log's")
+			t.equal(ring.slices[1].id, 5000, "usable")
+			t.equal(ring.slices[2].id, 5002, "starts a quest")
+			t.equal(ring.slices[3].id, 5003, "from the quest log")
+			radial.SetKey(ring, "Q")
+			t.equal(UseRing("Q", 0, 100).item, "item:5000", "uses it")
+			wow.data.inCombat = true
+			bag[1] = nil
+			wow.fire("BAG_UPDATE_DELAYED")
+			t.equal(#ring.slices, 3, "in combat: as it was")
+			wow.data.inCombat = false
+			wow.fire("PLAYER_REGEN_ENABLED")
+			t.equal(#ring.slices, 2, "after combat: the used one's gone")
+			bag = {}
+			GetQuestLogSpecialItemInfo = nil
+			wow.fire("QUEST_LOG_UPDATE")
+			t.equal(#ring.slices, 0, "all handed in: empty")
+			t.equal(UseRing("Q", 0, 100), nil, "still opens (and says there's nothing), uses nothing")
+			t.ok(not anchor:IsShown(), "closed")
+			radial.SetKey(ring, nil)
 		end)
 
 		t.test("turned off: no ring keys", function()

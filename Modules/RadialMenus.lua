@@ -26,7 +26,7 @@ local module = {
 	key = "radialMenus",
 	section = "Interface",
 	name = "Radial Menus",
-	description = "Your own rings of spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go to use it. Works in combat. Comes with Target Markers and Trade Skills rings; /nra rings to make your own.",
+	description = "Your own rings of spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go to use it. Works in combat. Comes with Target Markers, Trade Skills and Quest Items rings; /nra rings to make your own.",
 	default = false,
 	stage = "beta",
 	debugName = "rings",
@@ -144,6 +144,11 @@ local TRADE_SKILLS = {
 	1278067, -- Bait and Tackle (camp fishing)
 }
 
+-- Fills itself (radial.FillAuto): the quest items in your bags you can use.
+local function QuestItems(id)
+	return { id = id, name = "Quest Items", auto = "questItems", slices = {} }
+end
+
 local function TradeSkills(id)
 	local slices = {}
 	for _, spellID in ipairs(TRADE_SKILLS) do
@@ -169,6 +174,12 @@ local function Data()
 		table.insert(data.rings, math.min(2, #data.rings + 1), TradeSkills(data.nextID))
 		data.nextID = data.nextID + 1
 		data.seededFind = true
+	end
+	-- The Quest Items ring came later still: after Trade Skills.
+	if not data.seededQuest then
+		data.seededQuest = true
+		table.insert(data.rings, math.min(3, #data.rings + 1), QuestItems(data.nextID))
+		data.nextID = data.nextID + 1
 	end
 	-- Find Minerals and Find Herbs came after the first Trade Skills rings: after Smelting.
 	if not data.seededFind then
@@ -1092,7 +1103,8 @@ local function Rebuild()
 	local active = {}
 	if ns:IsModuleEnabled(module.key) then
 		for _, ring in ipairs(radial.Rings()) do
-			if #ring.slices > 0 and radial.ForMe(ring) then
+			-- A ring that fills itself is set up empty too (it says so when opened).
+			if (#ring.slices > 0 or ring.auto) and radial.ForMe(ring) then
 				table.insert(active, ring)
 			end
 		end
@@ -1134,10 +1146,83 @@ Changed = function()
 end
 radial.Changed = Changed
 
+------------------------------------------------------------------------------
+-- Rings that fill themselves (ring.auto): their slices are made here, out of combat; in combat
+-- they stay as they were until it ends (the secure frames can't change then).
+------------------------------------------------------------------------------
+
+-- The quest items in your bags you can use (they have a Use), and items that start a quest,
+-- then the item buttons the quest log has for your quests (as the objective tracker shows).
+function radial.QuestItemSlices()
+	local slices, seen = {}, {}
+	local function Add(itemID)
+		if itemID and not seen[itemID] and #slices < MAX_SLICES then
+			seen[itemID] = true
+			table.insert(slices, { kind = "item", id = itemID })
+		end
+	end
+	for bag = 0, (NUM_BAG_SLOTS or 4) + (NUM_REAGENTBAG_SLOTS or 0) do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local quest = info and C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
+			if quest and ((quest.isQuestItem and C_Item.GetItemSpell(info.itemID)) or (quest.questID and not quest.isActive)) then
+				Add(info.itemID)
+			end
+		end
+	end
+	if GetQuestLogSpecialItemInfo and C_QuestLog.GetNumQuestLogEntries then
+		for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
+			local link = GetQuestLogSpecialItemInfo(index)
+			Add(type(link) == "string" and tonumber(link:match("item:(%d+)")))
+		end
+	end
+	return slices
+end
+
+local AUTO = { questItems = radial.QuestItemSlices }
+radial.AUTO = AUTO
+
+local function Signature(slices)
+	local ids = {}
+	for _, slice in ipairs(slices) do
+		table.insert(ids, slice.id)
+	end
+	return table.concat(ids, ",")
+end
+
+-- Refills the rings that fill themselves; true if one changed.
+function radial.FillAuto()
+	local changed = false
+	for _, ring in ipairs(radial.Rings()) do
+		local fill = ring.auto and AUTO[ring.auto]
+		if fill then
+			local slices = fill()
+			if Signature(slices) ~= Signature(ring.slices) then
+				ring.slices = slices
+				if ring.quick and not slices[ring.quick] then
+					ring.quick = nil
+				end
+				changed = true
+			end
+		end
+	end
+	return changed
+end
+
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event)
 	if event == "PLAYER_REGEN_ENABLED" then
-		if pending then
+		if radial.FillAuto() or pending then
+			Changed()
+		end
+	elseif event == "BAG_UPDATE_DELAYED" or event == "QUEST_LOG_UPDATE" then
+		-- Looted or handed in: the quest items again (only if they changed: this comes often).
+		if not ns:IsModuleEnabled(module.key) then
+			return
+		end
+		if InCombatLockdown() then
+			pending = true
+		elseif radial.FillAuto() then
 			Changed()
 		end
 	else
@@ -1348,6 +1433,9 @@ function module:OnInitialize()
 	end
 	events:RegisterEvent("PLAYER_REGEN_ENABLED")
 	events:RegisterEvent("SPELLS_CHANGED")
+	events:RegisterEvent("BAG_UPDATE_DELAYED")
+	events:RegisterEvent("QUEST_LOG_UPDATE")
+	radial.FillAuto()
 	Rebuild()
 	ns:RegisterSlashCommand("rings", function()
 		ns:OpenRings(true)

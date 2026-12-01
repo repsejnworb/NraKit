@@ -16,7 +16,7 @@ local _, ns = ...
 --   PART <id> <i> <n> <data>   piece i of n
 -- The ring: lines, fields split by tabs (escaped inside fields). The first ring is the one
 -- shared; the others are rings inside it (a "ring" slice's id is its place in this list):
---   R <name> <quick slice>
+--   R <name> <quick slice> <fills itself: "questItems", or empty>
 --   S <kind> <id> <name> <text> <label> <icon> <show: group=value,...> <OPie condition>
 
 local UI = ns.UI
@@ -111,8 +111,9 @@ function share.Encode(ring)
 	local rings, place = Bundle(ring)
 	local lines = {}
 	for _, each in ipairs(rings) do
-		table.insert(lines, table.concat({ "R", Escape(each.name), each.quick or "" }, "\t"))
-		for _, slice in ipairs(each.slices) do
+		table.insert(lines, table.concat({ "R", Escape(each.name), each.quick or "", each.auto or "" }, "\t"))
+		-- A ring that fills itself fills itself again for whoever adds it.
+		for _, slice in ipairs(each.auto and {} or each.slices) do
 			local id = slice.id
 			if slice.kind == "ring" then
 				id = place[slice.id]
@@ -138,7 +139,8 @@ function share.Decode(text)
 	for line in (text .. "\n"):gmatch("([^\n]*)\n") do
 		local fields = { strsplit("\t", line) }
 		if fields[1] == "R" and #rings < MAX_RINGS then
-			ring = { name = Optional(fields[2]) or "Shared Ring", quick = tonumber(fields[3]), slices = {} }
+			ring = { name = Optional(fields[2]) or "Shared Ring", quick = tonumber(fields[3]), slices = {},
+				auto = radial.AUTO[fields[4] or ""] and fields[4] or nil }
 			table.insert(rings, ring)
 		elseif fields[1] == "S" and ring and #ring.slices < radial.MAX_SLICES and radial.KINDS[fields[2]] then
 			local slice = { kind = fields[2], name = Optional(fields[4]), text = Optional(fields[5]),
@@ -232,7 +234,9 @@ function share.Add(rings)
 			table.insert(ours.slices, copy)
 		end
 		ours.quick = ring.quick
+		ours.auto = ring.auto
 	end
+	radial.FillAuto()
 	radial.Changed()
 	return made[1]
 end
@@ -446,6 +450,9 @@ local function Render()
 		if index > 1 then
 			table.insert(lines, "")
 			table.insert(lines, ("|cffffd100Inside it: %s|r"):format(each.name))
+		end
+		if each.auto then
+			table.insert(lines, "|cff999999Fills itself with the quest items in your bags you can use.|r")
 		end
 		for _, slice in ipairs(each.slices) do
 			local name, what = Describe(rings, slice)

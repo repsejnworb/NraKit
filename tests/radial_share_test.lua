@@ -68,6 +68,14 @@ return {
 			t.equal(odd[1].quick, nil, "no quick slice past the end")
 		end)
 
+		t.test("a ring that fills itself goes as just that: it fills itself for whoever adds it", function()
+			local quest = { id = 999, name = "Quest Items", auto = "questItems", slices = { { kind = "item", id = 5000 } } }
+			local rings = share.Decode(share.Encode(quest))
+			t.equal(rings[1].auto, "questItems", "fills itself")
+			t.equal(#rings[1].slices, 0, "not your items")
+			t.equal(share.Decode("R\tOdd\t\tnonsense")[1].auto, nil, "only kinds NraKit has")
+		end)
+
 		t.test("Share in Chat links it; others see a link", function()
 			share.Link(ring)
 			t.equal(wow.chatBox, "[NraKit ring: Travel]", "in the chat box")

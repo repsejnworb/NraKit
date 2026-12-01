@@ -278,7 +278,7 @@ function radial.CreateRingView(parent, options)
 		else
 			self.name:SetText(ring and ring.name or "")
 			self.name:SetTextColor(unpack(UI.TEXT))
-			self.detail:SetText("")
+			self.detail:SetText(ring and ring.auto and #self.order == 0 and "Nothing to use right now" or "")
 		end
 	end
 

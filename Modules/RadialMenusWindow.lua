@@ -255,6 +255,11 @@ local function Put(slice)
 	if not ring or not slice or (slice.kind == "ring" and slice.id == ring.id) then
 		return
 	end
+	if ring.auto then
+		notice = { "This ring fills itself: put the slice on another ring.", 1, 0.6, 0.2 }
+		Render()
+		return
+	end
 	if selectedSlice and ring.slices[selectedSlice] then
 		ring.slices[selectedSlice] = slice
 		radial.Changed()
@@ -292,8 +297,11 @@ local function AddFromForm()
 end
 
 local function SelectSlice(index)
-	selectedSlice = index
 	local ring = Selected()
+	if ring and ring.auto then
+		index = nil -- its slices come and go by themselves
+	end
+	selectedSlice = index
 	local slice = ring and index and ring.slices[index]
 	if slice then
 		kind = slice.kind
@@ -422,7 +430,7 @@ local function RenderList()
 			end
 		end
 		card.more:SetText(#ring.slices > #card.icons and ("+" .. (#ring.slices - #card.icons)) or
-			(#ring.slices == 0 and "Empty" or ""))
+			(#ring.slices == 0 and (ring.auto and "Fills itself" or "Empty") or ""))
 		card:Show()
 		y = y + CARD_HEIGHT + 4
 	end
@@ -487,6 +495,11 @@ local function RenderLimits(ring)
 end
 
 local function RenderAddArea(ring)
+	addArea:SetShown(not ring.auto)
+	if ring.auto then
+		choicePool:ReleaseAll()
+		return
+	end
 	local slice = selectedSlice and ring.slices[selectedSlice]
 	addArea.title:SetText(slice and "Change This Slice" or "Add a Slice")
 	for _, chip in pairs(kindChips) do
@@ -549,10 +562,18 @@ local function RenderAddArea(ring)
 	end
 end
 
+local AUTO_HINTS = {
+	questItems = "Fills itself: the quest items in your bags you can use, and items that start a quest. They come and go as you loot and hand in.",
+}
+
 local function RenderSliceBar(ring)
 	local slice = selectedSlice and ring.slices[selectedSlice]
 	sliceBar.hint:SetShown(slice == nil)
 	sliceBar.picked:SetShown(slice ~= nil)
+	if ring.auto then
+		sliceBar.hint:SetText(AUTO_HINTS[ring.auto] or "Fills itself.")
+		return
+	end
 	if not slice then
 		sliceBar.hint:SetText(#ring.slices == 0
 			and "Add slices below, or drop spells, items, mounts and toys on the ring."
@@ -635,6 +656,7 @@ local function RenderRing()
 	view:SetScale(scale)
 	view:SetSelected(selectedSlice)
 	preview.emptyText:SetShown(#ring.slices == 0)
+	preview.emptyText:SetText(ring.auto and "Nothing to use right now" or "Empty ring")
 	RenderSliceBar(ring)
 	RenderShowRow(ring)
 	RenderAddArea(ring)
@@ -977,10 +999,17 @@ local function CreateWindow()
 			DropCursor()
 		end,
 		onDragStart = function(index)
+			local ring = Selected()
+			if ring and ring.auto then
+				return
+			end
 			dragging = index
 			GameTooltip:Hide()
 		end,
 		onDragStop = function(index)
+			if not dragging then
+				return
+			end
 			local ring = Selected()
 			local target = DragTarget()
 			dragging = nil

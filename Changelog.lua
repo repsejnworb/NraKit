@@ -30,7 +30,7 @@ ns.changelog = {
 			points = {
 				"Works **in combat**, with tooltips, **red out of range**, and **number keys** 1 to 0 for its slices.",
 				"A tap uses the **quick slice**, or the ring stays to click, even **after each use** (mark three in a row). For all rings or **each its own**.",
-				"Comes with **Target Markers** (a tap clears the marker) and **Trade Skills** (the professions each character knows).",
+				"Comes with **Target Markers**, **Trade Skills** (each character's professions) and **Quest Items**, which fills itself from your bags.",
 				"The editor is the ring itself: **drop spells, items and mounts on it**, drag slices round, type a name with suggestions.",
 				"**Rings inside rings**, slices that **show only** in combat or in a group, **sharing in chat** and **Import from OPie**.",
 			},
