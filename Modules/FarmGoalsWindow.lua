@@ -47,7 +47,7 @@ local TYPE_HELP = {
 	item = "Counts the items you loot from now on. Banking, mailing, trading or selling them never changes the count.",
 	level = "Fills as you earn XP, until you reach the level.",
 	xp = "Counts the XP you earn from now on.",
-	gold = "Counts the money you gain from now on (loot, sales, quests). Spending doesn't count against it.",
+	gold = "Counts the gold of the characters you pick, together: yours as it changes, the others' as of their last login. Moving gold between them changes nothing; spending lowers it.",
 	rep = "Follows your reputation with a faction: reach a standing, or gain an amount from now on.",
 	skill = "Follows a skill (weapon skills, professions, riding...): reach a rank, or gain points from now on.",
 	currency = "Follows a currency: reach an amount, or gain an amount from now on.",
@@ -368,6 +368,7 @@ local formStanding -- rep "reach": target reaction (5 = Friendly ... 8 = Exalted
 local formToMax = false -- skill "reach": follow the skill's cap
 local formSounds = { milestone = "default", complete = "default" }
 local formIcon -- a chosen icon (file ID or path), or nil for automatic
+local formCharacters = {} -- gold: { [full name] = true } whose gold it counts (you, to start)
 local iconPicker
 local pickerQuery = ""
 local pickerOffset = 0
@@ -469,7 +470,18 @@ local function ReadForm()
 	local amount = formType == "gold" and G().ParseMoney(text) or tonumber(text)
 	local holdings = form.holdings
 	local start, ticked = 0, false
-	if holdings and (formType == "item" or formType == "gold") then
+	if formType == "gold" then
+		-- Whose gold it counts, and their total now.
+		local characters = {}
+		for _, character in ipairs(G().MoneyCharacters()) do
+			if formCharacters[character.name] then
+				table.insert(characters, character.name)
+				start = start + character.money
+			end
+		end
+		return amount, start, false, characters
+	end
+	if holdings and formType == "item" then
 		for _, seed in ipairs(form.seeds) do
 			if seed:IsShown() and seed:GetChecked() and seed:IsEnabled() then
 				start = start + (seed.count or 0)
@@ -481,6 +493,38 @@ local function ReadForm()
 end
 
 local UpdateForm
+
+-- A gold goal's row for one character: a tick, their name, their gold, how fresh that is.
+local function GoldRow(index)
+	local row = form.goldRows[index]
+	if not row then
+		row = CreateFrame("CheckButton", nil, form, "UICheckButtonTemplate")
+		row:SetSize(22, 22)
+		row.Text:SetFontObject("GameFontHighlight")
+		row:SetHitRectInsets(0, -180, 0, 0)
+		row:SetScript("OnClick", function(self)
+			formCharacters[self.characterName] = self:GetChecked() and true or nil
+			UpdateForm()
+		end)
+		row.countText = form:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		row.countText:SetPoint("LEFT", row, "LEFT", 200, 1)
+		row.countText:SetWidth(90)
+		row.countText:SetJustifyH("RIGHT")
+		row.whenText = form:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+		row.whenText:SetPoint("LEFT", row.countText, "RIGHT", 10, 0)
+		row:HookScript("OnShow", function(self)
+			self.countText:Show()
+			self.whenText:Show()
+		end)
+		row:HookScript("OnHide", function(self)
+			self.countText:Hide()
+			self.whenText:Hide()
+		end)
+		form.goldRows[index] = row
+	end
+	return row
+end
+
 
 local function UpdatePicker()
 	local list = FilteredEntries()
@@ -625,77 +669,125 @@ function UpdateForm()
 	UpdateTargetChips(picking and goalType, entry)
 	form.amountHint:SetShown(picking)
 
-	-- Starting count (item and gold)
-	local seeding = goalType == "item" or goalType == "gold"
-	form.seedHeading:SetShown(seeding)
-	local holdings = seeding and (goalType == "gold" or itemID) and G().GetHoldings(goalType == "item" and itemID or nil) or nil
-	form.holdings = holdings
+	-- Gold: whose gold it counts (their total, live). Items: the starting count.
 	local isGold = goalType == "gold"
-	local format = isGold and G().FormatGold or G().FormatNumber
-	local seedInfo = {
-		{ label = isGold and "This character" or "Bags", count = holdings and holdings.bags, show = true },
-		{ label = "Bank", count = holdings and holdings.bank, show = not isGold },
-		{ label = "Mail", count = holdings and holdings.mail, show = not isGold, needsTracker = true },
-		{ label = "Other characters", count = holdings and holdings.othersTotal, show = true, needsTracker = true },
-	}
-	local sameThing = editing and goal.itemID == itemID
-	if editing and sameThing then
-		form.seedHeading:SetText(((step + 1) .. ". Starting count (now " .. format(goal.start or 0) .. ")"):upper())
-		form.seedHelp:SetText("Tick to recount from what you have now. Leave all unticked to keep it.")
-	else
-		form.seedHeading:SetText(((step + 1) .. ". Start from what I have (optional)"):upper())
-		form.seedHelp:SetText("Ticked counts are added as already done; only new loot is counted after that.")
+	for _, row in ipairs(form.goldRows) do
+		row:Hide()
 	end
-	form.seedHelp:SetShown(seeding)
-	local lastSeed = form.seedHelp
-	for index, seed in ipairs(form.seeds) do
-		local info = seedInfo[index]
-		seed:SetShown(seeding and info.show)
-		if seeding and info.show then
-			seed:ClearAllPoints()
-			seed:SetPoint("TOPLEFT", lastSeed, "BOTTOMLEFT", lastSeed == form.seedHelp and -2 or 0, -4)
-			lastSeed = seed
+	local seeding = false
+	local amount, start, ticked -- the target, and (items) the starting count
+	if isGold then
+		form.seedHeading:Show()
+		form.seedHeading:SetText(((step + 1) .. ". Count gold on"):upper())
+		form.seedHelp:Show()
+		form.seedHelp:SetText("Their gold together: yours as it changes, the others' as of their last login.")
+		for _, seed in ipairs(form.seeds) do
+			seed:Hide()
 		end
-		seed.count = info.count or 0
-		local available = holdings ~= nil and (not info.needsTracker or holdings.trackerOn)
-		seed:SetEnabled(available)
-		seed.Text:SetText(info.label)
-		seed.Text:SetTextColor(unpack(available and UI.TEXT or UI.TEXT_DIM))
-		seed.countText:SetText(available and format(seed.count) or "")
-	end
-	local others = {}
-	for _, other in ipairs(holdings and holdings.others or {}) do
-		local r, g, b = ns.inventory.ClassColor(other.class)
-		table.insert(others, string.format("|cff%02x%02x%02x%s|r %s", r * 255, g * 255, b * 255, other.name, format(other.count)))
-		if #others == 4 then
-			break
+		local lastGold = form.seedHelp
+		for index, character in ipairs(G().MoneyCharacters()) do
+			local row = GoldRow(index)
+			row.characterName = character.name
+			row:SetChecked(formCharacters[character.name] == true)
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", lastGold, "BOTTOMLEFT", lastGold == form.seedHelp and -2 or 0, -4)
+			row.Text:SetText(character.name .. (character.isMe and " (you)" or ""))
+			if ns.inventory and ns.inventory.ClassColor then
+				row.Text:SetTextColor(ns.inventory.ClassColor(character.class))
+			end
+			row.countText:SetText(G().FormatGold(character.money))
+			local stale = not character.isMe and (not character.at or time() - character.at > 24 * 3600)
+			row.whenText:SetText(character.isMe and "now" or G().Ago(character.at))
+			row.whenText:SetTextColor(unpack(stale and { 0.8, 0.5, 0.3 } or UI.TEXT_DIM))
+			row:Show()
+			lastGold = row
 		end
-	end
-	form.othersText:SetShown(seeding)
-	form.othersText:ClearAllPoints()
-	form.othersText:SetPoint("TOPLEFT", lastSeed, "BOTTOMLEFT", 26, -4)
-	form.othersText:SetPoint("RIGHT", form, "RIGHT")
-	form.startText:ClearAllPoints()
-	form.startText:SetPoint("TOPLEFT", lastSeed, "BOTTOMLEFT", 2, -24)
-	if holdings and not holdings.trackerOn then
-		form.othersText:SetText("Turn on Inventory Tracker to include mail and other characters.")
+		local trackerOff = not ns:IsModuleEnabled("inventoryTracker")
+		form.othersText:SetShown(trackerOff)
+		form.othersText:ClearAllPoints()
+		form.othersText:SetPoint("TOPLEFT", lastGold, "BOTTOMLEFT", 26, -4)
+		form.othersText:SetPoint("RIGHT", form, "RIGHT")
+		form.othersText:SetText("Turn on Inventory Tracker to count your other characters' gold too.")
+		local total
+		amount, total = ReadForm()
+		form.startText:ClearAllPoints()
+		form.startText:SetPoint("TOPLEFT", lastGold, "BOTTOMLEFT", 2, trackerOff and -24 or -10)
+		form.startText:SetText(string.format("Total now  |cffffffff%s|r%s", G().FormatGold(total),
+			amount and ("     (" .. G().FormatGold(total) .. " / " .. G().FormatGold(amount) .. ")") or ""))
+		form.startText:Show()
 	else
-		form.othersText:SetText(table.concat(others, "  ·  "))
-	end
+		-- Starting count (items)
+		seeding = goalType == "item"
+		form.seedHeading:SetShown(seeding)
+		local holdings = seeding and (goalType == "gold" or itemID) and G().GetHoldings(goalType == "item" and itemID or nil) or nil
+		form.holdings = holdings
+		local format = G().FormatNumber
+		local seedInfo = {
+			{ label = isGold and "This character" or "Bags", count = holdings and holdings.bags, show = true },
+			{ label = "Bank", count = holdings and holdings.bank, show = not isGold },
+			{ label = "Mail", count = holdings and holdings.mail, show = not isGold, needsTracker = true },
+			{ label = "Other characters", count = holdings and holdings.othersTotal, show = true, needsTracker = true },
+		}
+		local sameThing = editing and goal.itemID == itemID
+		if editing and sameThing then
+			form.seedHeading:SetText(((step + 1) .. ". Starting count (now " .. format(goal.start or 0) .. ")"):upper())
+			form.seedHelp:SetText("Tick to recount from what you have now. Leave all unticked to keep it.")
+		else
+			form.seedHeading:SetText(((step + 1) .. ". Start from what I have (optional)"):upper())
+			form.seedHelp:SetText("Ticked counts are added as already done; only new loot is counted after that.")
+		end
+		form.seedHelp:SetShown(seeding)
+		local lastSeed = form.seedHelp
+		for index, seed in ipairs(form.seeds) do
+			local info = seedInfo[index]
+			seed:SetShown(seeding and info.show)
+			if seeding and info.show then
+				seed:ClearAllPoints()
+				seed:SetPoint("TOPLEFT", lastSeed, "BOTTOMLEFT", lastSeed == form.seedHelp and -2 or 0, -4)
+				lastSeed = seed
+			end
+			seed.count = info.count or 0
+			local available = holdings ~= nil and (not info.needsTracker or holdings.trackerOn)
+			seed:SetEnabled(available)
+			seed.Text:SetText(info.label)
+			seed.Text:SetTextColor(unpack(available and UI.TEXT or UI.TEXT_DIM))
+			seed.countText:SetText(available and format(seed.count) or "")
+		end
+		local others = {}
+		for _, other in ipairs(holdings and holdings.others or {}) do
+			local r, g, b = ns.inventory.ClassColor(other.class)
+			table.insert(others, string.format("|cff%02x%02x%02x%s|r %s", r * 255, g * 255, b * 255, other.name, format(other.count)))
+			if #others == 4 then
+				break
+			end
+		end
+		form.othersText:SetShown(seeding)
+		form.othersText:ClearAllPoints()
+		form.othersText:SetPoint("TOPLEFT", lastSeed, "BOTTOMLEFT", 26, -4)
+		form.othersText:SetPoint("RIGHT", form, "RIGHT")
+		form.startText:ClearAllPoints()
+		form.startText:SetPoint("TOPLEFT", lastSeed, "BOTTOMLEFT", 2, -24)
+		if holdings and not holdings.trackerOn then
+			form.othersText:SetText("Turn on Inventory Tracker to include mail and other characters.")
+		else
+			form.othersText:SetText(table.concat(others, "  ·  "))
+		end
 
-	local amount, start, ticked = ReadForm()
-	if editing and sameThing and not ticked then
-		start = goal.start or 0
+		amount, start, ticked = ReadForm()
+		if editing and sameThing and not ticked then
+			start = goal.start or 0
+		end
+		if seeding then
+			local target = amount
+			form.startText:SetText(string.format("Starting count  |cffffffff%s|r%s", format(start),
+				target and ("     (" .. format(start) .. " / " .. format(target) .. ")") or ""))
+		end
+		form.startText:SetShown(seeding)
+
 	end
-	if seeding then
-		local target = amount
-		form.startText:SetText(string.format("Starting count  |cffffffff%s|r%s", format(start),
-			target and ("     (" .. format(start) .. " / " .. format(target) .. ")") or ""))
-	end
-	form.startText:SetShown(seeding)
 
 	-- Sounds, under whatever came last
-	local last = seeding and form.startText or (picking and form.amountHint or form.amountLabel)
+	local last = (seeding or isGold) and form.startText or (picking and form.amountHint or form.amountLabel)
 	form.soundHeading:ClearAllPoints()
 	form.soundHeading:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -26)
 	form.soundHeading:SetText(((seeding and step + 2 or step + 1) .. ". Sounds (optional)"):upper())
@@ -769,6 +861,7 @@ local function ResetForm()
 	formItemID = nil
 	formSounds.milestone, formSounds.complete = "default", "default"
 	formIcon = nil
+	formCharacters = { [ns:PlayerName()] = true }
 	for _, seed in ipairs(form.seeds) do
 		seed:SetChecked(false)
 	end
@@ -785,6 +878,11 @@ local function LoadGoal(goal)
 	formSounds.milestone = goal.sounds and goal.sounds.milestone or "default"
 	formSounds.complete = goal.sounds and goal.sounds.complete or "default"
 	formIcon = goal.icon
+	-- Whose gold: the goal's characters (a gold goal from before counts just you).
+	formCharacters = {}
+	for _, name in ipairs(goal.characters or { ns:PlayerName() }) do
+		formCharacters[name] = true
+	end
 	pickerQuery, pickerOffset = "", 0
 	form.pickerSearch:SetText("")
 	pickerEntries = BuildPickerEntries(goal.type)
@@ -804,12 +902,12 @@ local function SubmitForm()
 	if not form.create:IsEnabled() then
 		return
 	end
-	local amount, start, ticked = ReadForm()
+	local amount, start, ticked, characters = ReadForm()
 	local spec = { type = formType, icon = formIcon, sounds = { milestone = formSounds.milestone, complete = formSounds.complete } }
 	if formType == "item" then
 		spec.itemID, spec.target, spec.start = formItemID, amount, start
 	elseif formType == "gold" then
-		spec.target, spec.start = amount, start
+		spec.target, spec.characters = amount, characters
 	elseif PICKER_TYPES[formType] then
 		local entry = PickedEntry()
 		spec.key, spec.name, spec.mode = entry.id, entry.name, formMode
@@ -1286,6 +1384,8 @@ local function CreateForm(body)
 		end)
 		table.insert(form.seeds, seed)
 	end
+	-- Gold goals: a tick per character whose gold it counts (made as needed: GoldRow).
+	form.goldRows = {}
 	form.othersText = MakeLabel(form, "", "GameFontDisableSmall")
 	form.othersText:SetPoint("RIGHT", form, "RIGHT")
 	form.startText = MakeLabel(form, "", "GameFontNormal")

@@ -608,7 +608,7 @@ Set goals and track them in a small movable window: progress bar, amount gained,
 **time left**. Item goals also show what they're **worth** and your **gold per hour** ("18/h · 38g/h"),
 at the auction house with Auctionator, else at a vendor.
 
-**Goals you can set:** "loot 4000 Silk Cloth", "reach level 40", "gain 50,000 XP", "earn 100 gold",
+**Goals you can set:** "loot 4000 Silk Cloth", "reach level 40", "gain 50,000 XP", "have 300 gold",
 "reach Revered with Timbermaw Hold", "Swords to 300 (or to its cap)", or a currency amount (reach a
 level or gain an amount).
 
@@ -621,6 +621,11 @@ level or gain an amount).
   **go again** (another run of the same amount) or set a new target.
 - Item goals count **what you loot**, so banking, mailing or selling never changes them. They can start
   from what you already have in your bags, bank, mail or on other characters.
+- Gold goals **count the characters you pick, together** (saving for a mount on your main and your bank
+  alt): a tick per character in the goal's form, with their gold and how fresh it is, and the total
+  right under it. Yours counts as it changes, the others' as of their last login; moving gold between
+  them changes nothing. The goal shows "+1" for each other character, and hovering it lists everyone's
+  gold (an old number says to log in on that character). Needs Inventory Tracker for other characters.
 
 **The tracker**
 

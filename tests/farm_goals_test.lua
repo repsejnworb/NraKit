@@ -402,6 +402,61 @@ return {
 			t.equal(goal.target, 15000, "still the same")
 		end)
 
+		t.test("a gold goal counting your bank alt's gold too: live total, freshness, the form", function()
+			ClearGoals(ns)
+			local me = ns:PlayerName()
+			local realm = ns.inventory.GetRealm()
+			NraKitDB.inventory[realm]["Bank Alt"] = { class = "MAGE", money = 270000, seen = { money = time() - 7200 } }
+			NraKitDB.inventory[realm]["Old Twink"] = { class = "ROGUE", money = 30000, seen = { money = time() - 9 * 86400 } }
+			wow.data.money = 600000
+			wow.fire("PLAYER_MONEY")
+			local goal = ns.goals.AddGoal({ type = "gold", target = 1000000, characters = { me, "Bank Alt" } })
+			local fraction, text = ns.goals.GetProgress(goal)
+			t.equal(text, "87g / 100g", "your 60g and the bank alt's 27g")
+			t.ok((ns.goals.Describe(goal)):find("+1", 1, true), "it says it counts another character")
+
+			-- Gold sent from you to the bank alt: the total stays.
+			wow.data.money = 500000
+			NraKitDB.inventory[realm]["Bank Alt"].money = 370000
+			wow.fire("PLAYER_MONEY")
+			_, text = ns.goals.GetProgress(goal)
+			t.equal(text, "87g / 100g", "moving gold between them changes nothing")
+			-- Spending lowers it.
+			wow.data.money = 400000
+			wow.fire("PLAYER_MONEY")
+			_, text = ns.goals.GetProgress(goal)
+			t.equal(text, "77g / 100g", "spending lowers it")
+
+			-- The bank alt sold things (saved when it was on); logging in on the main finishes it.
+			NraKitDB.inventory[realm]["Bank Alt"].money = 700000
+			ns.modules.farmGoals:OnEnabledChanged(true)
+			t.ok(goal.completed, "done: 40g + 70g")
+
+			-- The form: a tick per character, with their gold and how fresh it is; the total.
+			ClearGoals(ns)
+			ns:OpenGoalsWindow("new")
+			wow.click("Gold")
+			wow.type(wow.amountBox(), "300")
+			local function Row(name)
+				return wow.findAll(function(frame)
+					return rawget(frame, "characterName") == name and wow.visible(frame)
+				end)[1]
+			end
+			t.ok(Row(me) and Row("Bank Alt") and Row("Old Twink"), "you and your other characters")
+			t.equal(rawget(rawget(Row("Bank Alt"), "whenText"), "text"), "2h ago", "how fresh")
+			t.equal(rawget(Row(me), "checked"), true, "you, to start")
+			Row("Bank Alt"):SetChecked(true)
+			Row("Bank Alt").scripts.OnClick(Row("Bank Alt"))
+			t.ok(wow.findAll(function(frame)
+				return type(frame.text) == "string" and frame.text:find("Total now", 1, true) and frame.text:find("110g", 1, true)
+			end)[1], "the total shows at once: 40g + 70g")
+			t.ok(wow.click("Create Goal"), "Create")
+			local made = Newest(ns)
+			t.equal(table.concat(made.characters, ","), me .. ",Bank Alt", "counting both")
+			NraKitGoalsFrame:Hide()
+			NraKitDB.inventory[realm]["Bank Alt"], NraKitDB.inventory[realm]["Old Twink"] = nil, nil
+		end)
+
 		t.test("a 1g goal counts up in silver and copper", function()
 			ClearGoals(ns)
 			wow.data.money = 0

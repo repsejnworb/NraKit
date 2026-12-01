@@ -346,7 +346,7 @@ A **progress bar in the middle of the screen** while you rest at a Welcoming Cam
 ### Farm Goals
 Just want to farm something? Set a goal and a small **movable tracker** shows the progress, how much you've gained, your **rate per hour** and **time left**. Item goals also show what they're **worth** and your **gold per hour** (auction house prices with Auctionator, else vendor).
 
-**Goals like:** **loot 4000 Silk Cloth**, **reach level 40**, **gain 50,000 XP**, **earn 100 gold**, **reach Revered with a faction**, **get Swords to 300** (or to whatever your cap is) or **collect a currency**.
+**Goals like:** **loot 4000 Silk Cloth**, **reach level 40**, **gain 50,000 XP**, **have 300 gold**, **reach Revered with a faction**, **get Swords to 300** (or to whatever your cap is) or **collect a currency**.
 
 **Progress and finishing**
 - Progress bars are **marked at 25/50/75%**, optionally with a chime and a small message when you pass them.
@@ -354,6 +354,7 @@ Just want to farm something? Set a goal and a small **movable tracker** shows th
 - Finished? **Click** it to clear it to the history (you can restore it), or right-click to **go again** (another run of the same amount) or set a new target.
 - Item goals count **what you loot**, so banking, mailing or selling never throws them off.
 - Optionally **start from what you already have**: bags, bank, mail and other characters (with a live preview).
+- Gold goals **count the characters you pick, together**: saving for a mount on your main and your bank alt? Tick both; the total is right there, and hovering the goal shows everyone's gold and how fresh it is.
 
 **The tracker**
 - Three views: **Full**, **Compact** (one line per goal) and **Icons** (a tile per goal with a bar and the amount, as small as one icon, growing sideways up to 3 per row; the buttons appear on hover).

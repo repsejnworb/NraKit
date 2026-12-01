@@ -15,6 +15,13 @@ local _, ns = ...
 -- (the same prices as the Sell List), else at a vendor, and gold per hour.
 -- The Goals window (FarmGoalsWindow.lua) adds goals and shows the history.
 --
+-- A gold goal can count several characters' gold together ("Have 300g" for a mount, saved on
+-- your main and your bank alt): goal.characters = { "Firstname Surname", ... }. Its progress
+-- is their gold right now added up: yours live, the others' as Inventory Tracker last saw it
+-- (with when, shown on the goal), so moving gold between them changes nothing and spending
+-- lowers it. walletStart (their total when the goal was made) gives what's been gained. A
+-- gold goal without characters (made before) counts gold gained on this character, as it did.
+--
 -- Saved per character in NraKitDB.farmGoalsData["Name-Realm"] (not "farmGoals": that's the
 -- module's on/off setting) = { goals = {...}, history = {...} }:
 --   goal = { id, type = "item"|"level"|"xp"|"gold"|"rep"|"skill"|"currency", target, itemID,
@@ -387,6 +394,81 @@ end
 -- added to goal.gained (rep, skill, currency); goals with mode "gain" count only that.
 local TYPES = {}
 
+-- How long ago, roughly: "just now", "12m ago", "2h ago", "9 days ago".
+local function Ago(timestamp)
+	if not timestamp then
+		return "a while ago"
+	end
+	local seconds = time() - timestamp
+	if seconds < 60 then
+		return "just now"
+	elseif seconds < 3600 then
+		return math.floor(seconds / 60) .. "m ago"
+	elseif seconds < 86400 then
+		return math.floor(seconds / 3600) .. "h ago"
+	end
+	local days = math.floor(seconds / 86400)
+	return days .. (days == 1 and " day ago" or " days ago")
+end
+
+-- Characters' gold for a gold goal. Yours is live; another's is Inventory Tracker's (when it
+-- was saved: at = time(); nil if before that was kept). Old: not seen for a day.
+local MONEY_STALE = 24 * 3600
+local function CharacterMoney(name)
+	if name == ns:PlayerName() then
+		local _, class = UnitClass("player")
+		return GetMoney(), time(), class, true
+	end
+	for _, characters in pairs(NraKitDB.inventory or {}) do
+		local character = characters[name]
+		if character then
+			return character.money or 0, character.seen and character.seen.money, character.class, false
+		end
+	end
+	return 0
+end
+
+-- A gold goal's characters, each { name, money, at, class, isMe, stale }, and their total.
+local function WalletParts(goal)
+	local parts, total = {}, 0
+	for _, name in ipairs(goal.characters or {}) do
+		local money, at, class, isMe = CharacterMoney(name)
+		total = total + money
+		table.insert(parts, { name = name, money = money, at = at, class = class, isMe = isMe,
+			stale = not isMe and (not at or time() - at > MONEY_STALE) })
+	end
+	return parts, total
+end
+
+-- Your characters whose gold NraKit knows (you first, then the most gold): { name, money, at,
+-- class, isMe }, for the goal form's "Count gold on".
+local function MoneyCharacters()
+	local list, seen = {}, {}
+	local me = ns:PlayerName()
+	local money, at, class = CharacterMoney(me)
+	table.insert(list, { name = me, money = money, at = at, class = class, isMe = true })
+	seen[me] = true
+	if ns:IsModuleEnabled("inventoryTracker") then
+		local others = {}
+		for _, characters in pairs(NraKitDB.inventory or {}) do
+			for name, character in pairs(characters) do
+				if not seen[name] and character.money then
+					seen[name] = true
+					table.insert(others, { name = name, money = character.money, at = character.seen and character.seen.money,
+						class = character.class })
+				end
+			end
+		end
+		table.sort(others, function(a, b)
+			return a.money > b.money
+		end)
+		for _, other in ipairs(others) do
+			table.insert(list, other)
+		end
+	end
+	return list
+end
+
 TYPES.item = {
 	format = FormatNumber,
 	gainedSuffix = " looted",
@@ -402,13 +484,27 @@ TYPES.item = {
 TYPES.gold = {
 	format = FormatGold,
 	describe = function(goal)
-		return "Have " .. FormatGold(goal.target), GoldIcon(goal.target)
+		-- "+1": counting another character's gold too.
+		local others = goal.characters and #goal.characters - 1 or 0
+		return "Have " .. FormatGold(goal.target) .. (others > 0 and (" |cff999999+" .. others .. "|r") or ""), GoldIcon(goal.target)
 	end,
 	progress = function(goal)
-		local current = (goal.start or 0) + (goal.gained or 0)
+		local current
+		if goal.characters then
+			local _, total = WalletParts(goal)
+			current = total
+		else
+			current = (goal.start or 0) + (goal.gained or 0)
+		end
 		return current / goal.target, FormatGold(current) .. " / " .. FormatGold(goal.target), goal.target - current
 	end,
 }
+
+-- A gold goal counting characters: what it has gained since it was made (their total then).
+local function WalletGained(goal)
+	local _, total = WalletParts(goal)
+	return total - (goal.walletStart or total)
+end
 
 TYPES.xp = {
 	format = FormatNumber,
@@ -558,7 +654,7 @@ end
 local function RateParts(goal)
 	local goalType = TYPES[goal.type]
 	local format = goalType.format
-	local gained = goal.gained or 0
+	local gained = goal.characters and math.max(WalletGained(goal), 0) or goal.gained or 0
 	local parts = { gained = "+" .. format(gained) .. (goalType.gainedSuffix or "") }
 	local active = goal.active or 0
 	if active >= 60 and gained > 0 then
@@ -752,6 +848,10 @@ local function GoAgain(goal)
 	Archive(goal, false)
 	goal.completed, goal.seen, goal.flashAt = nil, nil, nil
 	goal.gained, goal.active, goal.milestone, goal.start = 0, 0, 0, 0
+	if goal.characters then
+		local _, total = WalletParts(goal)
+		goal.walletStart = total
+	end
 	local read = TYPES[goal.type].read
 	if read then
 		goal.last = read(goal)
@@ -928,12 +1028,27 @@ local function ResyncPolled()
 	end
 end
 
+-- Gold goals counting characters follow your money both ways (spending lowers them).
+local function CheckWallets()
+	local any = false
+	for _, goal in ipairs(GetData().goals) do
+		if goal.characters and not goal.completed and not goal.paused then
+			any = true
+			Evaluate(goal)
+		end
+	end
+	return any
+end
+
 local function OnMoney()
 	local money = GetMoney()
 	if lastMoney then
 		Gain("gold", money - lastMoney)
 	end
 	lastMoney = money
+	if CheckWallets() then
+		UpdateTracker()
+	end
 end
 
 ------------------------------------------------------------------------------
@@ -973,6 +1088,9 @@ local function ShortAmount(goal)
 		return "Lv " .. UnitLevel("player")
 	elseif goal.mode == "gain" or goal.type == "xp" then
 		value = goal.gained or 0
+	elseif goal.type == "gold" and goal.characters then
+		local _, total = WalletParts(goal)
+		value = total
 	elseif goal.type == "item" or goal.type == "gold" then
 		value = (goal.start or 0) + (goal.gained or 0)
 	elseif TYPES[goal.type].read then
@@ -1083,7 +1201,28 @@ local function ShowGoalTooltip(widget)
 			GameTooltip:AddDoubleLine("Paused", "", 1, 0.82, 0, 1, 1, 1)
 		end
 	end
-	if goal.start and goal.start > 0 then
+	if goal.characters then
+		-- Whose gold it counts, and how fresh each number is.
+		GameTooltip:AddLine(" ")
+		GameTooltip:AddLine("Counting gold on", 1, 0.82, 0)
+		local stale = {}
+		for _, part in ipairs((WalletParts(goal))) do
+			local r, g, b = 1, 1, 1
+			if ns.inventory and ns.inventory.ClassColor then
+				r, g, b = ns.inventory.ClassColor(part.class)
+			end
+			local when = part.isMe and "now" or Ago(part.at)
+			local dim = part.stale and 0.5 or 1
+			GameTooltip:AddDoubleLine(part.name .. "  |cff999999" .. when .. "|r", FormatGold(part.money),
+				r * dim, g * dim, b * dim, dim, dim, dim)
+			if part.stale then
+				table.insert(stale, part.name)
+			end
+		end
+		if #stale > 0 then
+			GameTooltip:AddLine("Log in on " .. table.concat(stale, " or ") .. " to update.", 0.6, 0.6, 0.6, true)
+		end
+	elseif goal.start and goal.start > 0 then
 		GameTooltip:AddDoubleLine("Started from", TYPES[goal.type].format(goal.start), 1, 0.82, 0, 1, 1, 1)
 	end
 	GameTooltip:AddDoubleLine("Running for", FormatDuration(goal.active or 0), 1, 0.82, 0, 1, 1, 1)
@@ -1668,6 +1807,10 @@ local function GetHoldings(itemID)
 end
 
 local function AddGoal(goal)
+	if goal.characters then
+		local _, total = WalletParts(goal)
+		goal.walletStart, goal.start = total, 0
+	end
 	nextID = math.max(nextID, time() * 100) + 1
 	goal.id = nextID
 	goal.created = time()
@@ -1702,6 +1845,15 @@ local function EditGoal(id, changes, recount)
 		or (goal.mode or "reach") ~= (changes.mode or "reach")
 	goal.itemID, goal.key, goal.name, goal.mode = changes.itemID, changes.key, changes.name or goal.name, changes.mode
 	goal.target, goal.toMax, goal.sounds, goal.icon = changes.target, changes.toMax, changes.sounds, changes.icon
+	if changes.characters then
+		-- Whose gold it counts (a goal from before starts counting them now).
+		local before = goal.characters and table.concat(goal.characters, ",")
+		goal.characters = changes.characters
+		if before ~= table.concat(goal.characters, ",") then
+			local _, total = WalletParts(goal)
+			goal.walletStart = total
+		end
+	end
 	local read = TYPES[goal.type].read
 	if changedThing then
 		goal.gained, goal.active, goal.flashAt = 0, 0, nil
@@ -1752,6 +1904,9 @@ ns.goals = {
 	ParseMoney = ParseMoney,
 	FormatDuration = FormatDuration,
 	GetHoldings = GetHoldings,
+	MoneyCharacters = MoneyCharacters,
+	Ago = Ago,
+	WalletParts = WalletParts,
 	AddGoal = AddGoal,
 	RemoveGoal = RemoveGoal,
 	FindGoal = FindGoal,
@@ -2046,6 +2201,7 @@ function module:OnEnabledChanged(enabled)
 	if enabled then
 		lastXP, lastXPMax, lastLevel = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
 		lastMoney = GetMoney()
+		CheckWallets() -- another character's gold may have finished one while you were away
 		ResyncPolled()
 		ticker = ticker or C_Timer.NewTicker(1, Tick)
 	elseif ticker then

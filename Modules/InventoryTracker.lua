@@ -18,7 +18,7 @@ local _, ns = ...
 -- Saved account-wide in NraKitDB.inventory[realm][name] =
 --   { class = "MAGE", level = 42, money = copper,
 --     bags = { [itemID] = count }, bank = {...}, mail = {...}, equipped = {...},
---     seen = { bags = time(), bank = time(), ... } }   -- when each location was last read
+--     seen = { bags = time(), bank = time(), ..., money = time() } }   -- when each was last read
 --
 -- The inventory browser (InventoryBrowser.lua) shows the same data; see ns.inventory.
 
@@ -165,7 +165,10 @@ local function Store(location, counts)
 end
 
 local function StoreMoney()
-	GetMe().money = GetMoney()
+	local me = GetMe()
+	me.money = GetMoney()
+	me.seen = me.seen or {}
+	me.seen.money = time() -- how fresh it is, for a gold goal counting this character
 	Changed()
 end
 
