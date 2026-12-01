@@ -1112,6 +1112,7 @@ end
 ------------------------------------------------------------------------------
 
 local PREVIEW_HEIGHT = 140
+local CHECKERBOARD = "colorpicker-checkerboard" -- the game's colour picker's, behind its opacity
 local PREVIEW_SAMPLE = { eyebrow = "Goal complete", text = "4,000 Silk Cloth", detail = "in 1h 15m  ·  worth 84g",
 	icon = 132905, mood = "good" }
 local previews = {} -- every live preview made (redrawn together)
@@ -1127,26 +1128,13 @@ end
 function toast.CreatePreview(parent)
 	local panel = CreateFrame("Frame", nil, parent)
 	panel:SetHeight(PREVIEW_HEIGHT)
-	-- "The world": sky, hills and sand, bright enough that how see-through the card is shows.
-	for index, band in ipairs({
-		{ 0, 0.4, { 0.55, 0.72, 0.9 }, { 0.78, 0.86, 0.93 } },
-		{ 0.4, 0.62, { 0.42, 0.58, 0.3 }, { 0.56, 0.68, 0.36 } },
-		{ 0.62, 1, { 0.86, 0.72, 0.46 }, { 0.93, 0.82, 0.58 } },
-	}) do
-		local texture = panel:CreateTexture(nil, "BACKGROUND", nil, index)
-		texture:SetColorTexture(band[3][1], band[3][2], band[3][3], 1)
-		if texture.SetGradient and CreateColor then
-			texture:SetGradient("VERTICAL", CreateColor(band[4][1], band[4][2], band[4][3], 1), CreateColor(band[3][1], band[3][2], band[3][3], 1))
-		end
-		texture:SetPoint("TOPLEFT", 0, -PREVIEW_HEIGHT * band[1])
-		texture:SetPoint("RIGHT")
-		texture:SetHeight(PREVIEW_HEIGHT * (band[2] - band[1]))
-	end
-	-- Real game art over them (a painted Arathi Basin): the bands show if it's ever missing.
-	local art = panel:CreateTexture(nil, "BACKGROUND", nil, 5)
-	art:SetAllPoints()
-	art:SetTexture("Interface\\PVPFrame\\PvpBg-ArathiBasin")
-	art:SetTexCoord(0, 1, 0.1, 0.75)
+	-- A checkerboard, like the game's colour picker behind its opacity: the usual way to show how
+	-- see-through something is. Tiled at its own size (stretched, its squares would distort),
+	-- the last ones cut to fit; laid out on Refresh, when the panel's width is known.
+	local plain = panel:CreateTexture(nil, "BACKGROUND", nil, 1)
+	plain:SetAllPoints()
+	plain:SetColorTexture(0.75, 0.75, 0.75, 1) -- under the tiles (and if the atlas is ever missing)
+	panel.tiles = {}
 	UI.AddBorder(panel)
 	panel.card = CreateCard(panel)
 	panel.card:SetScript("OnUpdate", PreviewOnUpdate)
@@ -1160,7 +1148,44 @@ function toast.CreatePreview(parent)
 	panel.detail = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 	panel.detail:SetPoint("TOP", panel.text, "BOTTOM", 0, -6)
 
+	-- The checkerboard's tiles, across the panel's width.
+	local function Tile()
+		local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(CHECKERBOARD)
+		local tileWidth, tileHeight = info and info.width or 0, info and info.height or 0
+		if tileWidth <= 0 or tileHeight <= 0 then
+			return
+		end
+		local columns = math.ceil(math.max(panel:GetWidth(), 1) / tileWidth)
+		local rows = math.ceil(PREVIEW_HEIGHT / tileHeight)
+		local index = 0
+		for row = 0, rows - 1 do
+			for column = 0, columns - 1 do
+				index = index + 1
+				local tile = panel.tiles[index]
+				if not tile then
+					tile = panel:CreateTexture(nil, "BACKGROUND", nil, 2)
+					tile:SetAtlas(CHECKERBOARD)
+					panel.tiles[index] = tile
+				end
+				-- The last column and row are cut to fit inside the panel.
+				local width = math.min(tileWidth, panel:GetWidth() - column * tileWidth)
+				local height = math.min(tileHeight, PREVIEW_HEIGHT - row * tileHeight)
+				tile:SetSize(width, height)
+				local left, right = info.leftTexCoord or 0, info.rightTexCoord or 1
+				local top, bottom = info.topTexCoord or 0, info.bottomTexCoord or 1
+				tile:SetTexCoord(left, left + (right - left) * width / tileWidth, top, top + (bottom - top) * height / tileHeight)
+				tile:ClearAllPoints()
+				tile:SetPoint("TOPLEFT", column * tileWidth, -row * tileHeight)
+				tile:Show()
+			end
+		end
+		for extra = index + 1, #panel.tiles do
+			panel.tiles[extra]:Hide()
+		end
+	end
+
 	function panel:Refresh()
+		Tile()
 		local original = toast.Style() == "original"
 		self.card:SetShown(not original)
 		self.heading:SetShown(original)

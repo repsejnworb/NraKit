@@ -352,8 +352,7 @@ local function AddCard(module, x, y, width, forceOpen)
 	local top = y
 	local enabled = IsOn(module.key)
 	local hasOptions = (module.options and #module.options > 0) or ns.optionsButtons[module.key]
-	-- Always on (Alerts & Toasts): its options are all there is, always open.
-	local open = hasOptions and (expanded[module.key] or forceOpen or module.alwaysOn)
+	local open = hasOptions and (expanded[module.key] or forceOpen)
 
 	local name = AcquireText("GameFontNormal")
 	name:SetText(module.name)
@@ -386,7 +385,7 @@ local function AddCard(module, x, y, width, forceOpen)
 	description:SetPoint("TOPLEFT", content, "TOPLEFT", x + 40, y - 32)
 	y = y - 32 - description:GetStringHeight() - 10
 
-	if hasOptions and not module.alwaysOn then -- always open: nothing to fold
+	if hasOptions then
 		local header = AcquireCardHeader()
 		header.moduleKey = module.key
 		header:SetPoint("TOPLEFT", content, "TOPLEFT", x, top)
@@ -840,6 +839,10 @@ function Render()
 					and (not subsection or module.subsection == subsection) then
 					table.insert(cards, { module = module, forceOpen = match == "options" or subsection ~= nil })
 				end
+			end
+			-- A section picked that holds just one feature (Alerts & Toasts, Mail): it's open.
+			if #cards == 1 and selectedSection and query == "" then
+				cards[1].forceOpen = true
 			end
 			if #cards > 0 then
 				if shown > 0 then

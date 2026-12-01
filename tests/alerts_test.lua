@@ -25,12 +25,10 @@ return {
 
 		t.test("Alerts' settings: a live preview card; Preview keeps the window; Move gives it back", function()
 			toast.ClearCards()
-			-- Its settings are just there: no "Options +" to unfold first.
+			-- Under All Features it's folded like the rest; its own section opens it.
 			ns:OpenSettings()
-			ns:OpenSettings("Alerts", nil)
-			t.equal(#wow.findAll(function(frame)
-				return rawget(frame, "moduleKey") == "alerts" and wow.visible(frame)
-			end), 0, "nothing to fold")
+			t.ok(not (ns.modules.alerts.options[2].frame and ns.modules.alerts.options[2].frame:IsShown()), "folded under All Features")
+			t.ok(wow.click("Alerts & Toasts"), "its section")
 			local panel = ns.modules.alerts.options[2].frame
 			t.ok(panel and panel:IsShown(), "a live preview under Style")
 			t.ok(rawget(panel, "card"):IsShown(), "a card in it")
