@@ -10,8 +10,8 @@ local toast = ns.toast
 
 local module = {
 	key = "alerts",
-	section = "Interface",
-	name = "Alerts",
+	section = "Alerts & Toasts",
+	name = "Alerts & Toasts",
 	description = "How NraKit's messages on screen look: goals done, arriving in a zone with quests to hand in, notifications, reminders. Cards at the top of the screen (move them where you like), or the Original floating text.",
 	default = true,
 	alwaysOn = true,

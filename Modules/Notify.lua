@@ -66,7 +66,7 @@ local module = {
 		{
 			key = "notifyScreen",
 			name = "Show a card on screen",
-			description = "Show a card at the top of the screen with who said what (an NPC's face, talking). How cards look, how long they stay and where they go: Alerts' options.",
+			description = "Show a card at the top of the screen with who said what (an NPC's face, talking). How cards look, how long they stay and where they go: the Alerts & Toasts options.",
 			default = true,
 		},
 		{

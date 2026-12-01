@@ -34,14 +34,14 @@ ns.changelog = {
 			},
 			tip = "Waiting for an NPC to speak? Target them and type /nra notify from." },
 		{ "improved", title = "Windows", "Only the **tabs of features you've turned on** show, on a **second row** when they don't fit." },
-		{ "new", title = "Alerts", module = "alerts",
+		{ "new", title = "Alerts & Toasts", module = "alerts",
 			"NraKit's messages on screen have a **new look**: translucent **cards** in one stack at the top of the screen.",
 			points = {
 				"Goals done, arriving in a zone with quests to hand in, notifications and reminders all look alike now.",
 				"A picture, what happened, and a line showing how long it stays. Right-click (or its **x**) to dismiss.",
 				"Move them, and set how see-through, how big, how long and how many at once.",
 			},
-			tip = "Prefer the old floating text? Settings, Alerts, Style: Original." },
+			tip = "Prefer the old floating text? Settings, Alerts & Toasts, Style: Original." },
 	} },
 	{ version = "0.37.0", date = "2026-11-29", entries = {
 		{ "improved", title = "Bag Tithe", "A **list beside your bags** while it's active: the highlighted slots, least valuable first, with what each is worth. Hover one to find it in your bags, click to pick it up, or use its **trash button** to delete it: it picks the item up, you click outside your bags, and the game asks first." },

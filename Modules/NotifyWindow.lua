@@ -649,7 +649,7 @@ function RenderForm()
 	form.defaultTime = ChipRow({
 		{ "Default (" .. ns.toast.DefaultDuration() .. "s)", draft.showFor == nil, function()
 			draft.showFor = nil
-		end, "Use the time set in Alerts' options (for every alert). Move the slider for this notification's own." },
+		end, "Use the time set in the Alerts & Toasts options (for every alert). Move the slider for this notification's own." },
 	}, y, nil, 260)
 	y = y - ROW
 

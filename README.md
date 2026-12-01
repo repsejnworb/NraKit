@@ -12,8 +12,9 @@ Every feature is **off by default**, so turn on only what you want.
 
 Grouped as in the NraKit window.
 
+- **Alerts & Toasts**
+  - [Alerts & Toasts](#alerts--toasts): how NraKit's messages look: cards at the top of the screen, or the original text
 - **Interface**
-  - [Alerts](#alerts): how NraKit's messages look: cards at the top of the screen, or the original text
   - [Class-Colored Health Bars](#class-colored-health-bars): players' health bars in their class colour
   - [Engaged-Only Nameplates](#engaged-only-nameplates): full nameplates only for what's fighting you
   - [Cooldown Manager Fade](#cooldown-manager-fade): cooldown bars fade out after combat
@@ -138,9 +139,7 @@ Alert sounds (Campfire Timer, Unit Scanner, Notifications, Farm Goals, Player No
 
 Grouped as in the NraKit window.
 
-### Interface
-
-#### Alerts
+### Alerts & Toasts
 
 How NraKit's messages on screen look, for every feature: goals done, arriving in a zone with quests
 to hand in, notifications, reminders, abilities you no longer know. Always on: just its options.
@@ -151,9 +150,12 @@ to hand in, notifications, reminders, abilities you no longer know. Always on: j
 - **Original:** the floating text in the middle of the screen. Notifications, reminders and anything with
   buttons stay cards.
 - **Move Alerts** puts the stack where you like. Set how see-through and how big the cards are, how
-  long they stay and how many show at once. **Preview Alerts** shows one of each.
+  long they stay and how many show at once: a **live preview** in the settings shows each change at
+  once. **Preview Alerts** shows one of each on screen.
 
 [Back to the overview](#features-at-a-glance)
+
+### Interface
 
 #### Class-Colored Health Bars
 
