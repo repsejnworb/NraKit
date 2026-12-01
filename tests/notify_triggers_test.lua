@@ -415,6 +415,21 @@ return {
 			t.equal(items[1] and items[1].text, "Stormwind", "suggested")
 		end)
 
+		t.test("the list: each row its icon, its kind, the notification in words, its mood", function()
+			Clear()
+			NraKitDB.notifySeenAuras = { { name = "Well Fed", icon = 136000 } }
+			Add({ type = "aura", on = "aura", name = "Well Fed", when = "gone" })
+			ns:OpenNotify(true)
+			local row = wow.findAll(function(frame)
+				return rawget(frame, "UpdateHover") ~= nil and wow.visible(frame)
+			end)[1]
+			t.equal(rawget(row, "icon"):GetTexture(), 136000, "the buff's icon")
+			t.equal(rawget(rawget(row, "eyebrow"), "text"), "BUFF OR DEBUFF", "its kind")
+			t.equal(rawget(rawget(row, "text"), "text"), "|cffffd100Well Fed|r is |cffffd100gone|r", "in words")
+			t.ok(not rawget(row, "action"):IsShown(), "Edit only while pointing at it")
+			NraKitNotifyFrame:Hide()
+		end)
+
 		t.test("the form: an Event's own fields show when they matter; Chat's examples", function()
 			Clear()
 			ns:OpenNotify(true)

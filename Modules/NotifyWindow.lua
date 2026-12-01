@@ -15,7 +15,7 @@ local UI = ns.UI
 local notify = ns.notify
 local WIDTH, HEIGHT = UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT
 local PAD = UI.PAD
-local ROW_HEIGHT = 46
+local ROW_HEIGHT = 58
 local TOP_HEIGHT = 44
 local FOOTER_HEIGHT = 30
 local LABEL_WIDTH = 110
@@ -659,6 +659,8 @@ end
 -- The list
 ------------------------------------------------------------------------------
 
+-- A row's buttons (Edit / Re-arm, Delete): shown while the mouse is on the row, so the list
+-- reads calmly.
 local function RowButton(row, key, label, onClick)
 	local button = row[key]
 	if not button then
@@ -666,6 +668,9 @@ local function RowButton(row, key, label, onClick)
 		button:SetWidth(button.text:GetStringWidth() + 22)
 		button:SetScript("OnClick", function(self)
 			self.onClick(self:GetParent().rule)
+		end)
+		button:HookScript("OnLeave", function(self)
+			self:GetParent():UpdateHover()
 		end)
 		row[key] = button
 	end
@@ -675,27 +680,51 @@ end
 
 local function AcquireRow(content)
 	return pool:Acquire("row", function()
+		-- Like a small alert card: a mood bar, the picture, an eyebrow (its kind), the
+		-- notification in words, and how it fires.
 		local row = CreateFrame("Button", nil, content)
 		row:SetHeight(ROW_HEIGHT)
 		row.bg = row:CreateTexture(nil, "BACKGROUND")
 		row.bg:SetAllPoints()
+		row.bg:SetColorTexture(1, 1, 1, 0.03)
 		local highlight = row:CreateTexture(nil, "HIGHLIGHT")
 		highlight:SetAllPoints()
-		highlight:SetColorTexture(1, 1, 1, 0.05)
+		highlight:SetColorTexture(1, 1, 1, 0.04)
+		row.bar = row:CreateTexture(nil, "ARTWORK")
+		row.bar:SetPoint("TOPLEFT")
+		row.bar:SetPoint("BOTTOMLEFT")
+		row.bar:SetWidth(3)
+		row.icon = row:CreateTexture(nil, "ARTWORK")
+		row.icon:SetSize(34, 34)
+		row.icon:SetPoint("LEFT", 14, 0)
+		row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 		row.remove = RowButton(row, "remove", "Delete", function(rule)
 			notify.Remove(rule.id)
 		end)
-		row.remove:SetPoint("RIGHT", -8, 0)
+		row.remove:SetPoint("RIGHT", -10, 0)
 		row.action = RowButton(row, "action", "", nil)
 		row.action:SetPoint("RIGHT", row.remove, "LEFT", -4, 0)
-		row.text = MakeLabel(row, "")
-		row.text:SetPoint("TOPLEFT", 12, -7)
-		row.text:SetPoint("RIGHT", row.action, "LEFT", -12, 0)
+		row.last = MakeLabel(row, "", "GameFontDisableSmall")
+		row.last:SetPoint("TOPRIGHT", -12, -10)
+		row.last:SetJustifyH("RIGHT")
+		row.eyebrow = MakeLabel(row, "", "GameFontNormalSmall")
+		row.eyebrow:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 12, 2)
+		row.text = MakeLabel(row, "", "GameFontHighlight")
+		row.text:SetPoint("TOPLEFT", row.eyebrow, "BOTTOMLEFT", 0, -3)
+		row.text:SetPoint("RIGHT", -150, 0)
 		row.text:SetWordWrap(false)
 		row.where = MakeLabel(row, "", "GameFontDisableSmall")
-		row.where:SetPoint("BOTTOMLEFT", 12, 8)
-		row.where:SetPoint("RIGHT", row.action, "LEFT", -12, 0)
+		row.where:SetPoint("TOPLEFT", row.text, "BOTTOMLEFT", 0, -3)
+		row.where:SetPoint("RIGHT", -150, 0)
 		row.where:SetWordWrap(false)
+		function row:UpdateHover()
+			local hovered = self:IsMouseOver()
+			self.action:SetShown(hovered)
+			self.remove:SetShown(hovered)
+			self.last:SetShown(not hovered)
+		end
+		row:SetScript("OnEnter", row.UpdateHover)
+		row:SetScript("OnLeave", row.UpdateHover)
 		row:SetScript("OnClick", function(self)
 			if not self.rule.done then
 				OpenForm(self.rule)
@@ -705,26 +734,46 @@ local function AcquireRow(content)
 	end)
 end
 
-local function FillRow(row, rule, index)
+-- "13:29" today, else the day too.
+local function Ago(timestamp)
+	return timestamp and When(timestamp) or ""
+end
+
+local function FillRow(row, rule)
 	row.rule = rule
-	row.bg:SetColorTexture(1, 1, 1, index % 2 == 0 and 0.03 or 0)
-	local text, where = notify.Describe(rule)
-	row.text:SetText(text)
-	row.text:SetTextColor(unpack(rule.done and UI.TEXT or UI.GOLD))
+	local triggerType = notify.Type(rule.type)
+	local mood = UI.ACCENT
+	if triggerType and triggerType.Mood then
+		mood = ns.toast.MOODS[triggerType.Mood(rule)] or mood
+	end
+	local faded = rule.done or not notify.ForMe(rule)
+	row.bar:SetColorTexture(mood[1], mood[2], mood[3], faded and 0.4 or 1)
+	row.icon:SetTexture(triggerType and triggerType.Icon and triggerType.Icon(rule) or "Interface\\Icons\\INV_Misc_QuestionMark")
+	row.icon:SetDesaturated(faded)
+	row.eyebrow:SetText((triggerType and triggerType.name or "?"):upper())
+	row.eyebrow:SetTextColor(mood[1], mood[2], mood[3], faded and 0.6 or 1)
+	-- The notification in words (what was picked in gold), its first letter capitalised.
+	local sentence = triggerType and triggerType.Sentence and triggerType.Sentence(rule) or (notify.Describe(rule))
+	sentence = sentence:gsub("^(|c%x%x%x%x%x%x%x%x)?(%a)", function(color, letter)
+		return (color or "") .. letter:upper()
+	end)
+	row.text:SetText(sentence)
+	row.text:SetAlpha(faded and 0.6 or 1)
+	local _, where = notify.Describe(rule)
 	if rule.done then
-		where = "Fired " .. When(rule.firedAt) .. (rule.fired and (": " .. rule.fired) or "")
-	elseif rule.firedAt then
-		where = where .. " · last " .. When(rule.firedAt)
+		where = "Fired " .. Ago(rule.firedAt) .. (rule.fired and (": " .. rule.fired) or "")
 	end
 	if not notify.ForMe(rule) then
-		where = where .. " |cffff6060(not this character)|r"
+		where = where .. "  |cffff6060not this character|r"
 	end
 	row.where:SetText(where)
+	row.last:SetText(not rule.done and rule.firedAt and ("last " .. Ago(rule.firedAt)) or "")
 	row.action.text:SetText(rule.done and "Re-arm" or "Edit")
 	row.action:SetWidth(row.action.text:GetStringWidth() + 22)
 	row.action.onClick = rule.done and function(each)
 		notify.Rearm(each.id)
 	end or OpenForm
+	row:UpdateHover()
 end
 
 local function Message(content, text, y)
@@ -767,8 +816,8 @@ function Render()
 			local row = AcquireRow(content)
 			row:SetWidth(width)
 			row:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
-			FillRow(row, rule, shown)
-			y = y - ROW_HEIGHT
+			FillRow(row, rule)
+			y = y - ROW_HEIGHT - 4
 		end
 	end
 	if shown == 0 then
@@ -778,7 +827,7 @@ function Render()
 	content:SetHeight(-y + PAD)
 	scroll:SetScroll(0)
 	clearDone:SetShown(view == "done" and done > 0)
-	footerLeft:SetText(view == "done" and "Re-arm one to wait for it again" or "Click one to edit it")
+	footerLeft:SetText(view == "done" and "Re-arm one to wait for it again" or "Click one to edit it; point at one for more")
 end
 
 ------------------------------------------------------------------------------

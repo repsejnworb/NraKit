@@ -384,6 +384,26 @@ notify.RegisterType({
 		end
 		return subject .. " is " .. notify.Gold("gone")
 	end,
+	-- Its icon: the weapon's, the aura's (seen on you, or the spell's), else a question mark.
+	Icon = function(rule)
+		if rule.on == "weapon" then
+			return GetInventoryItemTexture("player", INVSLOT_MAINHAND or MAINHAND) or GONE_ICON
+		end
+		local track = tracked[rule.id or 0]
+		if track and track.icon then
+			return track.icon
+		end
+		local name = rule.name and rule.name:lower()
+		for _, entry in ipairs(Seen()) do
+			if entry.name:lower() == name then
+				return entry.icon
+			end
+		end
+		return rule.name and C_Spell.GetSpellTexture(rule.name) or GONE_ICON
+	end,
+	Mood = function(rule)
+		return rule.when == "gone" and "warning" or rule.when == "gained" and "good" or "neutral"
+	end,
 	Sample = function(rule)
 		local _, what = notify.Type("aura").Test(rule)
 		return what or { who = Subject(rule) .. " is gone", tag = "Aura", mood = "warning", icon = GONE_ICON }

@@ -41,6 +41,15 @@ return {
 				Cards()[1]:Hide()
 			end
 		end
+		-- Points at every list row (Edit, Re-arm and Delete show then).
+		local function HoverRows()
+			for _, frame in ipairs(wow.findAll(function(each)
+				return rawget(each, "UpdateHover") ~= nil and wow.visible(each)
+			end)) do
+				rawset(frame, "mouseOver", true)
+				frame:UpdateHover()
+			end
+		end
 		local function Box(key)
 			return wow.findAll(function(frame)
 				return rawget(frame, "fieldKey") == key and wow.visible(frame)
@@ -430,6 +439,8 @@ return {
 			t.equal(rule.conditions.afk, true, "only while AFK")
 			t.equal(rule.conditions.mounted, nil, "not mounted (removed)")
 
+			t.equal(wow.click("Edit"), false, "Edit shows only while pointing at it")
+			HoverRows()
 			t.ok(wow.click("Edit"), "Edit")
 			t.ok(wow.click("Once"), "once")
 			t.ok(wow.click("In Elwynn Forest"), "the zone's chip: removed")
@@ -440,6 +451,7 @@ return {
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
 			t.ok(rule.done, "fired")
 			t.ok(wow.click("Done (1)"), "the Done tab")
+			HoverRows()
 			t.ok(wow.click("Re-arm"), "Re-arm")
 			t.ok(not rule.done, "waiting again")
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")

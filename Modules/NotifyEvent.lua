@@ -244,6 +244,24 @@ notify.RegisterType({
 		end
 		return #phrases > 0 and notify.Join(phrases) or "something happens"
 	end,
+	Icon = function(rule)
+		local icons = {
+			landed = "Interface\\Icons\\Ability_Mount_Gryphon_01", combat = "Interface\\Icons\\Ability_DualWield",
+			died = "Interface\\Icons\\Ability_Rogue_FeignDeath", loot = "Interface\\Icons\\INV_Misc_Bag_10",
+			objective = QUEST_ICON, questReady = QUEST_ICON, zone = "Interface\\Icons\\INV_Misc_Map_01",
+			cooldown = rule.spell and CooldownIcon(rule.spell) or "Interface\\Icons\\INV_Misc_Rune_01",
+		}
+		for _, each in ipairs(EVENTS) do
+			if rule.events and rule.events[each.key] then
+				return icons[each.key]
+			end
+		end
+		return icons.landed
+	end,
+	Mood = function(rule)
+		local events = rule.events or {}
+		return (events.combat or events.died) and "warning" or "good"
+	end,
 	Sample = function(rule)
 		local samples = {
 			landed = { who = "Landed", body = "Booty Bay", tag = "Flight", mood = "good", icon = "Interface\\Icons\\Ability_Mount_Gryphon_01" },

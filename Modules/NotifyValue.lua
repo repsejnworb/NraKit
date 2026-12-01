@@ -341,6 +341,19 @@ notify.RegisterType({
 		end
 		return notify.Join(parts, "and")
 	end,
+	Icon = function(rule)
+		local first = rule.lines and rule.lines[1]
+		local value = first and BY_KEY[first.value]
+		return value and (value.Icon and value.Icon(first) or value.icon) or "Interface\\Icons\\INV_Misc_QuestionMark"
+	end,
+	Mood = function(rule)
+		for _, line in ipairs(rule.lines or {}) do
+			if line.op == "atMost" then
+				return "warning"
+			end
+		end
+		return "good"
+	end,
 	Sample = function(rule)
 		local ok, what = notify.Type("value").Test(rule)
 		return ok ~= nil and what or { who = (notify.Describe(rule)), tag = "Value", mood = "warning" }

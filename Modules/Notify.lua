@@ -24,6 +24,7 @@ local _, ns = ...
 --   Sentence(rule) -> text        what it waits for, read back in words ("Private Thorsen says
 --                                 anything in NPC chat"; notify.Gold marks what was picked)
 --   Sample(rule) -> what          a made-up alert for Preview Alert
+--   Icon(rule) -> texture, Mood(rule) -> mood   its picture and colour in the list
 --  An event trigger (something happened: a message, landing) has
 --   Check(rule, event, ...) -> what   it happened (nil: it didn't; event "NRAKIT_TICK" on ticks).
 --   It runs on every one of its events (to keep track, e.g. of being on a flight), and fires

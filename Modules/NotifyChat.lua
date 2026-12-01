@@ -235,6 +235,16 @@ notify.RegisterType({
 		local says = rule.text and ("says \"" .. notify.Gold(rule.text) .. "\"") or "says anything"
 		return string.format("%s %s in %s", who, says, all and notify.Gold("any chat") or notify.Join(places))
 	end,
+	Icon = function(rule)
+		local only
+		for key in pairs(rule.channels or {}) do
+			only = only == nil and key or false
+		end
+		return only == "whisper" and WHISPER_ICON or only == "system" and SYSTEM_ICON or "Interface\\ChatFrame\\UI-ChatConversationIcon"
+	end,
+	Mood = function()
+		return "neutral"
+	end,
 	Sample = function(rule)
 		local npc = rule.channels and rule.channels.npc
 		return { who = rule.from or "Someone", tag = npc and "NPC · Say" or "Whisper", message = rule.text or "Hello there!",
