@@ -16,7 +16,7 @@ local _, ns = ...
 --   }
 --
 -- Cards slide in under each other, up to MAX_SHOWN at once; more wait their turn. The mouse on
--- one keeps it up, but clicks go through to the game (it's never clickable).
+-- one keeps it up; right-click it or its X to dismiss it.
 -- notify.card.Move() shows where they go, to drag somewhere else (NraKitDB.notifyCardPosition).
 
 local UI = ns.UI
@@ -108,9 +108,13 @@ local function CreateCard()
 	frame:SetSize(WIDTH, 80)
 	frame:SetFrameStrata("HIGH")
 	frame:Hide()
-	-- The mouse keeps it up, but clicks go through to the game.
-	frame:SetMouseMotionEnabled(true)
-	frame:SetMouseClickEnabled(false)
+	-- The mouse keeps it up; right-click dismisses it.
+	frame:EnableMouse(true)
+	frame:SetScript("OnMouseUp", function(self, button)
+		if button == "RightButton" then
+			self:Hide()
+		end
+	end)
 	local bg = frame:CreateTexture(nil, "BACKGROUND")
 	bg:SetAllPoints()
 	bg:SetColorTexture(unpack(UI.BG))
@@ -137,8 +141,14 @@ local function CreateCard()
 	frame.model:SetPoint("BOTTOMRIGHT", -1, 1)
 	frame.slot = slot
 
+	frame.close = CreateFrame("Button", nil, frame, "UIPanelCloseButtonNoScripts")
+	frame.close:SetSize(20, 20)
+	frame.close:SetPoint("TOPRIGHT", -3, -3)
+	frame.close:SetScript("OnClick", function()
+		frame:Hide()
+	end)
 	frame.tag = frame:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	frame.tag:SetPoint("TOPRIGHT", -PAD, -PAD - 1)
+	frame.tag:SetPoint("TOPRIGHT", -PAD - 18, -PAD - 1)
 	frame.tag:SetJustifyH("RIGHT")
 	frame.title = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
 	frame.title:SetPoint("TOPLEFT", slot, "TOPRIGHT", 12, -1)

@@ -8,6 +8,7 @@ local _, ns = ...
 -- Rules live in NraKitDB.notifyRules (account-wide), oldest first:
 --   { id, type = "chat", once = true, cooldown = seconds? (every time; default 60),
 --     sound = "kit:..." | "none" | nil (nil: the sound in Notify's options), note = "..."?,
+--     conditions = { afk = true | false, combat = ..., ... }? (see CONDITIONS: all must hold),
 --     zone = "Elwynn Forest"?, character = "Firstname Surname"?,
 --     done = true?, firedAt = time()?, fired = "what fired it"?, ...the trigger's own fields }
 --
@@ -129,6 +130,51 @@ local function InZone(zone)
 		end
 	end
 	return false
+end
+
+-- Conditions any notification can have ("only while AFK"): each true or false, all must hold.
+-- { key, yes = label, no = label, Test() -> bool }; the labels finish "Only when ...".
+local CONDITIONS = {
+	{ key = "afk", yes = "While AFK", no = "While not AFK", Test = function()
+		return UnitIsAFK("player") == true
+	end },
+	{ key = "combat", yes = "In combat", no = "Out of combat", Test = function()
+		return UnitAffectingCombat("player") == true
+	end },
+	{ key = "resting", yes = "Resting (inn or city)", no = "Not resting", Test = function()
+		return IsResting() == true
+	end },
+	{ key = "group", yes = "In a group", no = "Solo", Test = function()
+		return IsInGroup() == true
+	end },
+	{ key = "mounted", yes = "Mounted", no = "Not mounted", Test = function()
+		return IsMounted() == true
+	end },
+	{ key = "taxi", yes = "On a flight path", no = "Not on a flight path", Test = function()
+		return UnitOnTaxi("player") == true
+	end },
+}
+notify.CONDITIONS = CONDITIONS
+
+-- The label for a rule's condition (e.g. "While AFK").
+function notify.ConditionLabel(key, value)
+	for _, condition in ipairs(CONDITIONS) do
+		if condition.key == key then
+			return value and condition.yes or condition.no
+		end
+	end
+	return key
+end
+
+-- Whether all of a rule's conditions hold now (and the first that doesn't).
+local function ConditionsMet(rule)
+	for _, condition in ipairs(CONDITIONS) do
+		local wanted = rule.conditions and rule.conditions[condition.key]
+		if wanted ~= nil and condition.Test() ~= wanted then
+			return false, condition.key
+		end
+	end
+	return true
 end
 
 -- A rule for this character (or all of them).
@@ -260,8 +306,11 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	ns:Debug("notify", "%s: %d to check", event, #rules)
 	-- A copy: a once rule firing changes the lists.
 	for _, rule in ipairs({ unpack(rules) }) do
+		local met, failed = ConditionsMet(rule)
 		if rule.zone and not InZone(rule.zone) then
 			ns:Debug("notify", "rule %s: not in %s", tostring(rule.id), rule.zone)
+		elseif not met then
+			ns:Debug("notify", "rule %s: not %s", tostring(rule.id), notify.ConditionLabel(failed, rule.conditions[failed]))
 		elseif not rule.done then
 			local what = types[rule.type].Check(rule, event, ...)
 			if what then
@@ -361,6 +410,12 @@ function notify.Describe(rule)
 	local parts = { rule.once and "Once" or ("Every time, at most every " .. notify.FormatCooldown(rule.cooldown or DEFAULT_COOLDOWN)) }
 	if where then
 		table.insert(parts, where)
+	end
+	for _, condition in ipairs(CONDITIONS) do
+		local wanted = rule.conditions and rule.conditions[condition.key]
+		if wanted ~= nil then
+			table.insert(parts, wanted and condition.yes or condition.no)
+		end
 	end
 	if rule.zone then
 		table.insert(parts, "in " .. rule.zone)

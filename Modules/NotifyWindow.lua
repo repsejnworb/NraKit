@@ -15,7 +15,7 @@ local ROW_HEIGHT = 46
 local TOP_HEIGHT = 44
 local FOOTER_HEIGHT = 30
 local LABEL_WIDTH = 100
-local FIELD_GAP = 34
+local FIELD_GAP = 31
 local COOLDOWNS = { 10, 30, 60, 300, 900, 3600 } -- seconds an every-time notification waits to fire again
 
 local HELP = "Get an alert when something happens. For example:\n"
@@ -190,7 +190,7 @@ local function SmallButton(parent, label, onClick)
 	local button = formPool:Acquire("button", function()
 		local flat = UI.CreateFlatButton(parent, "", 22)
 		flat:SetScript("OnClick", function(self)
-			self.onClick()
+			self.onClick(self)
 		end)
 		return flat
 	end)
@@ -254,6 +254,41 @@ function RenderForm()
 		end
 		y = y - FIELD_GAP
 	end
+
+	-- Only when: the conditions chosen, as chips (click one to remove it), then Add Condition.
+	FieldLabel(form, "Only When", y)
+	draft.conditions = draft.conditions or {}
+	local conditionChips = {}
+	for _, condition in ipairs(notify.CONDITIONS) do
+		local wanted = draft.conditions[condition.key]
+		if wanted ~= nil then
+			table.insert(conditionChips, { wanted and condition.yes or condition.no, true, function()
+				draft.conditions[condition.key] = nil
+			end, "Click to remove." })
+		end
+	end
+	local lastChip = ChipRow(form, conditionChips, y)
+	local add = SmallButton(form, "Add Condition", function(self)
+		ReadBoxes()
+		MenuUtil.CreateContextMenu(self, function(_, root)
+			root:CreateTitle("Only when...")
+			for _, condition in ipairs(notify.CONDITIONS) do
+				for _, value in ipairs({ true, false }) do
+					root:CreateButton(value and condition.yes or condition.no, function()
+						draft.conditions[condition.key] = value
+						RenderForm()
+					end)
+				end
+			end
+		end)
+	end)
+	if lastChip then
+		add:SetPoint("LEFT", lastChip, "RIGHT", 8, 0)
+	else
+		add:SetPoint("TOPLEFT", form, "TOPLEFT", PAD + LABEL_WIDTH, y)
+		Hint(form, "Any time", add)
+	end
+	y = y - FIELD_GAP
 
 	y = y - 8
 	FieldLabel(form, "Fires", y)

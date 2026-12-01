@@ -28,7 +28,8 @@ ns.changelog = {
 			points = {
 				"Who it's from, what the message **contains**, or both, in the chat you pick: NPCs, whispers, guild, Trade and more.",
 				"**Once** (then it waits in **Done**, to re-arm) or **every time**, at most as often as you pick.",
-				"Optionally only **in a zone** or **on one character**, with a note of your own and its own sound.",
+				"**Only when** you want: while AFK, in or out of combat, resting, in a group, mounted. Or only in a zone or on one character.",
+				"Each can have a note of your own and its own sound.",
 				"A **card** at the top of the screen with the **NPC's face, talking**, who it is and what they said.",
 			},
 			tip = "Waiting for an NPC to speak? Target them and type /nra notify from." },

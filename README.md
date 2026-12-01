@@ -649,11 +649,14 @@ chat. For example, when an NPC starts the patrol you're waiting for, or someone 
 - **Once or every time:** a notification that fires once moves to **Done**, with when it fired and
   what was said; **Re-arm** it to wait again. One that fires every time waits a time you pick (10
   seconds to an hour) before it can fire again, so a spammer doesn't keep alerting.
+- **Only when** you want: while AFK (or not), in or out of combat, resting, in a group or solo, mounted,
+  on a flight path. "Any whisper, but only while I'm AFK."
 - Optionally **only in a zone** (or subzone) and **only on one character**, with a **note** of your
   own on the alert ("follow him to the farm") and **its own sound** (or the default one).
 - **How it alerts:** a **card** at the top of the screen (move it with Move Alerts): an NPC's face,
   talking, or a player's class icon, who it is, where it was said ("NPC · Say", "Trade") and what
-  they said in that chat's colour. Also a sound, a chat line and a taskbar flash, each optional.
+  they said in that chat's colour. Right-click it or click its X to dismiss it. Also a sound, a chat
+  line and a taskbar flash, each optional.
 - `/nra notify` opens the list. Quick adds: target an NPC and type `/nra notify from` (or
   `/nra notify from <name>`), or `/nra notify text <words>`; also `/nra notify list` and
   `/nra notify remove <#>`.

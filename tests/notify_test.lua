@@ -140,6 +140,51 @@ return {
 			t.ok(not card:IsShown(), "then goes")
 		end)
 
+		t.test("a card goes on right-click, or with its X", function()
+			Clear()
+			ClearCards()
+			local rule = notify.New("chat")
+			rule.text, rule.once, rule.cooldown = "hello", false, 0
+			notify.Add(rule)
+			Say("CHAT_MSG_SAY", "hello", "Bob")
+			local card = Cards()[1]
+			card.scripts.OnMouseUp(card, "LeftButton")
+			t.ok(card:IsShown(), "a left click doesn't")
+			card.scripts.OnMouseUp(card, "RightButton")
+			t.ok(not card:IsShown(), "right-click: gone")
+			Say("CHAT_MSG_SAY", "hello", "Bob")
+			card = Cards()[1]
+			local close = rawget(card, "close")
+			close.scripts.OnClick(close)
+			t.ok(not card:IsShown(), "the X: gone")
+		end)
+
+		t.test("conditions: only while AFK, out of combat...", function()
+			Clear()
+			ClearCards()
+			local afk, combat = false, false
+			UnitIsAFK = function()
+				return afk
+			end
+			UnitAffectingCombat = function()
+				return combat
+			end
+			local rule = notify.New("chat")
+			rule.text, rule.once, rule.cooldown = "psst", false, 0
+			rule.conditions = { afk = true, combat = false }
+			notify.Add(rule)
+			Say("CHAT_MSG_WHISPER", "psst", "Bob")
+			t.equal(#wow.printed, 0, "not AFK: no")
+			afk = true
+			Say("CHAT_MSG_WHISPER", "psst", "Bob")
+			t.ok(Printed("Bob"), "AFK: yes")
+			combat = true
+			Say("CHAT_MSG_WHISPER", "psst", "Bob")
+			t.equal(#wow.printed, 0, "in combat: no")
+			t.ok(select(2, notify.Describe(rule)):find("While AFK · Out of combat", 1, true), "the list says so")
+			ClearCards()
+		end)
+
 		t.test("cards: three at once, more wait their turn", function()
 			Clear()
 			ClearCards()
@@ -307,6 +352,18 @@ return {
 			t.ok(wow.click("5 min"), "again after 5 minutes")
 			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays when a chip redraws the form")
 			wow.type(Box("zone"), "Elwynn Forest")
+			-- Only when: Add Condition's menu, then a chip (clicking it removes it).
+			local menu
+			MenuUtil.CreateContextMenu = function(_, generator)
+				menu = wow.newMenu()
+				generator(nil, menu)
+			end
+			t.ok(wow.click("Add Condition"), "Add Condition")
+			wow.menuEntry(menu.entries, "While AFK").onClick()
+			t.ok(wow.click("Add Condition"), "another")
+			wow.menuEntry(menu.entries, "Mounted").onClick()
+			t.ok(wow.click("Mounted"), "a chip: removed")
+			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays")
 			t.ok(wow.click("Save"), "Save")
 			local rule = notify.Rules()[1]
 			t.equal(rule and rule.text, "time for my patrol", "added")
@@ -314,6 +371,8 @@ return {
 			t.equal(rule.cooldown, 300, "at most every 5 minutes")
 			t.ok(not rule.channels.group and rule.channels.npc, "without party and raid")
 			t.equal(rule.zone, "Elwynn Forest", "the zone")
+			t.equal(rule.conditions.afk, true, "only while AFK")
+			t.equal(rule.conditions.mounted, nil, "not mounted (removed)")
 
 			t.ok(wow.click("Edit"), "Edit")
 			t.ok(wow.click("Once"), "once")

@@ -371,8 +371,9 @@ Get alerted when a **mob or player from your own list** shows up.
 Get alerted when **something happens**: an NPC or player says something, or some words come up in chat. Like an NPC starting the patrol you're waiting for, or someone in Trade saying "LF tank".
 - Each notification is **who it's from**, **what the message contains**, or both, in the chat you pick: NPCs, whispers, say and yell, party and raid, guild, channels (Trade, LookingForGroup...) and system messages.
 - **Once or every time:** one that fires once moves to **Done** with what was said; **Re-arm** it to wait again. Every time waits a time you pick (10 seconds to an hour) before firing again, so spammers don't keep alerting.
+- **Only when** you want: while AFK, in or out of combat, resting, in a group or solo, mounted, on a flight path. "Any whisper, but only while I'm AFK."
 - Optionally **only in a zone** and **only on one character**, with a **note** of your own and **its own sound**.
-- A **card** at the top of the screen (movable): an **NPC's face, talking**, or a player's class icon, who it is, where it was said and what they said. Plus a sound, a chat line and a flashing taskbar icon, each optional.
+- A **card** at the top of the screen (movable): an **NPC's face, talking**, or a player's class icon, who it is, where it was said and what they said (right-click or its X dismisses it). Plus a sound, a chat line and a flashing taskbar icon, each optional.
 - **/nra notify** opens the list. Quick adds: target an NPC and type **/nra notify from**, or **/nra notify text &lt;words&gt;**.
 - An NPC's say only reaches players close to it; a yell reaches the whole zone.
 
