@@ -343,7 +343,7 @@ local function ChoiceSelect(width, get, set, choices)
 end
 
 local HOLDS = { 3, 10, 30, 60 } -- seconds something must stay true (For at Least)
-local SHOW_FOR = { 3, 5, 8, 10, 15, 30 } -- seconds a card can show (Shown For)
+local SHOW_FOR_MIN, SHOW_FOR_MAX = 3, 30 -- seconds a card can show (Shown For)
 
 -- A Value trigger's lines: each a value, at least or at most, an amount (and what it's about).
 local function RenderLines(field, triggerType, y)
@@ -631,17 +631,25 @@ function RenderForm()
 	form.sound:Refresh()
 	y = y - ROW
 
-	-- How long its card shows: Notify's option, or its own.
+	-- How long its card shows: a slider for its own time, or Default (Alerts' setting).
 	FieldLabel("Shown For", y)
-	local times = { { 0, "Default (" .. ns.toast.DefaultDuration() .. "s)" } }
-	for _, seconds in ipairs(SHOW_FOR) do
-		table.insert(times, { seconds, seconds .. "s" })
-	end
-	AtRow(ChoiceSelect(140, function()
-		return draft.showFor or 0
-	end, function(seconds)
-		draft.showFor = seconds > 0 and seconds or nil
-	end, times), y)
+	local slider = form.showFor
+	slider:ClearAllPoints()
+	AtRow(slider, y + 4)
+	slider.ready = false -- no saving while Init sets it
+	slider:Init(draft.showFor or ns.toast.DefaultDuration(), SHOW_FOR_MIN, SHOW_FOR_MAX, SHOW_FOR_MAX - SHOW_FOR_MIN, {
+		[MinimalSliderWithSteppersMixin.Label.Right] = function(value)
+			return math.floor(value + 0.5) .. "s"
+		end,
+	})
+	slider:SetAlpha(draft.showFor and 1 or 0.5)
+	slider.ready = true
+	slider:Show()
+	form.defaultTime = ChipRow({
+		{ "Default (" .. ns.toast.DefaultDuration() .. "s)", draft.showFor == nil, function()
+			draft.showFor = nil
+		end, "Use the time set in Alerts' options (for every alert). Move the slider for this notification's own." },
+	}, y, nil, 260)
 	y = y - ROW
 
 	FieldLabel("Note", y)
@@ -919,6 +927,27 @@ local function CreateWindow()
 	formScroll:SetPoint("BOTTOMRIGHT", -13, PAD + 34)
 	formScroll.content:SetWidth(WIDTH - 15)
 	form.scroll, form.content = formScroll, formScroll.content
+	-- Shown For's slider (made once; RenderForm places it).
+	form.showFor = CreateFrame("Frame", nil, form.content, "MinimalSliderWithSteppersTemplate")
+	form.showFor:SetSize(240, 30)
+	form.showFor:Hide()
+	function form.showFor.onValueChanged(value)
+		if not form.showFor.ready or not draft then
+			return
+		end
+		value = math.floor(value + 0.5)
+		if draft.showFor ~= value then
+			-- Its own time now (not redrawing the form: that would stop the drag).
+			draft.showFor = value
+			form.showFor:SetAlpha(1)
+			if form.defaultTime then
+				form.defaultTime:SetSelected(false)
+			end
+		end
+	end
+	form.showFor:RegisterCallback(MinimalSliderWithSteppersMixin.Event.OnValueChanged, function(_, value)
+		form.showFor.onValueChanged(value)
+	end, form.showFor)
 	-- Its own sound, or Default (the one in Notify's options).
 	form.sound = UI.CreateSoundSelect(form.content, {
 		width = 220,

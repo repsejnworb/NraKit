@@ -243,6 +243,38 @@ return {
 			NraKitDB.alertsDuration = 8
 		end)
 
+		t.test("the form's Shown For: a slider for its own time, or Default", function()
+			Clear()
+			ns:OpenNotify(true)
+			t.ok(wow.click("New Notification"), "New Notification")
+			local slider = wow.findAll(function(frame)
+				return rawget(frame, "onValueChanged") ~= nil
+			end)[1]
+			local function DefaultChip()
+				return wow.findAll(function(frame)
+					local text = rawget(frame, "text")
+					return type(text) == "table" and rawget(text, "text") == "Default (8s)" and wow.visible(frame)
+				end)[1]
+			end
+			t.equal(rawget(DefaultChip(), "isSelected"), true, "Default to start with")
+			slider.onValueChanged(13.2)
+			t.equal(rawget(DefaultChip(), "isSelected"), false, "moving the slider: its own time")
+			wow.type(Box("text"), "hey")
+			t.ok(wow.click("Save"), "Save")
+			t.equal(notify.Rules()[1].showFor, 13, "13 seconds, its own")
+			HoverRows()
+			t.ok(wow.click("Edit"), "Edit")
+			t.ok(wow.click("Default (8s)"), "Default")
+			t.ok(wow.click("Save"), "Save")
+			t.equal(notify.Rules()[1].showFor, nil, "back to Alerts' time")
+			for _, frame in ipairs(wow.findAll(function(each)
+				return rawget(each, "UpdateHover") ~= nil
+			end)) do
+				rawset(frame, "mouseOver", false)
+			end
+			NraKitNotifyFrame:Hide()
+		end)
+
 		t.test("cards: three at once, more wait their turn", function()
 			Clear()
 			ClearCards()
