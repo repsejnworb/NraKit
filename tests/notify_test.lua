@@ -88,6 +88,15 @@ return {
 			t.ok(mine.done, "colour codes and links don't get in the way")
 		end)
 
+		t.test("a notification from you fires on your own messages (testing one)", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.from, rule.once = "Nra Brown", false
+			notify.Add(rule)
+			Say("CHAT_MSG_SAY", "testing", "Nra-Brown")
+			t.ok(Printed("Nra Brown"), "fired")
+		end)
+
 		t.test("every time: not again within the cooldown", function()
 			Clear()
 			NraKitDB.notifyCooldown = 60

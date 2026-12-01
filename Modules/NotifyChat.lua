@@ -7,7 +7,7 @@ local _, ns = ...
 -- Names and text compare in lower case with spaces squeezed; a first name alone matches a
 -- player's "Firstname Surname". Colour codes and links are taken out of the message first, so
 -- "[Linen Cloth]" is just its name. Text and names can be secret values (in instances, mostly):
--- those messages are skipped. Your own messages never fire.
+-- those messages are skipped. Your own messages only fire a notification from you.
 
 local notify = ns.notify
 
@@ -66,7 +66,9 @@ local function Check(rule, event, text, sender)
 		return nil
 	end
 	sender = type(sender) == "string" and sender or ""
-	if sender ~= "" and IsMe(sender) then
+	-- Your own messages only fire a notification from you (a test, say).
+	if sender ~= "" and IsMe(sender) and not (rule.from and NameMatches(sender, rule.from)) then
+		ns:Debug("notify", "%s: your own message, skipped for rule %s", event, tostring(rule.id))
 		return nil
 	end
 	if rule.from and (sender == "" or not NameMatches(sender, rule.from)) then
