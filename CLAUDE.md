@@ -70,6 +70,11 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   Use it for any new paged list. Forms: `UI.CreateTextBox(parent, width, hint)` (flat, the hint inside while empty)
   rather than Blizzard's InputBoxTemplate, and `UI.SetChipChecked(chip, on)` for pick-several chips (a checkmark, so
   they read differently from pick-one chips); see the Notifications form.
+  **Every text field where the player names a game thing** (a spell, item, buff, zone, faction, profession, NPC or
+  player) gets suggestions as they type: `UI.AttachAutocomplete(box, getItems)`, best sources first (what's on you /
+  in your bags / here, then what you've had or seen before, then everything the game knows), with icons. Don't wait
+  to be asked; a mistyped name is a feature that silently never works. Notifications has the helpers
+  (`notify.Suggest`, `notify.Memory`, `notify.SuggestItem`, `notify.SuggestZone`).
 - `Toast.lua` – NraKit's messages on screen (`ns.toast.Show{ heading/eyebrow, text/title, detail/body, icon/atlas,
   lines, duration, onClick, skipIfBusy, key, mood = "neutral"|"good"|"warning", celebrate, tag, note, meters, countdown,
   card }`). Two looks (the Alerts feature, `Modules/Alerts.lua`, always on): Cards (default: translucent cards in one

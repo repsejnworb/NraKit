@@ -125,6 +125,40 @@ local function CooldownIcon(name)
 	return icon
 end
 
+-- Suggestions for Cooldown Of: your spells (not passive), then the usable items you carry.
+local function SuggestCooldown(query)
+	local spells = {}
+	if type(C_SpellBook) == "table" and C_SpellBook.GetNumSpellBookSkillLines then
+		local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+		for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+			local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+			if info and not info.shouldHide then
+				for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+					local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
+					if item and item.name and not item.isPassive and item.spellID then
+						table.insert(spells, { name = item.name, icon = item.iconID })
+					end
+				end
+			end
+		end
+	end
+	local items, seen = {}, {}
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local id = info and info.itemID
+			if id and not seen[id] and C_Item.GetItemSpell(id) then
+				seen[id] = true
+				local name = C_Item.GetItemNameByID(id)
+				if name then
+					table.insert(items, { name = name, icon = info.iconFileID })
+				end
+			end
+		end
+	end
+	return notify.Suggest(query, { { entries = spells, note = "spell" }, { entries = items, note = "item" } })
+end
+
 local function Check(rule, event, arg1, arg2)
 	local on, track = rule.events or {}, Track(rule)
 	if on.landed and (event == "NRAKIT_TICK" or event == "PLAYER_CONTROL_GAINED") then
@@ -187,13 +221,15 @@ notify.RegisterType({
 	tip = "A moment the game doesn't alert you to: landing, being attacked, dying, a loot, a quest done, a zone, a cooldown ready.",
 	fields = {
 		{ key = "events", kind = "chips", label = "Events", choices = EVENTS },
-		{ key = "item", kind = "text", label = "Item", hint = "Part of its name; empty for any", showIf = function(rule)
+		{ key = "item", kind = "text", label = "Item", hint = "Part of its name; empty for any", suggest = function(query)
+			return notify.SuggestItem(query)
+		end, showIf = function(rule)
 			return rule.events and rule.events.loot
 		end },
 		{ key = "quality", kind = "radio", label = "Quality", choices = QUALITIES, showIf = function(rule)
 			return rule.events and rule.events.loot
 		end },
-		{ key = "spell", kind = "text", label = "Cooldown Of", hint = "A spell or item: Hearthstone, Transmute...", showIf = function(rule)
+		{ key = "spell", kind = "text", label = "Cooldown Of", hint = "A spell or item: Hearthstone, Transmute...", suggest = SuggestCooldown, showIf = function(rule)
 			return rule.events and rule.events.cooldown
 		end },
 	},

@@ -267,6 +267,136 @@ local function Toggled()
 	end
 end
 
+------------------------------------------------------------------------------
+-- Suggestions as you type (every field that names a game thing has them)
+------------------------------------------------------------------------------
+
+-- Suggestions for what's typed (lower case) from several sources, in order: { { entries =
+-- { { name, icon? }, ... }, note = "seen before" }, ... }; each source's best matches first
+-- (UI.MatchRank), a name only once. Returns the items for UI.AttachAutocomplete.
+function notify.Suggest(query, sources)
+	local items, used = {}, {}
+	for _, source in ipairs(sources) do
+		local group = {}
+		for _, entry in ipairs(source.entries or {}) do
+			local lower = type(entry.name) == "string" and entry.name:lower()
+			local rank = lower and not used[lower] and ns.UI.MatchRank(lower, query)
+			if rank then
+				used[lower] = true
+				table.insert(group, { text = entry.name, icon = entry.icon, note = source.note, rank = rank })
+			end
+		end
+		table.sort(group, function(a, b)
+			if a.rank ~= b.rank then
+				return a.rank < b.rank
+			end
+			return a.text < b.text
+		end)
+		for _, item in ipairs(group) do
+			table.insert(items, item)
+		end
+	end
+	return items
+end
+
+-- A remembered list of names (zones you've been in, NPCs who spoke near you), newest last,
+-- at most `cap`: NraKitDB[key] = { { name, icon? }, ... }. Returns add(name, icon), list().
+function notify.Memory(key, cap)
+	local index
+	local function List()
+		NraKitDB[key] = NraKitDB[key] or {}
+		if not index then
+			index = {}
+			for _, entry in ipairs(NraKitDB[key]) do
+				index[entry.name:lower()] = true
+			end
+		end
+		return NraKitDB[key]
+	end
+	local function Add(name, icon)
+		if type(name) ~= "string" or name == "" or (issecretvalue and issecretvalue(name)) then
+			return
+		end
+		local list = List()
+		if index[name:lower()] then
+			return
+		end
+		index[name:lower()] = true
+		table.insert(list, { name = name, icon = icon })
+		if #list > cap then
+			index[table.remove(list, 1).name:lower()] = nil
+		end
+	end
+	return Add, List
+end
+
+-- Newest first (a memory's list is oldest first).
+function notify.Newest(list)
+	local reversed = {}
+	for index = #list, 1, -1 do
+		table.insert(reversed, list[index])
+	end
+	return reversed
+end
+
+-- Zones you've been in (for Only When's zone, and Entered a Zone), remembered while
+-- Notifications is on; and the zone and subzone you're in now.
+local RememberZone, Zones = notify.Memory("notifySeenZones", 300)
+local zoneWatcher = CreateFrame("Frame")
+zoneWatcher:SetScript("OnEvent", function()
+	RememberZone(GetRealZoneText())
+	RememberZone(GetSubZoneText())
+end)
+
+function notify.SuggestZone(query)
+	local here = {}
+	for _, zone in ipairs({ GetSubZoneText(), GetRealZoneText() }) do
+		if type(zone) == "string" and zone ~= "" then
+			table.insert(here, { name = zone })
+		end
+	end
+	return notify.Suggest(query, {
+		{ entries = here, note = "here" },
+		{ entries = notify.Newest(Zones()), note = "been there" },
+	})
+end
+
+-- The form closed: let go of what suggesting built (Lookup's lower-case names, unless the
+-- Lookup window is using them).
+function notify.ReleaseSuggestions()
+	local window = _G.NraKitItemLookupFrame
+	if ns.itemLookup and ns.itemLookup.Release and not (window and window:IsShown()) then
+		ns.itemLookup.Release()
+	end
+end
+
+-- Items for a name field: in your bags, then every item Lookup has named (from 3 letters).
+function notify.SuggestItem(query)
+	local bags, seen = {}, {}
+	for bag = 0, NUM_BAG_SLOTS or 4 do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			local id = info and info.itemID
+			if id and not seen[id] then
+				seen[id] = true
+				local name = C_Item.GetItemNameByID(id)
+				if name then
+					table.insert(bags, { name = name, icon = info.iconFileID })
+				end
+			end
+		end
+	end
+	local sources = { { entries = bags, note = "in your bags" } }
+	if #query >= 3 and ns.itemLookup and ns.itemLookup.Search then
+		local known = {}
+		for _, match in ipairs(ns.itemLookup.Search(query, 30)) do
+			table.insert(known, { name = match.name, icon = C_Item.GetItemIconByID(match.id or match.itemID) })
+		end
+		table.insert(sources, { entries = known, note = "item" })
+	end
+	return notify.Suggest(query, sources)
+end
+
 -- Rules changed (added, edited, fired, removed): listen again and redraw the list.
 local function Changed()
 	Rebuild()
@@ -770,6 +900,16 @@ end
 ns:RegisterPreview("notify", "Notifications: the alert when a notification fires (message and sound)", function()
 	Alert({ note = "Your own note shows here" }, { who = "Hogger", heading = "Hogger yells", tag = "NPC · Yell", npcID = 448,
 		message = "More bones to gnaw on...", color = { 1, 0.25, 0.25 } })
+end)
+
+notify.OnToggled(function(on)
+	for _, event in ipairs({ "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED" }) do
+		if on then
+			zoneWatcher:RegisterEvent(event)
+		else
+			zoneWatcher:UnregisterEvent(event)
+		end
+	end
 end)
 
 function module:OnInitialize()

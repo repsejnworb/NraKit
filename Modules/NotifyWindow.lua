@@ -93,6 +93,7 @@ local function CloseForm()
 	if notify.StopAuraSuggestions then
 		notify.StopAuraSuggestions() -- a spell search going on
 	end
+	notify.ReleaseSuggestions()
 	Render()
 end
 
@@ -554,7 +555,7 @@ local function RenderOnlyWhen(triggerType, y)
 	-- Typing a zone: a box (with Here) until it's saved.
 	if draft.zoneTyping then
 		FieldLabel("Zone", y)
-		local zoneBox = AtRow(TextBox("zone", 220, nil, false, "A zone or subzone"), y)
+		local zoneBox = AtRow(TextBox("zone", 220, nil, false, "A zone or subzone", notify.SuggestZone), y)
 		SmallButton("Here", function()
 			local zone = GetSubZoneText()
 			zoneBox:SetText(zone ~= "" and zone or GetRealZoneText() or "")
@@ -984,6 +985,7 @@ local function CreateWindow()
 		if notify.StopAuraSuggestions then
 			notify.StopAuraSuggestions()
 		end
+		notify.ReleaseSuggestions()
 	end)
 	notify.onChanged = Render
 end

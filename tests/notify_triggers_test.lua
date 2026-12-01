@@ -430,6 +430,67 @@ return {
 			NraKitNotifyFrame:Hide()
 		end)
 
+		t.test("autocomplete everywhere a game thing is named: cooldowns, items, zones, who's speaking", function()
+			Clear()
+			-- Your spellbook: Charge (a spell), and a passive that isn't a cooldown.
+			C_SpellBook = {
+				GetNumSpellBookSkillLines = function()
+					return 1
+				end,
+				GetSpellBookSkillLineInfo = function()
+					return { itemIndexOffset = 0, numSpellBookItems = 2 }
+				end,
+				GetSpellBookItemInfo = function(index)
+					return index == 1 and { name = "Charge", spellID = 100, iconID = 1 }
+						or { name = "Charging Mastery", spellID = 101, isPassive = true }
+				end,
+			}
+			-- Your bags: a Hearthstone (usable) and Linen Cloth.
+			local BAG = { [1] = 6948, [2] = 2589 }
+			local NAMES = { [6948] = "Hearthstone", [2589] = "Linen Cloth" }
+			C_Container.GetContainerNumSlots = function(bag)
+				return bag == 0 and 2 or 0
+			end
+			C_Container.GetContainerItemInfo = function(bag, slot)
+				return bag == 0 and BAG[slot] and { itemID = BAG[slot], iconFileID = 7 } or nil
+			end
+			C_Item.GetItemNameByID = function(id)
+				return NAMES[id]
+			end
+			C_Item.GetItemSpell = function(id)
+				return id == 6948 and "Hearthstone" or nil
+			end
+			local function Texts(items)
+				local texts = {}
+				for _, item in ipairs(items) do
+					table.insert(texts, item.text)
+				end
+				return table.concat(texts, ", ")
+			end
+			local fields = {}
+			for _, field in ipairs(notify.Type("event").fields) do
+				fields[field.key] = field
+			end
+			t.equal(Texts(fields.spell.suggest("cha")), "Charge", "Cooldown Of: your spells, not passives")
+			t.equal(Texts(fields.spell.suggest("hea")), "Hearthstone", "and usable items")
+			t.equal(Texts(fields.item.suggest("lin")), "Linen Cloth", "Looted: items in your bags")
+
+			-- Zones you've been in, and NPCs who spoke near you (remembered while it's on).
+			game.subzone = "Lakeshire"
+			wow.fire("ZONE_CHANGED")
+			game.subzone = "Goldshire"
+			t.equal(Texts(notify.SuggestZone("lake")), "Lakeshire", "a zone you've been in")
+			wow.fire("CHAT_MSG_MONSTER_SAY", "Time for my patrol.", "Private Thorsen")
+			local from
+			for _, field in ipairs(notify.Type("chat").fields) do
+				if field.key == "from" then
+					from = field
+				end
+			end
+			t.equal(Texts(from.suggest("thor")), "Private Thorsen", "From: an NPC who spoke near you")
+			C_SpellBook = nil
+		end)
+
 		t.test("the form: an Event's own fields show when they matter; Chat's examples", function()
 			Clear()
 			ns:OpenNotify(true)

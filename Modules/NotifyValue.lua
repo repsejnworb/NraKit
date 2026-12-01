@@ -147,7 +147,9 @@ local VALUES = {
 		end },
 	{ key = "item", label = "Count of an item", phrase = "your count of %s is", events = { "BAG_UPDATE_DELAYED" }, percent = false,
 		param = { label = "Item", hint = "Name, ID or shift-click it in", Resolve = ItemID,
-			unknown = "The game doesn't know that item yet: shift-click it in, or use its ID." },
+			unknown = "The game doesn't know that item yet: shift-click it in, or use its ID.", Suggest = function(query)
+				return notify.SuggestItem(query)
+			end },
 		Read = function(line)
 			return line.paramID and C_Item.GetItemCount(line.paramID) or nil
 		end,

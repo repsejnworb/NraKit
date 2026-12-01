@@ -171,6 +171,51 @@ local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, ch
 	return what
 end
 
+-- NPCs who have spoken near you (for From's suggestions), remembered while Notifications is on.
+local RememberSpeaker, Speakers = notify.Memory("notifySeenSpeakers", 200)
+local speakerWatcher = CreateFrame("Frame")
+speakerWatcher:SetScript("OnEvent", function(_, _, _, sender)
+	if type(sender) == "string" and not IsSecret(sender) then
+		RememberSpeaker((sender:gsub("%-", " ")))
+	end
+end)
+notify.OnToggled(function(on)
+	for _, event in ipairs({ "CHAT_MSG_MONSTER_SAY", "CHAT_MSG_MONSTER_YELL", "CHAT_MSG_MONSTER_EMOTE", "CHAT_MSG_MONSTER_WHISPER" }) do
+		if on then
+			speakerWatcher:RegisterEvent(event)
+		else
+			speakerWatcher:UnregisterEvent(event)
+		end
+	end
+end)
+
+-- Suggestions for From: your target, NPCs who spoke near you, your friends.
+local function SuggestFrom(query)
+	local target = {}
+	local name = UnitExists("target") and UnitName("target")
+	if type(name) == "string" and not IsSecret(name) then
+		local _, surname = UnitName("target")
+		if type(surname) == "string" and not IsSecret(surname) and surname ~= "" then
+			name = name .. " " .. surname
+		end
+		table.insert(target, { name = name })
+	end
+	local friends = {}
+	if type(C_FriendList) == "table" and C_FriendList.GetNumFriends then
+		for index = 1, C_FriendList.GetNumFriends() do
+			local info = C_FriendList.GetFriendInfoByIndex(index)
+			if info and type(info.name) == "string" then
+				table.insert(friends, { name = (info.name:gsub("%-", " ")) })
+			end
+		end
+	end
+	return notify.Suggest(query, {
+		{ entries = target, note = "your target" },
+		{ entries = notify.Newest(Speakers()), note = "spoke near you" },
+		{ entries = friends, note = "friend" },
+	})
+end
+
 -- The start of a game message up to its "%s", for matching ("You have been outbid on").
 local function Before(format, fallback)
 	local start = type(format) == "string" and format:match("^(.-)%s*%%s")
@@ -194,7 +239,7 @@ notify.RegisterType({
 	tip = "An NPC or player says something, or some words come up in chat (the game's own yellow System lines too).",
 	channels = CHANNELS,
 	fields = {
-		{ key = "from", kind = "text", label = "From", hint = "An NPC or player; empty for anyone", target = true },
+		{ key = "from", kind = "text", label = "From", hint = "An NPC or player; empty for anyone", target = true, suggest = SuggestFrom },
 		{ key = "text", kind = "text", label = "Contains", hint = "Words in the message; empty for anything" },
 		{ key = "examples", kind = "examples", choices = EXAMPLES },
 		{ key = "channels", kind = "chips", label = "In", choices = CHANNELS },
