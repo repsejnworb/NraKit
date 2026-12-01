@@ -22,7 +22,7 @@ local HELP = "Get an alert when something happens. For example:\n"
 	.. "  - or click New Notification.\n\n"
 	.. "A notification fires once (then waits in Done, to re-arm) or every time."
 
-local frame, scroll, listPanel, form, footerLeft, clearDone, newButton
+local frame, scroll, listPanel, form, footerLeft, clearDone, newButton, turnOn
 local tabChips = {}
 local pool = UI.CreatePool()
 local formPool = UI.CreatePool()
@@ -405,8 +405,15 @@ function Render()
 	end
 	content:SetHeight(-y + PAD)
 	scroll:SetScroll(0)
-	clearDone:SetShown(view == "done" and done > 0)
-	footerLeft:SetText(view == "done" and "Re-arm one to wait for it again" or "Click one to edit it")
+	-- The list works while the feature is off, but nothing fires: say so.
+	local on = ns:IsModuleEnabled("notify")
+	turnOn:SetShown(not on)
+	clearDone:SetShown(on and view == "done" and done > 0)
+	if not on then
+		footerLeft:SetText("|cffff6060Notify is off, so nothing fires.|r")
+	else
+		footerLeft:SetText(view == "done" and "Re-arm one to wait for it again" or "Click one to edit it")
+	end
 end
 
 ------------------------------------------------------------------------------
@@ -467,6 +474,13 @@ local function CreateWindow()
 	clearDone:SetWidth(clearDone.text:GetStringWidth() + 22)
 	clearDone:SetPoint("RIGHT", -PAD, 0)
 	clearDone:SetScript("OnClick", notify.ClearDone)
+	turnOn = UI.CreateFlatButton(footer, "Turn On Notify", 22)
+	turnOn:SetWidth(turnOn.text:GetStringWidth() + 22)
+	turnOn:SetSelected(true)
+	turnOn:SetPoint("RIGHT", -PAD, 0)
+	turnOn:SetScript("OnClick", function()
+		ns:SetSetting("notify", true)
+	end)
 
 	-- The form, in the list's place while adding or editing.
 	form = CreateFrame("Frame", nil, body)

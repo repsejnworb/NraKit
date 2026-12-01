@@ -19,6 +19,7 @@ local _, ns = ...
 --   Describe(rule) -> text, where?               the list's two lines
 -- }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
+-- The list and /nra notify work while the module is off (nothing fires; the window says so).
 
 local module = {
 	key = "notify",
@@ -147,6 +148,7 @@ local function Rebuild()
 	end
 	wipe(byEvent)
 	if not ns:IsModuleEnabled(module.key) then
+		ns:Debug("notify", "Notify is off: listening to nothing")
 		return
 	end
 	for _, rule in ipairs(notify.Rules()) do
@@ -161,7 +163,11 @@ local function Rebuild()
 			end
 		end
 	end
-	ns:Debug("notify", "listening for %d rules' events", #notify.Rules())
+	local count = 0
+	for _ in pairs(byEvent) do
+		count = count + 1
+	end
+	ns:Debug("notify", "%d notifications, listening to %d events", #notify.Rules(), count)
 end
 
 -- Rules changed (added, edited, fired, removed): listen again and redraw the list.
@@ -230,9 +236,12 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	if not rules then
 		return
 	end
+	ns:Debug("notify", "%s: %d to check", event, #rules)
 	-- A copy: a once rule firing changes the lists.
 	for _, rule in ipairs({ unpack(rules) }) do
-		if not rule.done and (not rule.zone or InZone(rule.zone)) then
+		if rule.zone and not InZone(rule.zone) then
+			ns:Debug("notify", "rule %s: not in %s", tostring(rule.id), rule.zone)
+		elseif not rule.done then
 			local title, detail = types[rule.type].Check(rule, event, ...)
 			if title then
 				Fire(rule, title, detail)
@@ -382,6 +391,9 @@ local function AddFromCommand(field, value, isNPC)
 	notify.Add(rule)
 	local text, where = notify.Describe(rule)
 	ns:Print(string.format("Added: %s |cff808080(%s)|r", text, where))
+	if not ns:IsModuleEnabled(module.key) then
+		ns:Print("|cffff6060Notify is off, so nothing fires.|r Turn it on in the NraKit window (/nra).")
+	end
 end
 
 local function OnSlashCommand(input)
@@ -433,7 +445,7 @@ function module:OnInitialize()
 end
 
 function module:OnEnabledChanged()
-	Rebuild()
+	Changed() -- the window says whether it's on
 end
 
 ns:RegisterModule(module)

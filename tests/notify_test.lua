@@ -159,6 +159,22 @@ return {
 			t.ok(rule.done, "on again")
 		end)
 
+		t.test("while Notify is off the window says so, and turns it on", function()
+			Clear()
+			local rule = notify.New("chat")
+			rule.text = "patrol"
+			notify.Add(rule)
+			ns:SetSetting("notify", false)
+			ns:OpenNotify(true)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(not rule.done, "off: nothing fires")
+			t.ok(wow.click("Turn On Notify"), "the window offers to turn it on")
+			t.ok(ns:IsModuleEnabled("notify"), "on")
+			t.equal(wow.click("Turn On Notify"), false, "and the button goes")
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
+			t.ok(rule.done, "fires")
+		end)
+
 		t.test("the window: a new notification from the form, re-armed from Done", function()
 			Clear()
 			ns:OpenNotify(true)

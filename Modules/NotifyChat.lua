@@ -72,10 +72,12 @@ local function Check(rule, event, text, sender)
 		return nil
 	end
 	if rule.from and (sender == "" or not NameMatches(sender, rule.from)) then
+		ns:Debug("notify", "%s: sender [%s] isn't [%s] (rule %s)", event, sender, rule.from, tostring(rule.id))
 		return nil
 	end
 	local plain = Plain(text)
 	if rule.text and not notify.Normalize(plain):find(notify.Normalize(rule.text), 1, true) then
+		ns:Debug("notify", "%s: [%s] doesn't contain [%s] (rule %s)", event, plain, rule.text, tostring(rule.id))
 		return nil
 	end
 	ns:Debug("notify", "%s from %s matched rule %s", event, sender, tostring(rule.id))
