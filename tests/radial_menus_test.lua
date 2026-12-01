@@ -657,6 +657,13 @@ return {
 			t.equal(ring.numberKeys, nil, "all back to Settings")
 		end)
 
+		t.test("Settings, under the rings, opens Radial Menus' settings", function()
+			t.ok(wow.click("Settings"), "the button")
+			t.ok(NraKitOptionsFrame:IsShown(), "NraKit's settings")
+			NraKitOptionsFrame:Hide()
+			ns:OpenRings(true)
+		end)
+
 		t.test("Delete Ring asks with a second click", function()
 			local count = #radial.Rings()
 			t.ok(wow.click("Delete Ring"), "Delete Ring")
