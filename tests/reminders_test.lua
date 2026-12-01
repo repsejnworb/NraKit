@@ -192,6 +192,42 @@ return {
 			t.equal(#reminders.Due(), 0, "all done")
 		end)
 
+		t.test("a zone written short: 'Stormwind' is Stormwind City (saved and while you're there)", function()
+			wow.data.zone = "Elwynn Forest"
+			-- Written short, saved with the game's name (the world map knows the zone).
+			local mapZones = { { name = "Stormwind City" }, { name = "Stormwind Harbor Isle" }, { name = "Ironforge" } }
+			local children, best, info = C_Map.GetMapChildrenInfo, C_Map.GetBestMapForUnit, C_Map.GetMapInfo
+			C_Map.GetBestMapForUnit = function()
+				return 1
+			end
+			C_Map.GetMapInfo = function()
+				return { parentMapID = 0 }
+			end
+			C_Map.GetMapChildrenInfo = function()
+				return mapZones
+			end
+			Remind("in ironforge: buy a ram")
+			t.equal(Mine("buy a ram").zone, "Ironforge", "the game's name")
+			table.remove(mapZones, 2)
+			Remind("in stormwind: buy bread")
+			t.equal(Mine("buy bread").zone, "Stormwind City", "the start of one zone's name: that zone")
+			C_Map.GetMapChildrenInfo, C_Map.GetBestMapForUnit, C_Map.GetMapInfo = children, best, info
+			-- One saved short before: due in Stormwind City all the same.
+			local old = Remind("in Stormwind: visit the bank") and Mine("visit the bank")
+			old.zone = "Stormwind"
+			wow.data.zone = "Stormwind City"
+			wow.fire("ZONE_CHANGED_NEW_AREA")
+			t.equal(Mine("buy bread").state, "due", "due in Stormwind City")
+			t.equal(Mine("visit the bank").state, "due", "the short one too")
+			t.equal(Mine("visit the bank").zone, "Stormwind City", "now with the game's name")
+			for _, text in ipairs({ "buy a ram", "buy bread", "visit the bank" }) do
+				reminders.Remove(Mine(text).id)
+			end
+			NraKitRemindersCard:Hide()
+			wow.data.zone = "Elwynn Forest"
+			wow.fire("ZONE_CHANGED_NEW_AREA")
+		end)
+
 		t.test("the card: what popped it up on top, what's still open under it", function()
 			Remind("old one")
 			Login()

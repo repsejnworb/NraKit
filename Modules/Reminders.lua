@@ -740,6 +740,14 @@ end
 -- Coming due
 ------------------------------------------------------------------------------
 
+-- Whether a zone as written (lower case) is this one the game names (lower case): the same,
+-- or its first word(s): "stormwind" is "stormwind city" (not "stormwinder", nor "old stormwind").
+local function ZoneIs(written, name)
+	return written ~= "" and (name == written or name:sub(1, #written + 1) == written .. " ")
+end
+
+-- Where you are: { [lower-case name] = true } for the zone, subzone and the minimap's name; a
+-- zone as written is "here" if it's one of them (or their first words: ZoneIs).
 local function CurrentZones()
 	local zones = {}
 	for _, get in ipairs({ GetRealZoneText, GetZoneText, GetSubZoneText, GetMinimapZoneText }) do
@@ -748,14 +756,27 @@ local function CurrentZones()
 			zones[name:lower()] = true
 		end
 	end
-	return zones
+	return setmetatable(zones, { __index = function(_, written)
+		for name in pairs(zones) do
+			if ZoneIs(written, name) then
+				return true
+			end
+		end
+	end })
 end
 
--- The zone's name as the game writes it ("ironforge" -> "Ironforge"), if you're there.
+-- The zone's name as the game writes it ("ironforge" -> "Ironforge"; "stormwind" -> "Stormwind
+-- City"), if you're there.
 local function ZoneHere(lowerName)
 	for _, get in ipairs({ GetRealZoneText, GetZoneText, GetSubZoneText, GetMinimapZoneText }) do
 		local name = get and get()
 		if type(name) == "string" and name:lower() == lowerName then
+			return name
+		end
+	end
+	for _, get in ipairs({ GetRealZoneText, GetZoneText, GetSubZoneText, GetMinimapZoneText }) do
+		local name = get and get()
+		if type(name) == "string" and ZoneIs(lowerName, name:lower()) then
 			return name
 		end
 	end
@@ -1983,15 +2004,19 @@ local function Confirm(reminder, spec)
 	end
 end
 
--- A zone written the way the game does ("ironforge" -> "Ironforge"), when it knows the zone.
+-- A zone written the way the game does ("ironforge" -> "Ironforge"), when it knows the zone;
+-- the start of just one zone's name is that zone ("Stormwind" -> "Stormwind City").
 local function GameZoneName(zone)
 	local lower = zone:lower()
+	local starting
 	for _, name in ipairs(reminders.ZoneNames()) do
 		if name:lower() == lower then
-			zone = name
+			return name
+		elseif ZoneIs(lower, name:lower()) then
+			starting = starting == nil and name or false -- false: more than one
 		end
 	end
-	return ZoneHere(lower) or zone
+	return starting or ZoneHere(lower) or zone
 end
 
 -- Changes a reminder to a checked spec (from the form): its text, kind, trigger and whose it
