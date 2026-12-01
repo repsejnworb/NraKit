@@ -98,8 +98,8 @@ return {
 				shown = spec
 			end
 			local opened = {}
-			ns.arrival.Add({ zone = "Ironforge", title = "TO-DO (7)", icon = 1, order = 2,
-				names = { "one", "two", "three", "four", "five", "six", "seven" }, onClick = function() table.insert(opened, "list") end })
+			ns.arrival.Add({ zone = "Ironforge", title = "TO-DO (8)", icon = 1, order = 2,
+				names = { "one", "two", "three", "four", "five", "six", "seven", "eight" }, onClick = function() table.insert(opened, "list") end })
 			ns.arrival.Add({ zone = "Ironforge", title = "QUESTS (1)", atlas = "quest", order = 1,
 				names = { "The Missing Diplomat" }, onClick = function() table.insert(opened, "quests") end })
 			ns.arrival.Flush()
@@ -111,9 +111,9 @@ return {
 			for _, line in ipairs(shown.lines) do
 				table.insert(texts, (line.header and "# " or "") .. line.text)
 			end
-			local expected = { "# QUESTS (1)", "The Missing Diplomat", "# TO-DO (7)", "one", "two", "three", "four", "five",
-				"|cff999999and 2 more|r" }
-			t.equal(table.concat(texts, " | "), table.concat(expected, " | "), "a section per part, quests first, at most five each")
+			local expected = { "# QUESTS (1)", "The Missing Diplomat", "# TO-DO (8)", "one", "two", "three", "four", "five", "six",
+				"|cff999999and 2 more: click to see them all|r" }
+			t.equal(table.concat(texts, " | "), table.concat(expected, " | "), "a section per part, quests first, at most six each")
 			t.equal(shown.lines[1].atlas, "quest", "the section's icon")
 			shown.lines[2].onClick()
 			t.equal(table.concat(opened, ","), "quests", "a quest opens the quests")

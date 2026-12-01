@@ -879,6 +879,7 @@ local function AnnounceArrival(fresh)
 		iconColor = #quiet > 0 and TODO_COLOUR or REMINDER_COLOUR,
 		names = names,
 		order = 2,
+		cap = 10, -- your own notes for this place: all of them (within reason)
 		onClick = function()
 			reminders.ShowTracker()
 		end,

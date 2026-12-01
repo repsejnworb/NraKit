@@ -39,24 +39,51 @@ return {
 			t.ok(not rawget(card, "shine"):IsShown(), "once")
 		end)
 
-		t.test("arriving in a zone: a card with the list", function()
+		-- A column's lines, as shown.
+		local function ColumnLines(column)
+			local texts = { rawget(rawget(column, "header"), "text") }
+			for _, row in ipairs(rawget(column, "rows")) do
+				if row:IsShown() then
+					table.insert(texts, rawget(row, "text"))
+				end
+			end
+			return table.concat(texts, ", ")
+		end
+
+		t.test("arriving in a zone: quests and to-dos side by side, each opening its own list", function()
 			toast.ClearCards()
-			ns.arrival.Add({ zone = "Stranglethorn Vale", title = "QUESTS (2)", names = { "Tiger Mastery", "Excelsior" } })
+			local opened = {}
+			ns.arrival.Add({ zone = "Stranglethorn Vale", title = "QUESTS (8)", order = 1,
+				names = { "a", "b", "c", "d", "e", "f", "g", "h" }, onClick = function() table.insert(opened, "quests") end })
+			ns.arrival.Add({ zone = "Stranglethorn Vale", title = "TO-DO (3)", order = 2, cap = 10,
+				names = { "Buy Rumsey Rum", "Ask Nessa", "Fish" }, onClick = function() table.insert(opened, "to-do") end })
 			ns.arrival.Flush()
 			local card = toast.Cards()[1]
 			t.equal(Text(card, "eyebrow"), "ARRIVED", "eyebrow")
 			t.equal(Text(card, "title"), "Stranglethorn Vale", "the zone")
-			local rows = {}
-			for _, row in ipairs(rawget(card, "rows")) do
-				if row:IsShown() then
-					table.insert(rows, rawget(rawget(row, "text"), "text"))
-				end
-			end
-			t.equal(table.concat(rows, ", "), "QUESTS (2), Tiger Mastery, Excelsior", "its list")
+			t.equal(card:GetWidth(), 480, "wider, for two columns")
+			local columns = rawget(card, "columns")
+			t.equal(ColumnLines(columns[1]), "QUESTS (8), a, b, c, d, e, f, and 2 more: click to see them all", "quests: six, then a count")
+			t.equal(ColumnLines(columns[2]), "TO-DO (3), Buy Rumsey Rum, Ask Nessa, Fish", "your to-dos: all of them")
+			t.ok(rawget(columns[2], "parent") == card and columns[2]:IsShown(), "side by side")
+			columns[2].scripts.OnClick(columns[2], "LeftButton")
+			t.equal(table.concat(opened, ","), "to-do", "clicking the to-dos opens just them")
+			t.ok(not card:IsShown(), "and the card goes")
 		end)
 
-		t.test("the list's lines hang under each other, not from the card's top (they piled up there)", function()
-			-- The card from before is used again: watch where its lines are put.
+		t.test("exactly one over shows it, rather than 'and 1 more'; one section stays narrow", function()
+			toast.ClearCards()
+			ns.arrival.Add({ zone = "Duskwood", title = "QUESTS (7)", names = { "a", "b", "c", "d", "e", "f", "g" } })
+			ns.arrival.Flush()
+			local card = toast.Cards()[1]
+			t.equal(ColumnLines(rawget(card, "columns")[1]), "QUESTS (7), a, b, c, d, e, f, g", "all seven")
+			t.equal(card:GetWidth(), 400, "one column: the usual width")
+			toast.ClearCards()
+		end)
+
+		t.test("a list's lines hang under each other, not from the card's top (they piled up there)", function()
+			toast.ClearCards()
+			toast.Show({ text = "first", lines = { { text = "HEADER", header = true }, "one", "two" } })
 			local card = toast.Cards()[1]
 			local anchoredToCard = 0
 			for _, row in ipairs(rawget(card, "rows")) do
@@ -67,10 +94,10 @@ return {
 				end)
 			end
 			toast.ClearCards()
-			ns.arrival.Add({ zone = "Duskwood", title = "QUESTS (2)", names = { "Worgen in the Woods", "The Night Watch" } })
-			ns.arrival.Flush()
+			toast.Show({ text = "again", lines = { { text = "HEADER", header = true }, "one", "two" } })
 			t.equal(toast.Cards()[1], card, "the same card")
 			t.equal(anchoredToCard, 3, "only their right edges are the card's (a line each)")
+			toast.ClearCards()
 		end)
 
 		t.test("fully there for its whole time, then it fades", function()

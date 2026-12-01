@@ -347,11 +347,15 @@ end
 -- Its spec is toast.Show's, plus: card = true (always a card, even in the Original look),
 -- mood = "neutral" | "good" | "warning", celebrate, eyebrow (else heading), title (else text),
 -- body (else detail), tag (small, top right), npcID (a talking 3D portrait), iconCoords,
--- titleColor, note, meters = { { label, fraction, text, color? }, ... }, countdown =
+-- titleColor, note, sections = { { title, icon/atlas, iconColor, names, more, onClick }, ... }
+-- (side by side, each clickable: the zone arrival's quests and to-dos; the card widens for two),
+-- meters = { { label, fraction, text, color? }, ... }, countdown =
 -- { endsAt = GetTime(), label } (the title counts down: "Battle Shout: 9s left").
 ------------------------------------------------------------------------------
 
 local CARD_WIDTH = 400
+local WIDE_CARD = 480 -- with two sections side by side
+local COLUMN_GAP = 16
 local PICTURE = 52
 local CARD_PAD = 12
 local CARD_GAP = 6
@@ -519,7 +523,7 @@ function toast.Skin(frame)
 	frame.skinWash = frame:CreateTexture(nil, "BACKGROUND", nil, -4)
 	frame.skinWash:SetPoint("TOPLEFT")
 	frame.skinWash:SetPoint("BOTTOMLEFT")
-	frame.skinWash:SetWidth(CARD_WIDTH * 0.45)
+	frame.skinWash:SetWidth(180)
 	UI.AddBorder(frame)
 	frame.skinBar = frame:CreateTexture(nil, "ARTWORK")
 	frame.skinBar:SetPoint("TOPLEFT", 1, -1)
@@ -656,7 +660,7 @@ local function CreateCard()
 	frame.note:SetJustifyH("LEFT")
 	frame.note:SetTextColor(unpack(UI.TEXT_DIM))
 	frame.note:SetMaxLines(2)
-	frame.rows, frame.meters = {}, {}
+	frame.rows, frame.meters, frame.columns = {}, {}, {}
 
 	-- The time left: a line along the bottom, running down.
 	frame.timer = frame:CreateTexture(nil, "OVERLAY")
@@ -738,6 +742,100 @@ local function ShowRows(frame, lines, above)
 	return height, previous
 end
 
+-- A section (a column): its header and its lines; clicking it opens what it's about.
+local function Column(frame, index)
+	local column = frame.columns[index]
+	if not column then
+		column = CreateFrame("Button", nil, frame)
+		local highlight = column:CreateTexture(nil, "HIGHLIGHT")
+		highlight:SetPoint("TOPLEFT", -4, 2)
+		highlight:SetPoint("BOTTOMRIGHT", 4, -2)
+		highlight:SetColorTexture(1, 1, 1, 0.05)
+		column.rows = {}
+		column:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		column:SetScript("OnClick", function(self, button)
+			frame:Hide()
+			if button ~= "RightButton" and self.onClick then
+				self.onClick()
+			end
+		end)
+		frame.columns[index] = column
+	end
+	return column
+end
+
+local function ColumnRow(column, index)
+	local row = column.rows[index]
+	if not row then
+		row = column:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		row:SetJustifyH("LEFT")
+		row:SetWordWrap(false) -- a long name ends in "..." inside its column
+		column.rows[index] = row
+	end
+	return row
+end
+
+-- The sections side by side under `above`, from `left`, `width` wide in all. Returns their height.
+local function ShowColumns(frame, sections, above, left, width)
+	for _, column in ipairs(frame.columns) do
+		column:Hide()
+	end
+	if #sections == 0 then
+		return 0
+	end
+	local count = math.min(#sections, 2)
+	local columnWidth = (width - COLUMN_GAP * (count - 1)) / count
+	local tallest = 0
+	for index = 1, count do
+		local section, column = sections[index], Column(frame, index)
+		column.onClick = section.onClick
+		for _, row in ipairs(column.rows) do
+			row:Hide()
+		end
+		if not column.icon then
+			column.icon = column:CreateTexture(nil, "ARTWORK")
+			column.icon:SetSize(14, 14)
+			column.icon:SetPoint("TOPLEFT")
+			column.header = column:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+			column.header:SetPoint("TOPLEFT", 18, -1)
+			column.header:SetPoint("RIGHT")
+			column.header:SetJustifyH("LEFT")
+			column.header:SetWordWrap(false)
+		end
+		if section.atlas then
+			column.icon:SetAtlas(section.atlas)
+		else
+			column.icon:SetTexture(section.icon)
+		end
+		column.icon:SetVertexColor(unpack(section.iconColor or { 1, 1, 1 }))
+		column.icon:SetShown(section.atlas ~= nil or section.icon ~= nil)
+		column.header:SetText(section.title or "")
+		local y, lines = -18, {}
+		for _, name in ipairs(section.names or {}) do
+			table.insert(lines, name)
+		end
+		if section.more then
+			table.insert(lines, section.more)
+		end
+		for line, text in ipairs(lines) do
+			local row = ColumnRow(column, line)
+			row:SetText(text)
+			row:ClearAllPoints()
+			row:SetPoint("TOPLEFT", 18, y)
+			row:SetPoint("RIGHT")
+			row:SetTextColor(unpack(line == #lines and section.more and UI.TEXT_DIM or { 0.9, 0.9, 0.9 }))
+			row:Show()
+			y = y - 16
+		end
+		column:ClearAllPoints()
+		column:SetPoint("TOPLEFT", above, "BOTTOMLEFT", (index - 1) * (columnWidth + COLUMN_GAP), -10)
+		column:SetSize(columnWidth, -y)
+		column:Show()
+		tallest = math.max(tallest, -y)
+	end
+	return tallest + 10
+end
+
 -- A meter: label, bar, value.
 local function Meter(frame, index)
 	local meter = frame.meters[index]
@@ -792,6 +890,8 @@ end
 
 local function DisplayCard(spec)
 	local frame = table.remove(freeCards) or CreateCard()
+	local cardWidth = spec.sections and #spec.sections > 1 and WIDE_CARD or CARD_WIDTH
+	frame:SetWidth(cardWidth)
 	frame:SetScale(CardScale() * (spec.size or 1))
 	frame.SetOpacity()
 	frame.SetMood(spec.mood)
@@ -817,7 +917,7 @@ local function DisplayCard(spec)
 		frame.model:Hide()
 	end
 	local left = hasPicture and (CARD_PAD + 3 + PICTURE + 12) or (CARD_PAD + 10)
-	local textWidth = CARD_WIDTH - left - CARD_PAD
+	local textWidth = cardWidth - left - CARD_PAD
 
 	frame.tag:SetText(spec.tag or "")
 	local eyebrow = spec.eyebrow or spec.heading
@@ -848,7 +948,24 @@ local function DisplayCard(spec)
 	local last = body and frame.body or frame.title
 
 	local linesHeight
-	linesHeight, last = ShowRows(frame, spec.lines or {}, last)
+	if spec.sections then
+		ShowRows(frame, {}, last)
+		linesHeight = ShowColumns(frame, spec.sections, last, left, textWidth)
+		-- What comes next goes under the tallest column (they start level with the title).
+		if linesHeight > 0 then
+			last = frame.columns[1]
+			for _, column in ipairs(frame.columns) do
+				if column:IsShown() and column:GetHeight() > last:GetHeight() then
+					last = column
+				end
+			end
+		end
+	else
+		for _, column in ipairs(frame.columns) do
+			column:Hide()
+		end
+		linesHeight, last = ShowRows(frame, spec.lines or {}, last)
+	end
 
 	frame.note:ClearAllPoints()
 	frame.note:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -5)
@@ -1017,7 +1134,9 @@ end
 
 local arrival = {}
 ns.arrival = arrival
-local MAX_ARRIVAL_NAMES = 5 -- per part; the rest are counted
+local ARRIVAL_CAP = 6 -- names per part (a part can ask for more: to-dos all show); the rest counted
+local ARRIVAL_SECONDS_PER_LINE = 0.5
+local ARRIVAL_MAX_SECONDS = 15
 local pending = {}
 
 function arrival.Flush()
@@ -1029,22 +1148,36 @@ function arrival.Flush()
 	table.sort(parts, function(a, b)
 		return (a.order or 9) < (b.order or 9)
 	end)
-	local zones, seen, lines, clicks = {}, {}, {}, {}
+	local zones, seen, lines, sections, clicks = {}, {}, {}, {}, {}
 	for _, part in ipairs(parts) do
 		if part.zone and not seen[part.zone] then
 			seen[part.zone] = true
 			table.insert(zones, part.zone)
 		end
-		table.insert(lines, { text = part.title, header = true, icon = part.icon, atlas = part.atlas, iconColor = part.iconColor,
-			onClick = part.onClick })
-		local names = part.names or {}
+		-- Its names, up to its cap; exactly one over shows that one instead of "and 1 more".
+		local names, cap = part.names or {}, part.cap or ARRIVAL_CAP
+		if #names == cap + 1 then
+			cap = cap + 1
+		end
+		local shownNames, more = {}, nil
 		for index, name in ipairs(names) do
-			if index > MAX_ARRIVAL_NAMES then
-				table.insert(lines, { text = string.format("|cff999999and %d more|r", #names - MAX_ARRIVAL_NAMES), onClick = part.onClick })
+			if index > cap then
+				more = string.format("and %d more: click to see them all", #names - cap)
 				break
 			end
+			table.insert(shownNames, name)
+		end
+		-- Original: one list; Cards: a column each.
+		table.insert(lines, { text = part.title, header = true, icon = part.icon, atlas = part.atlas, iconColor = part.iconColor,
+			onClick = part.onClick })
+		for _, name in ipairs(shownNames) do
 			table.insert(lines, { text = name, onClick = part.onClick })
 		end
+		if more then
+			table.insert(lines, { text = "|cff999999" .. more .. "|r", onClick = part.onClick })
+		end
+		table.insert(sections, { title = part.title, icon = part.icon, atlas = part.atlas, iconColor = part.iconColor,
+			names = shownNames, more = more, onClick = part.onClick })
 		table.insert(clicks, part.onClick)
 	end
 	toast.Show({
@@ -1054,8 +1187,10 @@ function arrival.Flush()
 		text = table.concat(zones, " · "), -- the headline
 		textFont = "GameFontNormalHuge",
 		lines = lines,
-		duration = 6 + math.min(4, #lines * 0.5), -- a longer list stays a little longer
-		-- Clicking the message opens all of it (a line opens just what it's about).
+		sections = sections,
+		-- A longer list stays a little longer.
+		duration = math.min(toast.DefaultDuration() + #lines * ARRIVAL_SECONDS_PER_LINE, ARRIVAL_MAX_SECONDS),
+		-- Clicking the message opens all of it (a section opens just what it's about).
 		onClick = function()
 			for _, onClick in ipairs(clicks) do
 				onClick()
