@@ -12,6 +12,8 @@ local _, ns = ...
 --     tag,                        where it's from, small at the top right ("NPC · Say", "Trade")
 --     body,                       what was said or what happened (up to 3 lines)
 --     note,                       the player's own note on the notification
+--     meters = { { label, fraction = 0..1, text, color = { r, g, b }? }, ... },  bars (up to 3)
+--                                 under it: a value and how far it is ("Free bag slots ■■□ 3")
 --     duration = seconds,         (default 10); a line along the bottom runs down with it
 --   }
 --
@@ -40,6 +42,8 @@ local MOODS = {
 	warning = { 1, 0.3, 0.25 },
 }
 local TALK_ANIMATION = 60 -- the model's talking animation
+local MAX_METERS = 3
+local METER_HEIGHT = 16
 
 local anchor -- the cards hang under it; it's what Move drags
 local free, shown, queue = {}, {}, {}
@@ -167,6 +171,8 @@ local function CreateCard()
 	frame.note:SetTextColor(unpack(UI.TEXT))
 	frame.note:SetMaxLines(2)
 
+	frame.meters = {}
+
 	-- The time left: a line along the bottom, running down.
 	frame.timer = frame:CreateTexture(nil, "OVERLAY")
 	frame.timer:SetPoint("BOTTOMLEFT", 1, 1)
@@ -185,6 +191,59 @@ local function CreateCard()
 		ShowNext()
 	end)
 	return frame
+end
+
+-- A meter row: label, bar, value text.
+local function Meter(frame, index)
+	local meter = frame.meters[index]
+	if not meter then
+		meter = CreateFrame("Frame", nil, frame)
+		meter:SetHeight(METER_HEIGHT)
+		meter.label = meter:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		meter.label:SetPoint("LEFT")
+		meter.label:SetWidth(110)
+		meter.label:SetJustifyH("LEFT")
+		meter.label:SetWordWrap(false)
+		meter.value = meter:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		meter.value:SetPoint("RIGHT")
+		meter.value:SetWidth(54)
+		meter.value:SetJustifyH("RIGHT")
+		local track = meter:CreateTexture(nil, "BACKGROUND")
+		track:SetPoint("LEFT", 114, 0)
+		track:SetPoint("RIGHT", -58, 0)
+		track:SetHeight(6)
+		track:SetColorTexture(1, 1, 1, 0.08)
+		meter.track = track
+		meter.fill = meter:CreateTexture(nil, "ARTWORK")
+		meter.fill:SetPoint("LEFT", track, "LEFT")
+		meter.fill:SetHeight(6)
+		frame.meters[index] = meter
+	end
+	return meter
+end
+
+-- The meters under `above`; returns how tall they are.
+local function ShowMeters(frame, meters, above)
+	for _, meter in ipairs(frame.meters) do
+		meter:Hide()
+	end
+	local height, previous = 0, above
+	for index = 1, math.min(#meters, MAX_METERS) do
+		local spec, meter = meters[index], Meter(frame, index)
+		meter:ClearAllPoints()
+		meter:SetPoint("TOPLEFT", previous, "BOTTOMLEFT", 0, index == 1 and -6 or -2)
+		meter:SetPoint("RIGHT", frame, "RIGHT", -PAD, 0)
+		meter.label:SetText(spec.label or "")
+		meter.value:SetText(spec.text or "")
+		local color = spec.color or UI.ACCENT
+		meter.fill:SetColorTexture(color[1], color[2], color[3], 0.9)
+		local width = (WIDTH - 2 * PAD - PICTURE - 15) - 114 - 58
+		meter.fill:SetWidth(math.max(width * math.min(math.max(spec.fraction or 0, 0), 1), 0.01))
+		meter:Show()
+		height = height + METER_HEIGHT + (index == 1 and 6 or 2)
+		previous = meter
+	end
+	return height
 end
 
 local function Display(spec)
@@ -220,10 +279,12 @@ local function Display(spec)
 	frame.note:SetText(spec.note or "")
 	frame.note:SetShown(spec.note ~= nil)
 
-	-- As tall as its text, and at least as tall as the picture.
+	-- As tall as its text and meters, and at least as tall as the picture.
+	local last = spec.note and frame.note or spec.body and frame.body or frame.title
 	local textHeight = frame.title:GetStringHeight()
 		+ (spec.body and 5 + frame.body:GetStringHeight() or 0)
 		+ (spec.note and 5 + frame.note:GetStringHeight() or 0)
+		+ ShowMeters(frame, spec.meters or {}, last)
 	frame:SetHeight(math.max(PICTURE + 2 * PAD - 4, textHeight + 2 * PAD + 2))
 
 	frame.duration = spec.duration or DEFAULT_DURATION

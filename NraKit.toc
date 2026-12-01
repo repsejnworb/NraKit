@@ -53,6 +53,9 @@ Modules\UnitScanner.lua
 Modules\Notify.lua
 Modules\NotifyCard.lua
 Modules\NotifyChat.lua
+Modules\NotifyValue.lua
+Modules\NotifyAura.lua
+Modules\NotifyEvent.lua
 Modules\NotifyWindow.lua
 Modules\PlayerNotes.lua
 Modules\PlayerNotesWindow.lua

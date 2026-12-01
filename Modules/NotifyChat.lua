@@ -171,12 +171,31 @@ local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, ch
 	return what
 end
 
+-- The start of a game message up to its "%s", for matching ("You have been outbid on").
+local function Before(format, fallback)
+	local start = type(format) == "string" and format:match("^(.-)%s*%%s")
+	return start ~= nil and start ~= "" and start or fallback
+end
+
+-- Ready-made ones for the game's own (System) messages: picking one fills in the form.
+local EXAMPLES = {
+	{ label = "Auction Sold", text = Before(ERR_AUCTION_SOLD_S, "A buyer has been found for your auction of") },
+	{ label = "Outbid", text = Before(ERR_AUCTION_OUTBID_S, "You have been outbid on") },
+	{ label = "Friend Online", text = "has come online" },
+}
+for _, example in ipairs(EXAMPLES) do
+	example.channels = { system = true }
+end
+
 notify.RegisterType({
 	key = "chat",
 	name = "Chat Message",
 	order = 1,
+	tip = "An NPC or player says something, or some words come up in chat (the game's own yellow System lines too).",
 	channels = CHANNELS,
 	fields = {
+		{ key = "examples", kind = "examples", label = "Examples", choices = EXAMPLES,
+			hint = "The game's own messages" },
 		{ key = "from", kind = "text", label = "From", hint = "An NPC or player; empty for anyone", target = true },
 		{ key = "text", kind = "text", label = "Contains", hint = "Words in the message; empty for anything" },
 		{ key = "channels", kind = "chips", label = "In", choices = CHANNELS },

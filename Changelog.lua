@@ -24,13 +24,13 @@ local _, ns = ...
 ns.changelog = {
 	{ version = "Unreleased", entries = {
 		{ "new", title = "Notify", module = "notify",
-			"An alert when **something happens**: an NPC or player says something, or some words come up in chat.",
+			"An alert when **something happens** that you asked about: an NPC speaks, bags nearly full, a buff runs out, you land.",
 			points = {
-				"Who it's from, what the message **contains**, or both, in the chat you pick: NPCs, whispers, guild, Trade and more.",
-				"**Once** (then it waits in **Done**, to re-arm) or **every time**, at most as often as you pick.",
-				"**Only when** you want: while AFK, in or out of combat, resting, in a group, mounted. Or only in a zone or on one character.",
-				"Each can have a note of your own and its own sound.",
-				"A **card** at the top of the screen with the **NPC's face, talking**, who it is and what they said.",
+				"**Chat:** who it's from, what it contains, in the chat you pick (Trade, whispers, the game's own lines).",
+				"**Value:** health, mana, bag slots, durability, gold, level, reputation... at least or at most an amount.",
+				"**Buff or Debuff** gained, gone or running out; **Event:** landed, attacked, died, looted, quest done, cooldown ready.",
+				"**Only when** you want (while AFK, out of combat...), **once** or **every time**, with your note and its own sound.",
+				"A **card** at the top of the screen with the **NPC's face, talking**, what happened and meters for values.",
 			},
 			tip = "Waiting for an NPC to speak? Target them and type /nra notify from." },
 		{ "improved", title = "Windows", "Only the **tabs of features you've turned on** show, on a **second row** when they don't fit." },

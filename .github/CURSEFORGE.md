@@ -62,7 +62,11 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - **Unit Scanner**: an alert when a mob or player from your list shows up
-  - **Notify**: an alert when an NPC or player says something, or a word comes up in chat
+  - **Notify**
+    - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
+    - Alerts for values: bags nearly full, health and mana back, low durability
+    - Buffs running out, landing, being attacked, loot, quests and cooldowns
+    - A card with the NPC's face, your note and its own sound
 - **Social**
   - **Player Notes**
     - Labels, tags, stars and dated notes on players
@@ -368,14 +372,15 @@ Get alerted when a **mob or player from your own list** shows up.
 - With **Player Notes**, it also alerts you when a player you've labelled **Kill on sight** shows up (optional, on by default).
 
 ### Notify
-Get alerted when **something happens**: an NPC or player says something, or some words come up in chat. Like an NPC starting the patrol you're waiting for, or someone in Trade saying "LF tank".
-- Each notification is **who it's from**, **what the message contains**, or both, in the chat you pick: NPCs, whispers, say and yell, party and raid, guild, channels (Trade, LookingForGroup...) and system messages.
-- **Once or every time:** one that fires once moves to **Done** with what was said; **Re-arm** it to wait again. Every time waits a time you pick (10 seconds to an hour) before firing again, so spammers don't keep alerting.
-- **Only when** you want: while AFK, in or out of combat, resting, in a group or solo, mounted, on a flight path. "Any whisper, but only while I'm AFK."
-- Optionally **only in a zone** and **only on one character**, with a **note** of your own and **its own sound**.
-- A **card** at the top of the screen (movable): an **NPC's face, talking**, or a player's class icon, who it is, where it was said and what they said (right-click or its X dismisses it). Plus a sound, a chat line and a flashing taskbar icon, each optional.
+Get alerted when **something happens** that you asked about: an NPC speaks, your bags are nearly full, your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.
+- **Chat Message:** who it's from, what it contains, both or neither ("any whisper"), in the chat you pick, the game's own System lines too (ready-made: Auction Sold, Outbid, Friend Online).
+- **Value:** health, mana, free bag slots, durability, gold, an item count, level, XP, rested XP, a reputation or a profession is **at least** or **at most** an amount. Up to three lines at once: health **and** mana full is "rested up".
+- **Buff or Debuff:** one on you, or your weapon's enchant (a fishing lure), is **gained**, **gone** or **running out**.
+- **Event:** you **landed**, **entered combat**, **died**, **looted** something (by name or quality), a **quest objective** is done or a **quest is ready**, you **entered a zone**, or a **cooldown is ready** (Hearthstone).
+- **Only when** you want: while AFK, in or out of combat, resting, in a group or solo, mounted, on a flight path. Also only in a zone or on one character.
+- **Once** (then it waits in **Done**, to re-arm) or **every time**. Something that's true fires when it **becomes** true, optionally only after it has stayed true for a few seconds.
+- A **card** at the top of the screen (movable): an **NPC's face, talking**, a class icon or the buff or item, what happened, **meters** for values and your **note** (right-click or its X dismisses it). Plus **its own sound**, a chat line and a flashing taskbar icon, each optional.
 - **/nra notify** opens the list. Quick adds: target an NPC and type **/nra notify from**, or **/nra notify text &lt;words&gt;**.
-- An NPC's say only reaches players close to it; a yell reaches the whole zone.
 
 ## Social
 

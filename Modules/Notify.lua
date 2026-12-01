@@ -12,18 +12,26 @@ local _, ns = ...
 --     zone = "Elwynn Forest"?, character = "Firstname Surname"?,
 --     done = true?, firedAt = time()?, fired = "what fired it"?, ...the trigger's own fields }
 --
--- Triggers are plug-ins (NotifyChat.lua is the first): notify.RegisterType{
---   key, name, order,
---   fields = { { key, kind = "text" | "chips", label, hint, choices, button }, ... }  (the editor)
+-- Triggers are plug-ins (NotifyChat, NotifyValue, NotifyAura, NotifyEvent): notify.RegisterType{
+--   key, name, order, tip,
+--   fields = { { key, kind, label, hint, ... }, ... }   the editor (see NotifyWindow.lua)
 --   Defaults(rule)                fills a new rule's fields
 --   Validate(rule) -> message?    what's missing, or nil
 --   Events(rule) -> { event, ... } what it listens to
---   Check(rule, event, ...) -> what   it fired (nil: it didn't): { who = "Private Thorsen",
---                                     heading = "Private Thorsen says" (the chat line), message,
---                                     color = { r, g, b }? (the message's), and for the card:
---                                     mood?, tag?, npcID?, icon?, iconCoords?, whoColor? }
+--   Ticks(rule) -> bool?          also looked at twice a second (time passing: a buff running out)
 --   Describe(rule) -> text, where?               the list's two lines
--- }
+--  An event trigger (something happened: a message, landing) has
+--   Check(rule, event, ...) -> what   it happened (nil: it didn't; event "NRAKIT_TICK" on ticks).
+--   It runs on every one of its events (to keep track, e.g. of being on a flight), and fires
+--   only while the zone and conditions hold.
+--  A state trigger (state = true: something is true, like bags nearly full) has
+--   Test(rule) -> true | false | nil (can't tell now: secret, not loaded), what
+--   It fires when it becomes true (with the zone and conditions, and for at least rule.hold
+--   seconds), not again until it has been false; true when it starts watching (logging in,
+--   just saved) counts as already seen.
+--  what = { who (the card's title), heading? (the chat line's, else who), message? (said:
+--   quoted), body? (what happened), color? (the message's), mood?, tag?, npcID?, icon?,
+--   iconCoords?, whoColor?, meters? (see NotifyCard.lua) }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
 -- While the module is off, /nra notify opens a window that says so (with a button to turn it
 -- on); quick adds still add, and open it.
@@ -32,7 +40,7 @@ local module = {
 	key = "notify",
 	section = "Trackers & Reminders",
 	name = "Notify",
-	description = "Alerts you when something happens: an NPC or player says something, or a word comes up in chat. Each notification fires once (then waits in Done to be re-armed) or every time. /nra notify opens the list.",
+	description = "Alerts you when something happens that you asked about: an NPC or player says something, a value is reached (bags nearly full, health and mana back), a buff runs out, you land, something attacks you, a loot, a quest done, a cooldown ready. Each fires once (then waits in Done to be re-armed) or every time, only when you want (while AFK...). /nra notify opens the list.",
 	default = false,
 	options = {
 		{
@@ -78,8 +86,15 @@ ns:RegisterDebug("notify", "Notify: what each notification checked and why it fi
 
 local types, typeOrder = {}, {}
 local byEvent = {} -- event -> { rule, ... } (armed rules for this character)
+local stateRules = {} -- the armed state rules
+local tickRules = {} -- the armed rules looked at twice a second
+local states = {} -- rule id -> { on = bool, since = GetTime(), seen = bool } (state rules)
 local lastAlert = {} -- rule id -> GetTime() of its last alert
 local eventFrame = CreateFrame("Frame")
+local ticker = CreateFrame("Frame")
+ticker:Hide()
+local TICK = 0.5
+local Evaluate
 
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -192,7 +207,11 @@ local function Rebuild()
 		eventFrame:UnregisterEvent(event)
 	end
 	wipe(byEvent)
+	wipe(stateRules)
+	wipe(tickRules)
+	eventFrame:UnregisterEvent("PLAYER_ENTERING_WORLD")
 	if not ns:IsModuleEnabled(module.key) then
+		ticker:Hide()
 		ns:Debug("notify", "Notify is off: listening to nothing")
 		return
 	end
@@ -206,8 +225,22 @@ local function Rebuild()
 				end
 				table.insert(byEvent[event], rule)
 			end
+			if triggerType.state then
+				table.insert(stateRules, rule)
+			end
+			if triggerType.Ticks and triggerType.Ticks(rule) then
+				table.insert(tickRules, rule)
+			end
 		end
 	end
+	-- State rules look again when you enter the world (what's true then counts as seen).
+	if #stateRules > 0 then
+		eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+	end
+	for _, rule in ipairs(stateRules) do
+		Evaluate(rule)
+	end
+	ticker:SetShown(#tickRules > 0 or ticker:IsShown())
 	local count = 0
 	for _ in pairs(byEvent) do
 		count = count + 1
@@ -264,12 +297,18 @@ local function Alert(rule, what)
 			title = what.who,
 			titleColor = what.whoColor,
 			tag = what.tag,
-			body = what.message and Quote(what),
+			body = what.message and Quote(what) or what.body,
+			meters = what.meters,
 			note = rule.note,
 		})
 	end
 	if ns:GetOption("notifyChat") then
-		local line = "|cffffd100" .. what.heading .. ":|r " .. Hex(what.color or { 1, 1, 1 }) .. (what.message or "") .. "|r"
+		local line = "|cffffd100" .. (what.heading or what.who) .. "|r"
+		if what.message then
+			line = line .. ": " .. Hex(what.color or { 1, 1, 1 }) .. what.message .. "|r"
+		elseif what.body then
+			line = line .. ": " .. what.body
+		end
 		if rule.once then
 			line = line .. " |cff808080(moved to Done)|r"
 		end
@@ -289,7 +328,8 @@ local function Fire(rule, what)
 	end
 	lastAlert[rule.id] = now
 	rule.firedAt = time()
-	rule.fired = what.who .. ": " .. (what.message or "")
+	local detail = what.message or what.body
+	rule.fired = detail and (what.who .. ": " .. detail) or what.who
 	if rule.once then
 		rule.done = true
 	end
@@ -298,7 +338,80 @@ local function Fire(rule, what)
 	Changed()
 end
 
+-- Whether the rule's zone and conditions hold now (logging why not).
+local function Holds(rule)
+	if rule.zone and not InZone(rule.zone) then
+		ns:Debug("notify", "rule %s: not in %s", tostring(rule.id), rule.zone)
+		return false
+	end
+	local met, failed = ConditionsMet(rule)
+	if not met then
+		ns:Debug("notify", "rule %s: not %s", tostring(rule.id), notify.ConditionLabel(failed, rule.conditions[failed]))
+	end
+	return met
+end
+
+-- A state rule: fires when its test (with the zone and conditions) becomes true and has
+-- stayed true for rule.hold seconds; then not again until it has been false.
+function Evaluate(rule)
+	if rule.done then
+		return
+	end
+	local ok, what = types[rule.type].Test(rule)
+	if ok == nil then
+		return -- can't tell now: what we knew stands
+	end
+	ok = ok and Holds(rule)
+	local state = states[rule.id]
+	if not state then
+		states[rule.id] = { on = ok, seen = ok } -- true already when we start: seen
+		ns:Debug("notify", "rule %s starts %s", tostring(rule.id), ok and "true (seen)" or "false")
+		return
+	end
+	if not ok then
+		state.on, state.seen = false, false
+		return
+	end
+	if not state.on then
+		state.on, state.since, state.seen = true, GetTime(), false
+	end
+	if state.seen then
+		return
+	end
+	if GetTime() - state.since >= (rule.hold or 0) then
+		state.seen = true
+		Fire(rule, what)
+	else
+		ticker:Show() -- to fire once it has held long enough
+	end
+end
+
+-- One rule, one event: a state rule looks again, an event rule checks it.
+local function Dispatch(rule, event, ...)
+	if rule.done then
+		return
+	end
+	local triggerType = types[rule.type]
+	if triggerType.state then
+		-- Unit events come for every unit; only yours matter.
+		if event:sub(1, 5) == "UNIT_" and (...) ~= "player" then
+			return
+		end
+		Evaluate(rule)
+	else
+		local what = triggerType.Check(rule, event, ...)
+		if what and Holds(rule) then
+			Fire(rule, what)
+		end
+	end
+end
+
 eventFrame:SetScript("OnEvent", function(_, event, ...)
+	if event == "PLAYER_ENTERING_WORLD" then
+		for _, rule in ipairs({ unpack(stateRules) }) do
+			Evaluate(rule)
+		end
+	end
 	local rules = byEvent[event]
 	if not rules then
 		return
@@ -306,17 +419,32 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	ns:Debug("notify", "%s: %d to check", event, #rules)
 	-- A copy: a once rule firing changes the lists.
 	for _, rule in ipairs({ unpack(rules) }) do
-		local met, failed = ConditionsMet(rule)
-		if rule.zone and not InZone(rule.zone) then
-			ns:Debug("notify", "rule %s: not in %s", tostring(rule.id), rule.zone)
-		elseif not met then
-			ns:Debug("notify", "rule %s: not %s", tostring(rule.id), notify.ConditionLabel(failed, rule.conditions[failed]))
-		elseif not rule.done then
-			local what = types[rule.type].Check(rule, event, ...)
-			if what then
-				Fire(rule, what)
-			end
+		Dispatch(rule, event, ...)
+	end
+end)
+
+-- Twice a second while anything needs time to pass: rules that tick, and state rules waiting
+-- to have held long enough.
+local sinceTick = 0
+ticker:SetScript("OnUpdate", function(self, elapsed)
+	sinceTick = sinceTick + elapsed
+	if sinceTick < TICK then
+		return
+	end
+	sinceTick = 0
+	for _, rule in ipairs({ unpack(tickRules) }) do
+		Dispatch(rule, "NRAKIT_TICK")
+	end
+	local waiting = false
+	for _, rule in ipairs({ unpack(stateRules) }) do
+		local state = states[rule.id]
+		if state and state.on and not state.seen then
+			Evaluate(rule)
+			waiting = waiting or (states[rule.id] and states[rule.id].on and not states[rule.id].seen)
 		end
+	end
+	if #tickRules == 0 and not waiting then
+		self:Hide()
 	end
 end)
 
@@ -357,6 +485,7 @@ function notify.Replace(id, edited)
 	if index then
 		edited.id, edited.done = id, nil
 		notify.Rules()[index] = edited
+		states[id] = nil
 		Changed()
 	end
 end
@@ -365,7 +494,7 @@ function notify.Remove(id)
 	local _, index = notify.Find(id)
 	if index then
 		table.remove(notify.Rules(), index)
-		lastAlert[id] = nil
+		lastAlert[id], states[id] = nil, nil
 		Changed()
 	end
 end
@@ -374,7 +503,7 @@ end
 function notify.Rearm(id)
 	local rule = notify.Find(id)
 	if rule then
-		rule.done = nil
+		rule.done, states[id] = nil, nil
 		Changed()
 	end
 end

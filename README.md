@@ -68,7 +68,11 @@ Grouped as in the NraKit window.
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
-  - [Notify](#notify): an alert when an NPC or player says something, or a word comes up in chat
+  - [Notify](#notify)
+    - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
+    - Alerts for values: bags nearly full, health and mana back, low durability
+    - Buffs running out, landing, being attacked, loot, quests and cooldowns
+    - A card with the NPC's face, your note and its own sound
 - **Social**
   - [Player Notes](#player-notes)
     - Labels, tags, stars and dated notes on players
@@ -640,29 +644,41 @@ Alerts you when a **mob or player from your list** shows up.
 
 #### Notify
 
-Alerts you when **something happens**: an NPC or player says something, or some words come up in
-chat. For example, when an NPC starts the patrol you're waiting for, or someone in Trade says "LF tank".
+Alerts you when **something happens** that you asked about: an NPC speaks, your bags are nearly full,
+your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.
 
-- **Each notification** is who it's from (an NPC or a player), what the message contains, or both,
-  and which chat to watch: NPCs, whispers, say and yell, party and raid, guild, channels (Trade,
-  LookingForGroup...) and system messages.
-- **Once or every time:** a notification that fires once moves to **Done**, with when it fired and
-  what was said; **Re-arm** it to wait again. One that fires every time waits a time you pick (10
-  seconds to an hour) before it can fire again, so a spammer doesn't keep alerting.
-- **Only when** you want: while AFK (or not), in or out of combat, resting, in a group or solo, mounted,
-  on a flight path. "Any whisper, but only while I'm AFK."
-- Optionally **only in a zone** (or subzone) and **only on one character**, with a **note** of your
-  own on the alert ("follow him to the farm") and **its own sound** (or the default one).
-- **How it alerts:** a **card** at the top of the screen (move it with Move Alerts): an NPC's face,
-  talking, or a player's class icon, who it is, where it was said ("NPC · Say", "Trade") and what
-  they said in that chat's colour. Right-click it or click its X to dismiss it. Also a sound, a chat
+- **Triggers:**
+  - **Chat Message:** who it's from (an NPC or a player), what it contains, both, or neither ("any
+    whisper"), in the chat you pick: NPCs, whispers, say and yell, party and raid, guild, channels
+    (Trade, LookingForGroup...) and the game's own System lines. Ready-made: Auction Sold, Outbid,
+    Friend Online.
+  - **Value:** a number about you is **at least** or **at most** an amount: health %, mana or power %,
+    free bag slots, lowest durability %, gold, a count of an item, level, XP %, rested XP %, a
+    reputation's standing, a profession's skill. Up to three lines that must all be true: health at
+    least 100% **and** mana at least 100% is "rested up".
+  - **Buff or Debuff:** one on you (by name), or your weapon's enchant (a fishing lure), is **gained**,
+    **gone** or **running out** (under 30 seconds to 5 minutes left).
+  - **Event:** you **landed** (a flight path ended), **entered combat**, **died**, **looted** an item (by
+    name, or a quality and up), a **quest objective** is done, a **quest is ready** to turn in, you
+    **entered a zone**, or a spell or item's **cooldown is ready** (Hearthstone, a profession's).
+- **Only when** you want: while AFK (or not), in or out of combat, resting, in a group or solo,
+  mounted, on a flight path. Also **only in a zone** (or subzone) and **only on one character**.
+- **How it fires:** **once** (it then moves to **Done** with when and what fired it; **Re-arm** it to
+  wait again), or **every time** with a wait you pick (10 seconds to an hour). Something that's true
+  (a value, a buff) fires when it **becomes** true, again only once it's been false, and optionally
+  only after it has stayed true **for at least** a few seconds. What's already true when you log in
+  or save it doesn't fire.
+- **The alert:** a **card** at the top of the screen (move it with Move Alerts): an NPC's face,
+  talking, a player's class icon or what it's about (the buff, the item), the title, where it's from,
+  what was said or happened, **meters** for values, and your **note** ("follow him to the farm").
+  Right-click it or click its X to dismiss it. Also **its own sound** (or the default one), a chat
   line and a taskbar flash, each optional.
 - `/nra notify` opens the list. Quick adds: target an NPC and type `/nra notify from` (or
   `/nra notify from <name>`), or `/nra notify text <words>`; also `/nra notify list` and
   `/nra notify remove <#>`.
 - Names and text match in any case and spacing. An NPC's say only reaches players close to it; a
-  yell reaches the whole zone. In instances the game hides some chat from addons, so those messages
-  can't fire a notification.
+  yell reaches the whole zone. Some things are hidden from addons in combat or in instances (chat
+  there, health and buffs in combat): those wait until they can be read.
 
 [Back to the overview](#features-at-a-glance)
 
