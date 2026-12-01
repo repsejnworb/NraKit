@@ -297,6 +297,18 @@ function RenderForm()
 		{ "All", not draft.character, function() draft.character = nil end },
 		{ "Only " .. me, draft.character ~= nil, function() draft.character = me end },
 	}, y)
+	y = y - FIELD_GAP - 8
+
+	FieldLabel(form, "Note", y)
+	local noteBox = TextBox(form, "note", 300)
+	noteBox:SetPoint("TOPLEFT", form, "TOPLEFT", PAD + LABEL_WIDTH + 6, y)
+	Hint(form, "Shown on the alert, e.g. why you wanted to know", noteBox)
+	y = y - FIELD_GAP
+
+	FieldLabel(form, "Sound", y)
+	form.sound:ClearAllPoints()
+	form.sound:SetPoint("TOPLEFT", form, "TOPLEFT", PAD + LABEL_WIDTH, y)
+	form.sound:Refresh()
 end
 
 ------------------------------------------------------------------------------
@@ -491,6 +503,23 @@ local function CreateWindow()
 	form.title = MakeLabel(form, "", "GameFontNormalLarge")
 	form.title:SetPoint("TOPLEFT", PAD + 4, -PAD - 2)
 	form.title:SetTextColor(unpack(UI.ACCENT))
+	-- Its own sound, or Default (the one in Notify's options).
+	form.sound = UI.CreateSoundSelect(form, {
+		width = 220,
+		get = function()
+			return draft and draft.sound or "default"
+		end,
+		set = function(value)
+			draft.sound = value ~= "default" and value or nil
+			ns.sounds.Play(value == "default" and ns:GetValue("notifySoundChoice") or value)
+		end,
+		defaultLabel = function()
+			return "Default (" .. ns.sounds.Label(ns:GetValue("notifySoundChoice") or "kit:RAID_WARNING") .. ")"
+		end,
+		resolveDefault = function()
+			return ns:GetValue("notifySoundChoice") or "kit:RAID_WARNING"
+		end,
+	})
 	form.error = MakeLabel(form, "", "GameFontNormal")
 	form.error:SetTextColor(1, 0.3, 0.3)
 	form.error:SetPoint("BOTTOMLEFT", PAD + 4, PAD + 6)

@@ -22,9 +22,24 @@ return {
 			notify.Changed()
 			wipe(wow.printed)
 		end
-		local function Say(event, text, sender)
+		local THORSEN_GUID = "Creature-0-1-0-12-6732-0000"
+		-- A chat event: text, sender, ..., the sender's GUID (12th).
+		local function Say(event, text, sender, guid)
 			wipe(wow.printed)
-			wow.fire(event, text, sender)
+			wow.fire(event, text, sender, nil, nil, nil, nil, nil, nil, nil, nil, nil, guid)
+		end
+		-- The cards showing, and the text of a card's part.
+		local function Cards()
+			return notify.card.Shown()
+		end
+		local function Text(card, part)
+			return rawget(rawget(card, part), "text")
+		end
+		-- Hides every card, and the ones waiting their turn.
+		local function ClearCards()
+			while #Cards() > 0 do
+				Cards()[1]:Hide()
+			end
 		end
 		local function Box(key)
 			return wow.findAll(function(frame)
@@ -47,15 +62,12 @@ return {
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
 			t.ok(rule.done, "he spoke: done")
 			t.ok(Printed("Private Thorsen says"), "the alert in chat")
-			local heading = wow.findAll(function(frame)
-				return frame.text == "Private Thorsen says" and wow.visible(frame)
-			end)[1]
-			t.ok(heading, "on screen: who said it")
-			local toast = heading and rawget(rawget(heading, "parent"), "parent")
-			t.ok(toast and rawget(toast, "onClick") == nil, "not clickable")
-			t.ok(#wow.findAll(function(frame)
-				return type(frame.text) == "string" and frame.text:find("\"Time for my patrol. I'll be back shortly.\"", 1, true) ~= nil
-			end) > 0, "and what he said, in quotes")
+			local card = Cards()[1]
+			t.ok(card, "a card")
+			t.equal(Text(card, "title"), "Private Thorsen", "who")
+			t.equal(Text(card, "tag"), "NPC · Say", "where")
+			t.ok(Text(card, "body"):find("\"Time for my patrol. I'll be back shortly.\"", 1, true), "what he said, in quotes")
+			ClearCards()
 			t.ok(rule.fired:find("Time for my patrol. I'll be back", 1, true), "Done keeps what he said")
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
 			t.equal(#wow.printed, 0, "done: not again")
@@ -106,11 +118,100 @@ return {
 			t.ok(Printed("Nra Brown"), "fired")
 		end)
 
-		t.test("a long message is cut short on screen, whole in chat", function()
-			local long = string.rep("word ", 30)
-			local quoted = notify.Quote({ message = long })
-			t.ok(#quoted < 80, "short on screen")
-			t.ok(quoted:find("...\"", 1, true), "ends in ...")
+		t.test("the card: an NPC's portrait, your note; it stays while hovered, then goes", function()
+			Clear()
+			ClearCards()
+			local rule = notify.New("chat")
+			rule.from, rule.note = "Private Thorsen", "Follow him to the farm"
+			notify.Add(rule)
+			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen", THORSEN_GUID)
+			local card = Cards()[1]
+			t.equal(rawget(card, "model").shown, true, "a portrait")
+			t.equal(Text(card, "note"), "Follow him to the farm", "the note")
+			rawset(card, "mouseOver", true)
+			for _ = 1, 15 do
+				wow.advance(1)
+			end
+			t.ok(card:IsShown(), "hovered: stays")
+			rawset(card, "mouseOver", false)
+			for _ = 1, 3 do
+				wow.advance(1)
+			end
+			t.ok(not card:IsShown(), "then goes")
+		end)
+
+		t.test("cards: three at once, more wait their turn", function()
+			Clear()
+			ClearCards()
+			local rule = notify.New("chat")
+			rule.text, rule.once, rule.cooldown = "wts", false, 0
+			notify.Add(rule)
+			for index = 1, 4 do
+				Say("CHAT_MSG_CHANNEL", "WTS " .. index, "Seller" .. index)
+			end
+			t.equal(#Cards(), 3, "three")
+			Cards()[1]:Hide()
+			t.equal(#Cards(), 3, "the fourth takes its place")
+			t.equal(Text(Cards()[3], "title"), "Seller4", "the fourth")
+			ClearCards()
+		end)
+
+		t.test("a player's class icon and colour; an NPC's emote names them", function()
+			Clear()
+			ClearCards()
+			CLASS_ICON_TCOORDS = { ROGUE = { 0.5, 0.75, 0, 0.25 } }
+			RAID_CLASS_COLORS = { ROGUE = { r = 1, g = 0.96, b = 0.41 } }
+			GetPlayerInfoByGUID = function()
+				return "Rogue", "ROGUE"
+			end
+			local rule = notify.New("chat")
+			rule.text, rule.once = "lf tank", false
+			notify.Add(rule)
+			Say("CHAT_MSG_CHANNEL", "LF tank", "Kel-Thar", "Player-1-0ABC")
+			local card = Cards()[1]
+			t.equal(rawget(card, "model").shown, false, "no portrait")
+			t.equal(rawget(card, "icon"):GetTexture(), "Interface\\TargetingFrame\\UI-Classes-Circles", "their class icon")
+			ClearCards()
+
+			Clear()
+			local emote = notify.New("chat")
+			emote.text = "run away"
+			notify.Add(emote)
+			Say("CHAT_MSG_MONSTER_EMOTE", "%s attempts to run away in fear!", "Kobold Vermin", "Creature-0-1-0-12-6-0000")
+			t.ok(emote.fired:find("Kobold Vermin attempts to run away", 1, true), "%s is who")
+			ClearCards()
+		end)
+
+		t.test("its own sound, or the default (only while that's on)", function()
+			Clear()
+			ClearCards()
+			local rule = notify.New("chat")
+			rule.text, rule.once, rule.cooldown = "ding", false, 0
+			notify.Add(rule)
+			NraKitDB.notifySound = false
+			wipe(wow.played)
+			Say("CHAT_MSG_SAY", "ding", "Bob")
+			t.equal(#wow.played, 0, "default sound off: quiet")
+			rule.sound = "kit:READY_CHECK"
+			Say("CHAT_MSG_SAY", "ding", "Bob")
+			t.equal(#wow.played, 1, "its own sound plays anyway")
+			rule.sound = "none"
+			NraKitDB.notifySound = true
+			wipe(wow.played)
+			Say("CHAT_MSG_SAY", "ding", "Bob")
+			t.equal(#wow.played, 0, "None: quiet")
+			ClearCards()
+		end)
+
+		t.test("Move: drag the alerts somewhere else", function()
+			notify.card.Move()
+			local mover = wow.findAll(function(frame)
+				return frame.scripts.OnDragStop ~= nil and wow.visible(frame) and rawget(frame, "parent") == NraKitNotifyCardAnchor
+			end)[1]
+			t.ok(mover, "shown")
+			mover.scripts.OnDragStop(mover)
+			t.ok(NraKitDB.notifyCardPosition, "saved")
+			t.ok(wow.click("Done"), "Done")
 		end)
 
 		t.test("every time: not again within its cooldown", function()

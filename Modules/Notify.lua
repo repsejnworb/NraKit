@@ -7,6 +7,7 @@ local _, ns = ...
 --
 -- Rules live in NraKitDB.notifyRules (account-wide), oldest first:
 --   { id, type = "chat", once = true, cooldown = seconds? (every time; default 60),
+--     sound = "kit:..." | "none" | nil (nil: the sound in Notify's options), note = "..."?,
 --     zone = "Elwynn Forest"?, character = "Firstname Surname"?,
 --     done = true?, firedAt = time()?, fired = "what fired it"?, ...the trigger's own fields }
 --
@@ -17,7 +18,9 @@ local _, ns = ...
 --   Validate(rule) -> message?    what's missing, or nil
 --   Events(rule) -> { event, ... } what it listens to
 --   Check(rule, event, ...) -> what   it fired (nil: it didn't): { who = "Private Thorsen",
---                                     heading = "Private Thorsen says", message, color = { r, g, b }? }
+--                                     heading = "Private Thorsen says" (the chat line), message,
+--                                     color = { r, g, b }? (the message's), and for the card:
+--                                     mood?, tag?, npcID?, icon?, iconCoords?, whoColor? }
 --   Describe(rule) -> text, where?               the list's two lines
 -- }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
@@ -35,7 +38,7 @@ local module = {
 			key = "notifySound",
 			header = "Alerts",
 			name = "Play a sound",
-			description = "Play a sound when a notification fires.",
+			description = "Play a sound when a notification fires. A notification can have its own sound instead (in its form), which plays even with this off.",
 			default = true,
 		},
 		{
@@ -43,13 +46,13 @@ local module = {
 			parent = "notifySound",
 			type = "sound",
 			name = "Sound",
-			description = "Which sound to play when a notification fires.",
+			description = "The sound for notifications that don't have their own.",
 			default = "kit:RAID_WARNING",
 		},
 		{
 			key = "notifyScreen",
-			name = "Show on screen",
-			description = "Show who said what in the middle of the screen.",
+			name = "Show a card on screen",
+			description = "Show a card at the top of the screen with who said what (an NPC's face, talking). Move it with the Move Alerts button.",
 			default = true,
 		},
 		{
@@ -181,7 +184,6 @@ local function OpenList()
 	end
 end
 
-local MAX_SHOWN_LENGTH = 60 -- characters of the message on screen (all of it is in chat and Done)
 local DEFAULT_COOLDOWN = 60
 notify.DEFAULT_COOLDOWN = DEFAULT_COOLDOWN
 
@@ -189,31 +191,35 @@ local function Hex(color)
 	return string.format("|cff%02x%02x%02x", color[1] * 255, color[2] * 255, color[3] * 255)
 end
 
--- The message on screen: in quotes, in its chat's colour, cut short if long.
+-- The message on the card: in quotes, in its chat's colour (the card shows up to 3 lines).
 local function Quote(what)
-	local message = what.message or ""
-	if #message > MAX_SHOWN_LENGTH then
-		message = message:sub(1, MAX_SHOWN_LENGTH - 3):gsub("%s*%S*$", "") .. "..."
-	end
-	return Hex(what.color or { 1, 1, 1 }) .. "\"" .. message .. "\"|r"
+	return Hex(what.color or { 1, 1, 1 }) .. "\"" .. (what.message or "") .. "\"|r"
 end
 notify.Quote = Quote
 
--- The alert: sound, message, chat line, taskbar flash (each an option). The message is two
--- lines: who said it, small and gold, then what they said, large, in that chat's colour.
-local function Alert(rule, what)
-	if ns:GetOption("notifySound") then
+-- The sound a notification plays: its own, else the one in Notify's options (if that's on).
+local function PlaySoundFor(rule)
+	if rule.sound and rule.sound ~= "default" then
+		ns.sounds.Play(rule.sound)
+	elseif ns:GetOption("notifySound") then
 		ns.sounds.PlayOption("notifySoundChoice", "kit:RAID_WARNING")
 	end
+end
+
+-- The alert: sound, card, chat line, taskbar flash (each an option).
+local function Alert(rule, what)
+	PlaySoundFor(rule)
 	if ns:GetOption("notifyScreen") then
-		ns.toast.Show({
-			style = "big",
-			heading = what.heading,
-			headingColor = ns.UI.GOLD,
-			text = Quote(what),
-			icon = "Interface\\ChatFrame\\UI-ChatConversationIcon",
-			duration = 10,
-			key = "notify" .. (rule.id or ""),
+		notify.card.Show({
+			mood = what.mood,
+			npcID = what.npcID,
+			icon = what.icon,
+			iconCoords = what.iconCoords,
+			title = what.who,
+			titleColor = what.whoColor,
+			tag = what.tag,
+			body = what.message and Quote(what),
+			note = rule.note,
 		})
 	end
 	if ns:GetOption("notifyChat") then
@@ -377,6 +383,7 @@ local HELP = {
 		"/nra notify from <name> - when that NPC or player says anything (once)",
 		"/nra notify text <words> - when anyone says those words in chat (once)",
 		"/nra notify list - print the list",
+		"/nra notify move - move where the alerts show",
 		"/nra notify remove <#> - remove one (its number in the list)",
 	},
 }
@@ -445,6 +452,8 @@ local function OnSlashCommand(input)
 		AddFromCommand("text", rest)
 	elseif command == "list" then
 		List()
+	elseif command == "move" then
+		notify.card.Move()
 	elseif command == "remove" or command == "rm" or command == "del" then
 		local rule = notify.Rules()[tonumber(rest) or 0]
 		if rule then
@@ -462,8 +471,12 @@ end
 
 -- /nra preview notify: the alert for a made-up notification.
 ns:RegisterPreview("notify", "Notify: the alert when a notification fires (message and sound)", function()
-	Alert({}, { who = "Private Thorsen", heading = "Private Thorsen says", message = "Time for my patrol. I'll be back shortly.",
-		color = { 1, 1, 0.62 } })
+	Alert({ note = "Your own note shows here" }, { who = "Hogger", heading = "Hogger yells", tag = "NPC · Yell", npcID = 448,
+		message = "More bones to gnaw on...", color = { 1, 0.25, 0.25 } })
+end)
+
+ns:AddOptionsButton("notify", "Move Alerts", "Drag where Notify's alert cards show (/nra notify move).", function()
+	notify.card.Move()
 end)
 
 function module:OnInitialize()

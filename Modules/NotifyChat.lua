@@ -31,6 +31,40 @@ local HOW = {
 	GUILD = "in Guild", OFFICER = "in Officer",
 }
 
+-- The card's tag: where it was said.
+local TAGS = {
+	MONSTER_SAY = "NPC · Say", MONSTER_YELL = "NPC · Yell", MONSTER_EMOTE = "NPC · Emote", MONSTER_WHISPER = "NPC · Whisper",
+	RAID_BOSS_EMOTE = "Boss · Emote", RAID_BOSS_WHISPER = "Boss · Whisper",
+	SAY = "Say", YELL = "Yell", EMOTE = "Emote", TEXT_EMOTE = "Emote", WHISPER = "Whisper",
+	PARTY = "Party", PARTY_LEADER = "Party", RAID = "Raid", RAID_LEADER = "Raid", RAID_WARNING = "Raid Warning",
+	INSTANCE_CHAT = "Instance", INSTANCE_CHAT_LEADER = "Instance", GUILD = "Guild", OFFICER = "Officer", SYSTEM = "System",
+}
+local WHISPER_ICON = "Interface\\ChatFrame\\UI-ChatWhisperIcon"
+local SYSTEM_ICON = "Interface\\ChatFrame\\UI-ChatIcon-Blizz"
+local CLASS_ICONS = "Interface\\TargetingFrame\\UI-Classes-Circles"
+
+-- The NPC's ID from the sender's GUID (nil for players, or when it's secret).
+local function NpcID(guid)
+	if type(guid) ~= "string" or IsSecret(guid) then
+		return nil
+	end
+	local unitType, _, _, _, _, npcID = strsplit("-", guid)
+	if unitType == "Creature" or unitType == "Vehicle" then
+		return tonumber(npcID)
+	end
+end
+
+-- A player's class ("WARRIOR") from their GUID, if the game says.
+local function PlayerClass(guid)
+	if type(guid) ~= "string" or IsSecret(guid) or not guid:find("^Player%-") or not GetPlayerInfoByGUID then
+		return nil
+	end
+	local _, class = GetPlayerInfoByGUID(guid)
+	if type(class) == "string" and not IsSecret(class) then
+		return class
+	end
+end
+
 -- The colour that chat has in the chat window.
 local function ChatColor(chatType, channelNumber)
 	local info = type(ChatTypeInfo) == "table" and (ChatTypeInfo[chatType] or (channelNumber and ChatTypeInfo["CHANNEL" .. channelNumber]))
@@ -74,7 +108,7 @@ local function ChannelList(rule)
 	return #labels == #CHANNELS and "all chat" or table.concat(labels, ", ")
 end
 
-local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, channelName)
+local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, channelName, _, _, guid)
 	if IsSecret(text) or IsSecret(sender) then
 		ns:Debug("notify", "%s: secret message or sender, skipped", event)
 		return nil
@@ -100,18 +134,39 @@ local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, ch
 	ns:Debug("notify", "%s from %s matched rule %s", event, sender, tostring(rule.id))
 	local chatType = event:gsub("^CHAT_MSG_", "")
 	local who = sender ~= "" and (sender:gsub("%-", " ")) or "System"
-	local heading = who
+	-- NPC emotes say who with "%s" ("%s attempts to run away in fear!").
+	if chatType:find("^MONSTER_") or chatType:find("^RAID_BOSS_") then
+		plain = plain:gsub("%%s", function()
+			return who
+		end)
+	end
+	local heading, tag = who, TAGS[chatType]
 	if chatType == "CHANNEL" and type(channelName) == "string" and not IsSecret(channelName) and channelName ~= "" then
-		heading = who .. " in " .. channelName:gsub(" %- .*", "") -- "Trade - City": Trade
+		tag = channelName:gsub(" %- .*", "") -- "Trade - City": Trade
+		heading = who .. " in " .. tag
 	elseif HOW[chatType] then
 		heading = who .. " " .. HOW[chatType]
 	end
-	return {
+	local what = {
 		who = who,
 		heading = heading,
+		tag = tag,
 		message = plain,
 		color = ChatColor(chatType, type(channelNumber) == "number" and channelNumber or nil),
+		npcID = NpcID(guid),
 	}
+	-- The picture: an NPC's face; a player's class; else what kind of chat.
+	local class = not what.npcID and PlayerClass(guid)
+	if class and type(CLASS_ICON_TCOORDS) == "table" and CLASS_ICON_TCOORDS[class] then
+		what.icon, what.iconCoords = CLASS_ICONS, CLASS_ICON_TCOORDS[class]
+		local color = type(RAID_CLASS_COLORS) == "table" and RAID_CLASS_COLORS[class]
+		what.whoColor = color and { color.r, color.g, color.b }
+	elseif chatType:find("WHISPER") then
+		what.icon = WHISPER_ICON
+	elseif chatType == "SYSTEM" then
+		what.icon = SYSTEM_ICON
+	end
+	return what
 end
 
 notify.RegisterType({
