@@ -275,37 +275,49 @@ function RefreshTabStrip(frame)
 	for _, button in ipairs(strip.buttons) do
 		button:Hide()
 	end
-	-- Rows start right of "NraKit" and end before the close button.
+	-- Rows start right of "NraKit" and end before the close button. Tabs that don't fit on one
+	-- row are shared out evenly (not a full row and a stray tab).
 	local start = UI.PAD + 2 + frame.title:GetStringWidth() + 18
 	local limit = frame:GetWidth() - 40
-	local x, row, index = start, 0, 0
+	local placed, total, index = {}, 0, 0
 	for _, tab in ipairs(UI.GetTabs()) do
 		if UI.IsTabOn(tab) or tab.key == frame.tabKey then
 			index = index + 1
 			local button = strip.buttons[index]
-		if not button then
-			button = UI.CreateFlatButton(frame.titleBar, "", 22)
-			button:SetScript("OnClick", function(self)
-				if UI.ShowTab(self.tabKey) then
-					PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
-				end
-			end)
-			strip.buttons[index] = button
-		end
+			if not button then
+				button = UI.CreateFlatButton(frame.titleBar, "", 22)
+				button:SetScript("OnClick", function(self)
+					if UI.ShowTab(self.tabKey) then
+						PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+					end
+				end)
+				strip.buttons[index] = button
+			end
 			button.tabKey = tab.key
 			-- richLabel: the label with colours, while its feature is on.
 			button.text:SetText(tab.richLabel and UI.IsTabOn(tab) and tab.richLabel or tab.label)
 			local width = button.text:GetStringWidth() + 22
 			button:SetWidth(width)
 			button:SetSelected(tab.key == frame.tabKey)
-			if x + width > limit and x > start then
-				row, x = row + 1, start
-			end
-			button:ClearAllPoints()
-			button:SetPoint("LEFT", frame.titleBar, "TOPLEFT", x, -UI.TITLE_HEIGHT / 2 - 1 - row * TAB_ROW)
-			button:Show()
-			x = x + width + TAB_GAP
+			table.insert(placed, { button = button, width = width })
+			total = total + width + TAB_GAP
 		end
+	end
+	local rows = math.max(1, math.ceil(total / (limit - start)))
+	local share = total / rows
+	local x, row, used = start, 0, 0
+	for _, each in ipairs(placed) do
+		-- Each tab goes on the row its middle falls in; a row that's full wraps anyway.
+		local wanted = math.min(rows - 1, math.floor((used + each.width / 2) / share))
+		if (wanted > row or x + each.width > limit) and x > start then
+			row, x = row + 1, start
+		end
+		each.button.tabRow = row
+		each.button:ClearAllPoints()
+		each.button:SetPoint("LEFT", frame.titleBar, "TOPLEFT", x, -UI.TITLE_HEIGHT / 2 - 1 - row * TAB_ROW)
+		each.button:Show()
+		x = x + each.width + TAB_GAP
+		used = used + each.width + TAB_GAP
 	end
 	SetTabRows(frame, row + 1)
 end
@@ -562,6 +574,60 @@ function UI.CreateFlatButton(parent, label, height)
 
 	button:SetSelected(false)
 	return button
+end
+
+-- A chip you can tick on and off among others (pick several): a checkmark before its text while
+-- it's on, so it reads differently from a pick-one chip. Sizes it to fit.
+function UI.SetChipChecked(button, on)
+	if not button.check then
+		button.check = button:CreateTexture(nil, "OVERLAY")
+		button.check:SetSize(14, 14)
+		button.check:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	end
+	button:SetSelected(on)
+	button.check:SetShown(on)
+	button.check:ClearAllPoints()
+	button.check:SetPoint("LEFT", 6, 0)
+	button.text:ClearAllPoints()
+	button.text:SetPoint("LEFT", 22, 0)
+	button:SetWidth(button.text:GetStringWidth() + 32)
+	if not on then
+		button.text:SetTextColor(unpack(UI.TEXT_DIM))
+	end
+end
+
+-- A flat text box in NraKit's look (dark, a hairline border), with a hint shown inside it while
+-- it's empty ("An NPC or player; empty for anyone"). box:SetHint(text) changes the hint.
+function UI.CreateTextBox(parent, width, hint)
+	local box = CreateFrame("EditBox", nil, parent)
+	box:SetSize(width, 24)
+	box:SetAutoFocus(false)
+	box:SetFontObject("ChatFontNormal")
+	box:SetTextInsets(8, 8, 0, 0)
+	box:SetMaxLetters(120)
+	local bg = box:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0, 0, 0, 0.45)
+	UI.AddBorder(box)
+	box.hint = box:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	box.hint:SetPoint("LEFT", 8, 0)
+	box.hint:SetPoint("RIGHT", -8, 0)
+	box.hint:SetJustifyH("LEFT")
+	box.hint:SetWordWrap(false)
+	local function UpdateHint(self)
+		self.hint:SetShown((self:GetText() or "") == "" and not self:HasFocus())
+	end
+	function box:SetHint(text)
+		self.hint:SetText(text or "")
+		UpdateHint(self)
+	end
+	box:HookScript("OnTextChanged", UpdateHint)
+	box:HookScript("OnEditFocusGained", UpdateHint)
+	box:HookScript("OnEditFocusLost", UpdateHint)
+	box:SetScript("OnEnterPressed", box.ClearFocus)
+	box:SetScript("OnEscapePressed", box.ClearFocus)
+	box:SetHint(hint)
+	return box
 end
 
 -- Puts an icon before a flat button's text (a chip or tab with a picture), and sizes the

@@ -71,15 +71,15 @@ end
 --   icon, param = { label, hint, Resolve(text) -> id? , unknown = message }?,
 --   choices = { { value, label }, ... }? (the amount is picked, not typed), op/amount defaults }
 local VALUES = {
-	{ key = "health", label = "Health %", events = { "UNIT_HEALTH", "UNIT_MAXHEALTH" }, icon = "Interface\\Icons\\Spell_Nature_Rejuvenation",
+	{ key = "health", label = "Health %", phrase = "your health is", events = { "UNIT_HEALTH", "UNIT_MAXHEALTH" }, icon = "Interface\\Icons\\Spell_Nature_Rejuvenation",
 		Read = function()
 			return Percent(UnitHealth("player"), UnitHealthMax("player")), 100
 		end },
-	{ key = "power", label = "Mana or power %", events = { "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }, icon = "Interface\\Icons\\INV_Drink_07",
+	{ key = "power", label = "Mana or power %", phrase = "your mana (or power) is", events = { "UNIT_POWER_UPDATE", "UNIT_MAXPOWER", "UNIT_DISPLAYPOWER" }, icon = "Interface\\Icons\\INV_Drink_07",
 		Read = function()
 			return Percent(UnitPower("player"), UnitPowerMax("player")), 100
 		end },
-	{ key = "bagSlots", label = "Free bag slots", events = { "BAG_UPDATE_DELAYED" }, icon = "Interface\\Icons\\INV_Misc_Bag_08", percent = false,
+	{ key = "bagSlots", label = "Free bag slots", phrase = "your free bag slots are", events = { "BAG_UPDATE_DELAYED" }, icon = "Interface\\Icons\\INV_Misc_Bag_08", percent = false,
 		Read = function()
 			local free, total = 0, 0
 			for bag = 0, NUM_BAG_SLOTS or 4 do
@@ -91,7 +91,7 @@ local VALUES = {
 			end
 			return free, total
 		end },
-	{ key = "durability", label = "Lowest durability %", events = { "UPDATE_INVENTORY_DURABILITY" }, icon = "Interface\\Icons\\Trade_BlackSmithing",
+	{ key = "durability", label = "Lowest durability %", phrase = "your lowest durability is", events = { "UPDATE_INVENTORY_DURABILITY" }, icon = "Interface\\Icons\\Trade_BlackSmithing",
 		Read = function()
 			local lowest = 100
 			for slot = 1, 18 do
@@ -103,11 +103,11 @@ local VALUES = {
 			end
 			return lowest, 100
 		end },
-	{ key = "gold", label = "Gold", events = { "PLAYER_MONEY" }, icon = "Interface\\Icons\\INV_Misc_Coin_01", percent = false,
+	{ key = "gold", label = "Gold", phrase = "your gold is", events = { "PLAYER_MONEY" }, icon = "Interface\\Icons\\INV_Misc_Coin_01", percent = false,
 		Read = function()
 			return math.floor(GetMoney() / 10000)
 		end },
-	{ key = "item", label = "Count of an item", events = { "BAG_UPDATE_DELAYED" }, percent = false,
+	{ key = "item", label = "Count of an item", phrase = "your count of %s is", events = { "BAG_UPDATE_DELAYED" }, percent = false,
 		param = { label = "Item", hint = "Name, ID or shift-click it in", Resolve = ItemID,
 			unknown = "The game doesn't know that item yet: shift-click it in, or use its ID." },
 		Read = function(line)
@@ -116,19 +116,19 @@ local VALUES = {
 		Icon = function(line)
 			return line.paramID and C_Item.GetItemIconByID(line.paramID)
 		end },
-	{ key = "level", label = "Level", events = { "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED" }, icon = "Interface\\Icons\\Spell_Holy_SurgeOfLight", percent = false,
+	{ key = "level", label = "Level", phrase = "your level is", events = { "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED" }, icon = "Interface\\Icons\\Spell_Holy_SurgeOfLight", percent = false,
 		Read = function()
 			return UnitLevel("player")
 		end },
-	{ key = "xp", label = "XP % of this level", events = { "PLAYER_XP_UPDATE" }, icon = "Interface\\Icons\\INV_Misc_Book_09",
+	{ key = "xp", label = "XP % of this level", phrase = "your XP (of this level) is", events = { "PLAYER_XP_UPDATE" }, icon = "Interface\\Icons\\INV_Misc_Book_09",
 		Read = function()
 			return Percent(UnitXP("player"), UnitXPMax("player")), 100
 		end },
-	{ key = "rested", label = "Rested XP %", events = { "UPDATE_EXHAUSTION", "PLAYER_XP_UPDATE" }, icon = "Interface\\Icons\\Spell_Nature_Sleep",
+	{ key = "rested", label = "Rested XP %", phrase = "your rested XP is", events = { "UPDATE_EXHAUSTION", "PLAYER_XP_UPDATE" }, icon = "Interface\\Icons\\Spell_Nature_Sleep",
 		Read = function()
 			return Percent(GetXPExhaustion() or 0, UnitXPMax("player")), 150
 		end },
-	{ key = "reputation", label = "Reputation", events = { "UPDATE_FACTION" }, icon = "Interface\\Icons\\INV_Misc_Note_02", percent = false,
+	{ key = "reputation", label = "Reputation", phrase = "your standing with %s is", events = { "UPDATE_FACTION" }, icon = "Interface\\Icons\\INV_Misc_Note_02", percent = false,
 		param = { label = "Faction", hint = "As in your reputation list", Resolve = FactionID,
 			unknown = "No faction by that name in your reputation list (open its group there first)." },
 		choices = function()
@@ -146,7 +146,7 @@ local VALUES = {
 				return data.reaction, 8
 			end
 		end },
-	{ key = "skill", label = "Profession skill", events = { "SKILL_LINES_CHANGED" }, icon = "Interface\\Icons\\INV_Misc_Book_11", percent = false,
+	{ key = "skill", label = "Profession skill", phrase = "your %s skill is", events = { "SKILL_LINES_CHANGED" }, icon = "Interface\\Icons\\INV_Misc_Book_11", percent = false,
 		param = { label = "Profession", hint = "Mining, First Aid...", Resolve = SkillID,
 			unknown = "You don't have a profession by that name." },
 		Read = function(line)
@@ -184,6 +184,16 @@ local function LineText(line)
 	return string.format("%s %s %s", subject, line.op == "atMost" and "at most" or "at least", Format(value, line.amount or 0))
 end
 
+-- "your free bag slots are at most 2".
+local function LinePhrase(line)
+	local value = BY_KEY[line.value]
+	if not value then
+		return "?"
+	end
+	local phrase = value.phrase:format(notify.Gold(line.param or "?"))
+	return string.format("%s %s %s", phrase, line.op == "atMost" and "at most" or "at least", notify.Gold(Format(value, line.amount or 0)))
+end
+
 local function Compare(line, reading)
 	if line.op == "atMost" then
 		return reading <= (line.amount or 0)
@@ -199,9 +209,10 @@ notify.RegisterType({
 	tip = "A number about you: health, mana, free bag slots, durability, gold, an item count, level, XP, reputation, a profession.",
 	values = VALUES,
 	fields = {
-		{ key = "lines", kind = "lines", label = "Is", max = MAX_LINES },
+		{ key = "lines", kind = "lines", label = "Value", max = MAX_LINES },
 	},
 	Defaults = function(rule)
+		rule.once = false -- "bags nearly full" is something you want each time
 		rule.lines = { { value = "bagSlots", op = "atMost", amount = 2 } }
 	end,
 	-- A new line (Add Line in the form).
@@ -264,22 +275,33 @@ notify.RegisterType({
 				color = line.op == "atMost" and { 1, 0.35, 0.3 } or { 0.3, 0.85, 0.35 },
 			})
 		end
-		if not all then
-			return false
-		end
 		local first = rule.lines[1]
+		if not first then
+			return nil
+		end
 		local value = BY_KEY[first.value]
 		local warning = false
 		for _, line in ipairs(rule.lines) do
 			warning = warning or line.op == "atMost"
 		end
-		return true, {
+		return all, {
 			who = #rule.lines == 1 and LineText(first) or table.concat(labels, " and "),
 			tag = "Value",
 			mood = warning and "warning" or "good",
 			icon = value.Icon and value.Icon(first) or value.icon,
 			meters = meters,
 		}
+	end,
+	Sentence = function(rule)
+		local parts = {}
+		for _, line in ipairs(rule.lines or {}) do
+			table.insert(parts, LinePhrase(line))
+		end
+		return notify.Join(parts, "and")
+	end,
+	Sample = function(rule)
+		local ok, what = notify.Type("value").Test(rule)
+		return ok ~= nil and what or { who = (notify.Describe(rule)), tag = "Value", mood = "warning" }
 	end,
 	Describe = function(rule)
 		local parts = {}

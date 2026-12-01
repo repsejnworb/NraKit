@@ -18,8 +18,7 @@ local PAD = UI.PAD
 local ROW_HEIGHT = 46
 local TOP_HEIGHT = 44
 local FOOTER_HEIGHT = 30
-local LABEL_WIDTH = 100
-local FIELD_GAP = 31
+local LABEL_WIDTH = 110
 local COOLDOWNS = { 10, 30, 60, 300, 900, 3600 } -- seconds an every-time notification waits to fire again
 
 local HELP = "Get an alert when something happens. For example:\n"
@@ -109,6 +108,7 @@ end
 
 local function Save()
 	ReadBoxes()
+	draft.zoneTyping = nil
 	local problem = notify.Validate(draft)
 	if problem then
 		form.error:SetText(problem)
@@ -123,26 +123,32 @@ local function Save()
 	CloseForm()
 end
 
--- The form's widgets all live in its scroll area's content (form.content).
-local function TextBox(fieldKey, width, target, numeric)
+-- The form's widgets all live in its scroll area's content (form.content); a row starts right
+-- of its label, and chip rows wrap at the right edge.
+local ROW = 30 -- a row's height
+local WRAP = 26 -- a wrapped chip row's
+local function RowRight()
+	return WIDTH - 15 - PAD
+end
+
+local function TextBox(fieldKey, width, target, numeric, hint)
 	local box = formPool:Acquire("box", function()
-		local editBox = CreateFrame("EditBox", nil, form.content, "InputBoxTemplate")
-		editBox:SetHeight(22)
-		editBox:SetAutoFocus(false)
-		editBox:SetMaxLetters(120)
-		editBox:SetScript("OnEnterPressed", editBox.ClearFocus)
-		editBox:SetScript("OnEscapePressed", editBox.ClearFocus)
-		return editBox
+		return UI.CreateTextBox(form.content, 200)
 	end)
 	box.fieldKey, box.target, box.numeric = fieldKey, target or draft, numeric
 	box:SetWidth(width)
+	box:SetHint(hint)
 	local value = box.target[fieldKey]
 	box:SetText(value ~= nil and tostring(value) or "")
 	table.insert(form.boxes, box)
 	return box
 end
 
-local function Chip(label, selected, onClick, tip)
+local REMOVE_ICON = "Interface\\Buttons\\UI-StopButton"
+
+-- A chip. kind: nil (pick one), "check" (pick several: a checkmark while on) or "remove" (a
+-- chosen condition: an x, click to remove it).
+local function Chip(label, selected, onClick, tip, kind)
 	local chip = formPool:Acquire("chip", function()
 		local button = UI.CreateFlatButton(form.content, "", 22)
 		button:SetScript("OnClick", function(self)
@@ -157,22 +163,65 @@ local function Chip(label, selected, onClick, tip)
 			end
 		end)
 		button:SetScript("OnLeave", GameTooltip_Hide)
+		button.remove = button:CreateTexture(nil, "OVERLAY")
+		button.remove:SetSize(10, 10)
+		button.remove:SetPoint("RIGHT", -7, 0)
+		button.remove:SetTexture(REMOVE_ICON)
 		return button
 	end)
 	chip.text:SetText(label)
-	chip:SetWidth(chip.text:GetStringWidth() + 22)
-	chip:SetSelected(selected)
+	chip.text:ClearAllPoints()
+	chip.text:SetPoint("CENTER")
+	if chip.check then
+		chip.check:Hide()
+	end
+	chip.remove:SetShown(kind == "remove")
+	if kind == "check" then
+		UI.SetChipChecked(chip, selected)
+	elseif kind == "remove" then
+		chip:SetSelected(true)
+		chip.text:ClearAllPoints()
+		chip.text:SetPoint("LEFT", 10, 0)
+		chip:SetWidth(chip.text:GetStringWidth() + 34)
+	else
+		chip:SetSelected(selected)
+		chip:SetWidth(chip.text:GetStringWidth() + 22)
+	end
 	chip.onClick, chip.tip = onClick, tip
 	return chip
 end
 
+-- A field's label: quiet, left of its row.
 local function FieldLabel(text, y)
 	local label = formPool:Acquire("label", function()
-		return MakeLabel(form.content, "", "GameFontNormal")
+		local fontString = MakeLabel(form.content, "", "GameFontHighlight")
+		fontString:SetTextColor(unpack(UI.TEXT_DIM))
+		return fontString
 	end)
 	label:SetText(text)
-	label:SetPoint("TOPLEFT", form.content, "TOPLEFT", PAD + 4, y - 4)
+	label:SetPoint("TOPLEFT", form.content, "TOPLEFT", PAD + 18, y - 5)
 	return label
+end
+
+-- A section: its name in small gold capitals and a hairline to the right edge.
+local function Section(text, y)
+	local header = formPool:Acquire("section", function()
+		local frame = CreateFrame("Frame", nil, form.content)
+		frame:SetHeight(16)
+		frame.text = MakeLabel(frame, "", "GameFontNormalSmall")
+		frame.text:SetPoint("LEFT")
+		frame.text:SetTextColor(unpack(UI.GOLD))
+		frame.line = frame:CreateTexture(nil, "ARTWORK")
+		frame.line:SetColorTexture(unpack(UI.EDGE))
+		frame.line:SetHeight(1)
+		frame.line:SetPoint("LEFT", frame.text, "RIGHT", 10, 0)
+		frame.line:SetPoint("RIGHT")
+		return frame
+	end)
+	header.text:SetText(text:upper())
+	header:SetPoint("TOPLEFT", form.content, "TOPLEFT", PAD + 4, y)
+	header:SetPoint("RIGHT", form.content, "RIGHT", -PAD, 0)
+	return y - 26
 end
 
 local function Hint(text, anchor)
@@ -190,19 +239,22 @@ local function AtRow(widget, y, x)
 	return widget
 end
 
--- A row of chips at y (after `after`, if given); each { label, selected, onClick, tip }.
-local function ChipRow(chips, y, after)
-	local anchor = after
+-- A row of chips at y, wrapping at the right edge; each { label, selected, onClick, tip }.
+-- Returns the last chip and how much lower than y the row ends (0 for one line).
+local function ChipRow(chips, y, kind, startX)
+	local left = PAD + LABEL_WIDTH
+	local x, line, last = left + (startX or 0), 0, nil
 	for _, each in ipairs(chips) do
-		local chip = Chip(each[1], each[2], each[3], each[4])
-		if anchor then
-			chip:SetPoint("LEFT", anchor, "RIGHT", anchor == after and 8 or 4, 0)
-		else
-			AtRow(chip, y)
+		local chip = Chip(each[1], each[2], each[3], each[4], kind)
+		local width = chip:GetWidth()
+		if x + width > RowRight() and x > left then
+			x, line = left, line + 1
 		end
-		anchor = chip
+		chip:SetPoint("TOPLEFT", form.content, "TOPLEFT", x, y - line * WRAP)
+		x = x + width + 4
+		last = chip
 	end
-	return anchor
+	return last, line * WRAP, x
 end
 
 local function SmallButton(label, onClick)
@@ -217,6 +269,38 @@ local function SmallButton(label, onClick)
 	button:SetWidth(button.text:GetStringWidth() + 22)
 	button.onClick = onClick
 	return button
+end
+
+-- A text link (the "Try:" examples): no box, brightens under the mouse.
+local function Link(label, onClick, tip)
+	local link = formPool:Acquire("link", function()
+		local button = CreateFrame("Button", nil, form.content)
+		button:SetHeight(18)
+		button.text = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+		button.text:SetPoint("LEFT")
+		button:SetScript("OnClick", function(self)
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+			ReadBoxes()
+			self.onClick()
+			RenderForm()
+		end)
+		button:SetScript("OnEnter", function(self)
+			self.text:SetTextColor(unpack(UI.GOLD))
+			if self.tip then
+				UI.ShowTooltip(self, self.text:GetText(), self.tip)
+			end
+		end)
+		button:SetScript("OnLeave", function(self)
+			self.text:SetTextColor(unpack(UI.ACCENT))
+			GameTooltip_Hide()
+		end)
+		return button
+	end)
+	link.text:SetText(label)
+	link.text:SetTextColor(unpack(UI.ACCENT))
+	link:SetWidth(link.text:GetStringWidth() + 2)
+	link.onClick, link.tip = onClick, tip
+	return link
 end
 
 -- A dropdown: get() -> value, set(value), choices = { { value, label }, ... } or a function.
@@ -246,25 +330,39 @@ local function ChoiceSelect(width, get, set, choices)
 	return select
 end
 
--- Fires: how often a state trigger (something becomes true) or an event trigger fires again.
-local HOLDS = { { 0, "At Once" }, { 3, "3s" }, { 10, "10s" }, { 30, "30s" }, { 60, "1 min" } }
+local HOLDS = { 3, 10, 30, 60 } -- seconds something must stay true (For at Least)
+
+-- The buffs and debuffs on you now, for the aura name's menu.
+local function YourAuras()
+	local names, seen = {}, {}
+	for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+		for index = 1, 40 do
+			local data = C_UnitAuras.GetAuraDataByIndex("player", index, filter)
+			if not data then
+				break
+			end
+			local name = data.name
+			if type(name) == "string" and not (issecretvalue and issecretvalue(name)) and not seen[name] then
+				seen[name] = true
+				table.insert(names, name)
+			end
+		end
+	end
+	table.sort(names)
+	return names
+end
 
 -- A Value trigger's lines: each a value, at least or at most, an amount (and what it's about).
 local function RenderLines(field, triggerType, y)
 	draft.lines = draft.lines or {}
-	local values = {}
+	local values, byKey = {}, {}
 	for _, value in ipairs(triggerType.values) do
 		table.insert(values, { value.key, value.label })
-	end
-	local byKey = {}
-	for _, value in ipairs(triggerType.values) do
 		byKey[value.key] = value
 	end
 	for index, line in ipairs(draft.lines) do
 		local value = byKey[line.value] or triggerType.values[1]
-		if index > 1 then
-			FieldLabel("and", y)
-		end
+		FieldLabel(index == 1 and field.label or "and", y)
 		local select = AtRow(ChoiceSelect(170, function()
 			return line.value
 		end, function(key)
@@ -273,26 +371,23 @@ local function RenderLines(field, triggerType, y)
 				line.amount = byKey[key].defaultAmount or line.amount
 			end
 		end, values), y)
-		local anchor = ChipRow({
+		ChipRow({
 			{ "At Least", line.op ~= "atMost", function() line.op = "atLeast" end },
 			{ "At Most", line.op == "atMost", function() line.op = "atMost" end },
-		}, y, select)
+		}, y, nil, 178)
+		local amount
 		if value.choices then
-			anchor = ChoiceSelect(110, function()
+			amount = ChoiceSelect(110, function()
 				return line.amount
-			end, function(amount)
-				line.amount = amount
+			end, function(choice)
+				line.amount = choice
 			end, value.choices)
 		else
-			anchor = TextBox("amount", 60, line, true)
+			amount = TextBox("amount", 64, line, true, "Amount")
 		end
-		anchor:SetPoint("LEFT", select, "RIGHT", 150, 0)
+		amount:SetPoint("LEFT", select, "RIGHT", 150, 0)
 		if value.param then
-			local param = TextBox("param", 140, line)
-			param:SetPoint("LEFT", anchor, "RIGHT", 12, 0)
-			param.tooltip = value.param.hint
-			anchor = param
-			Hint(value.param.label, param):SetPoint("LEFT", param, "RIGHT", 6, 0)
+			TextBox("param", 150, line, false, value.param.hint):SetPoint("LEFT", amount, "RIGHT", 8, 0)
 		end
 		if #draft.lines > 1 then
 			local remove = SmallButton("Remove", function()
@@ -302,7 +397,7 @@ local function RenderLines(field, triggerType, y)
 			end)
 			remove:SetPoint("TOPRIGHT", form.content, "TOPRIGHT", -PAD, y)
 		end
-		y = y - FIELD_GAP
+		y = y - ROW
 	end
 	if #draft.lines < (field.max or 3) then
 		local addLine = AtRow(SmallButton("Add Line", function()
@@ -311,7 +406,7 @@ local function RenderLines(field, triggerType, y)
 			RenderForm()
 		end), y)
 		Hint("All the lines must be true at once", addLine)
-		y = y - FIELD_GAP
+		y = y - ROW
 	end
 	return y
 end
@@ -321,12 +416,13 @@ local function RenderField(field, triggerType, y)
 	if field.showIf and not field.showIf(draft) then
 		return y
 	end
-	FieldLabel(field.label, y)
+	if field.label then
+		FieldLabel(field.label, y)
+	end
 	if field.kind == "text" then
-		local box = AtRow(TextBox(field.key, 220), y, 6)
-		local after = box
+		local box = AtRow(TextBox(field.key, 260, nil, false, field.hint), y)
 		if field.target then
-			local useTarget = SmallButton("Use Target", function()
+			SmallButton("Use Target", function()
 				local name = UnitExists("target") and UnitName("target")
 				if name and not (issecretvalue and issecretvalue(name)) then
 					local _, surname = UnitName("target")
@@ -335,13 +431,21 @@ local function RenderField(field, triggerType, y)
 					end
 					box:SetText(name)
 				end
-			end)
-			useTarget:SetPoint("LEFT", box, "RIGHT", 8, 0)
-			after = useTarget
+			end):SetPoint("LEFT", box, "RIGHT", 8, 0)
+		elseif field.pick == "auras" then
+			SmallButton("Yours Now", function(self)
+				MenuUtil.CreateContextMenu(self, function(_, root)
+					root:CreateTitle("Buffs and debuffs on you")
+					for _, name in ipairs(YourAuras()) do
+						root:CreateButton(name, function()
+							box:SetText(name)
+						end)
+					end
+				end)
+			end):SetPoint("LEFT", box, "RIGHT", 8, 0)
 		end
-		Hint(field.hint or "", after)
 	elseif field.kind == "chips" then
-		-- Several of them: each on or off.
+		-- Several of them: each on or off, with a checkmark.
 		draft[field.key] = draft[field.key] or {}
 		local chips = {}
 		for _, choice in ipairs(field.choices) do
@@ -349,7 +453,8 @@ local function RenderField(field, triggerType, y)
 				draft[field.key][choice.key] = not draft[field.key][choice.key] or nil
 			end, choice.tip })
 		end
-		ChipRow(chips, y)
+		local _, extra = ChipRow(chips, y, "check")
+		y = y - extra
 	elseif field.kind == "radio" then
 		-- One of them: { value, label, tip? }.
 		local chips = {}
@@ -358,20 +463,123 @@ local function RenderField(field, triggerType, y)
 				draft[field.key] = choice[1]
 			end, choice[3] })
 		end
-		ChipRow(chips, y)
+		local _, extra = ChipRow(chips, y)
+		y = y - extra
 	elseif field.kind == "examples" then
-		-- Ready-made: picking one fills in the form.
-		local chips = {}
+		-- Ready-made, as small links under the box above: picking one fills in the form.
+		local try = formPool:Acquire("hint", function()
+			return MakeLabel(form.content, "", "GameFontDisableSmall")
+		end)
+		try:SetText("Try:")
+		AtRow(try, y + 6, 2)
+		local anchor = try
 		for _, example in ipairs(field.choices) do
-			table.insert(chips, { example.label, false, function()
+			local link = Link(example.label, function()
 				draft.from, draft.text, draft.channels = nil, example.text, Copy(example.channels)
-			end, "Fills in: \"" .. example.text .. "\" in System messages." })
+			end, "Fills in: \"" .. example.text .. "\" in System messages.")
+			link:SetPoint("LEFT", anchor, "RIGHT", anchor == try and 6 or 14, 0)
+			anchor = link
 		end
-		Hint(field.hint or "", ChipRow(chips, y))
+		return y - 20
 	elseif field.kind == "lines" then
 		return RenderLines(field, triggerType, y)
 	end
-	return y - FIELD_GAP
+	return y - ROW
+end
+
+-- Only When: every "when it counts" setting as a removable chip, and Add Condition for more.
+local function RenderOnlyWhen(triggerType, y)
+	draft.conditions = draft.conditions or {}
+	local chips = {}
+	for _, condition in ipairs(notify.CONDITIONS) do
+		local wanted = draft.conditions[condition.key]
+		if wanted ~= nil then
+			table.insert(chips, { wanted and condition.yes or condition.no, true, function()
+				draft.conditions[condition.key] = nil
+			end, "Click to remove." })
+		end
+	end
+	if draft.zone and not draft.zoneTyping then
+		table.insert(chips, { "In " .. draft.zone, true, function()
+			draft.zone = nil
+		end, "Click to remove." })
+	end
+	if draft.character then
+		table.insert(chips, { "Only " .. draft.character, true, function()
+			draft.character = nil
+		end, "Click to remove." })
+	end
+	if triggerType.state and (draft.hold or 0) > 0 then
+		table.insert(chips, { "For at least " .. notify.FormatCooldown(draft.hold), true, function()
+			draft.hold = nil
+		end, "Only once it has stayed true this long. Click to remove." })
+	end
+	local _, extra, x = ChipRow(chips, y, "remove")
+	local me = ns:PlayerName() or "this character"
+	local add = SmallButton("Add Condition", function(self)
+		ReadBoxes()
+		MenuUtil.CreateContextMenu(self, function(_, root)
+			root:CreateTitle("Only when...")
+			for _, condition in ipairs(notify.CONDITIONS) do
+				if draft.conditions[condition.key] == nil then
+					for _, value in ipairs({ true, false }) do
+						root:CreateButton(value and condition.yes or condition.no, function()
+							draft.conditions[condition.key] = value
+							RenderForm()
+						end)
+					end
+				end
+			end
+			root:CreateDivider()
+			for _, zone in ipairs({ GetSubZoneText(), GetRealZoneText() }) do
+				if type(zone) == "string" and zone ~= "" then
+					root:CreateButton("In " .. zone, function()
+						draft.zone, draft.zoneTyping = zone, nil
+						RenderForm()
+					end)
+				end
+			end
+			root:CreateButton("In Another Zone...", function()
+				draft.zoneTyping = true
+				RenderForm()
+			end)
+			root:CreateButton("Only on " .. me, function()
+				draft.character = me
+				RenderForm()
+			end)
+			if triggerType.state then
+				local hold = root:CreateButton("For at Least...")
+				for _, seconds in ipairs(HOLDS) do
+					hold:CreateButton(notify.FormatCooldown(seconds), function()
+						draft.hold = seconds
+						RenderForm()
+					end)
+				end
+			end
+		end)
+	end)
+	if #chips > 0 and x + add:GetWidth() <= RowRight() then
+		add:SetPoint("TOPLEFT", form.content, "TOPLEFT", x + 4, y - extra)
+	elseif #chips > 0 then
+		extra = extra + WRAP
+		AtRow(add, y - extra)
+	else
+		AtRow(add, y)
+		Hint("Any time, anywhere, any character", add)
+	end
+	y = y - extra - ROW
+
+	-- Typing a zone: a box (with Here) until it's saved.
+	if draft.zoneTyping then
+		FieldLabel("Zone", y)
+		local zoneBox = AtRow(TextBox("zone", 220, nil, false, "A zone or subzone"), y)
+		SmallButton("Here", function()
+			local zone = GetSubZoneText()
+			zoneBox:SetText(zone ~= "" and zone or GetRealZoneText() or "")
+		end):SetPoint("LEFT", zoneBox, "RIGHT", 8, 0)
+		y = y - ROW
+	end
+	return y
 end
 
 function RenderForm()
@@ -379,16 +587,20 @@ function RenderForm()
 	form.boxes = {}
 	form.title:SetText(editingID and "Edit Notification" or "New Notification")
 	local triggerType = notify.Type(draft.type)
-	local y = -6
 
-	-- What to watch for: one chip per trigger type.
+	-- The notification read back in words, as it's built.
+	form.sentence:SetText(notify.Sentence(draft))
+	form.summary:SetHeight(form.sentence:GetStringHeight() + 20)
+
+	local y = -4
+	y = Section("Watch For", y)
 	FieldLabel("Trigger", y)
 	local typeChips = {}
 	for _, each in ipairs(notify.Types()) do
 		table.insert(typeChips, { each.name, draft.type == each.key, function()
 			if draft.type ~= each.key then
 				local fresh = notify.New(each.key)
-				for _, key in ipairs({ "once", "cooldown", "hold", "zone", "character", "conditions", "note", "sound" }) do
+				for _, key in ipairs({ "cooldown", "zone", "character", "conditions", "note", "sound" }) do
 					fresh[key] = draft[key]
 				end
 				draft = fresh
@@ -396,120 +608,54 @@ function RenderForm()
 		end, each.tip })
 	end
 	ChipRow(typeChips, y)
-	y = y - FIELD_GAP - 6
-
+	y = y - ROW - 4
 	for _, field in ipairs(triggerType.fields) do
 		y = RenderField(field, triggerType, y)
 	end
 
-	-- Only when: the conditions chosen, as chips (click one to remove it), then Add Condition.
-	y = y - 6
-	FieldLabel("Only When", y)
-	draft.conditions = draft.conditions or {}
-	local conditionChips = {}
-	for _, condition in ipairs(notify.CONDITIONS) do
-		local wanted = draft.conditions[condition.key]
-		if wanted ~= nil then
-			table.insert(conditionChips, { wanted and condition.yes or condition.no, true, function()
-				draft.conditions[condition.key] = nil
-			end, "Click to remove." })
-		end
-	end
-	local lastChip = ChipRow(conditionChips, y)
-	local add = SmallButton("Add Condition", function(self)
-		ReadBoxes()
-		MenuUtil.CreateContextMenu(self, function(_, root)
-			root:CreateTitle("Only when...")
-			for _, condition in ipairs(notify.CONDITIONS) do
-				for _, value in ipairs({ true, false }) do
-					root:CreateButton(value and condition.yes or condition.no, function()
-						draft.conditions[condition.key] = value
-						RenderForm()
-					end)
-				end
-			end
-		end)
-	end)
-	if lastChip then
-		add:SetPoint("LEFT", lastChip, "RIGHT", 8, 0)
-	else
-		AtRow(add, y)
-		Hint("Any time", add)
-	end
-	y = y - FIELD_GAP
+	y = Section("Only When", y - 10)
+	y = RenderOnlyWhen(triggerType, y)
 
+	y = Section("Alert", y - 10)
 	FieldLabel("Fires", y)
-	if triggerType.state then
-		ChipRow({
-			{ "Once", draft.once, function() draft.once = true end, "Fires the first time it becomes true, then moves to Done, where you can re-arm it." },
-			{ "Each Time It Becomes True", not draft.once, function() draft.once = false end, "Fires when it becomes true, and again once it has been false and is true again." },
-		}, y)
-	else
-		ChipRow({
-			{ "Once", draft.once, function() draft.once = true end, "Fires once, then moves to Done, where you can re-arm it." },
-			{ "Every Time", not draft.once, function() draft.once = false end, "Fires every time, but not again until the time you pick has passed." },
-		}, y)
-	end
-	y = y - FIELD_GAP
-
-	-- Something that becomes true: only once it has stayed true this long.
-	if triggerType.state then
-		FieldLabel("For at Least", y)
-		local chips = {}
-		for _, hold in ipairs(HOLDS) do
-			table.insert(chips, { hold[2], (draft.hold or 0) == hold[1], function()
-				draft.hold = hold[1] > 0 and hold[1] or nil
-			end })
-		end
-		Hint("So a moment's flicker doesn't fire it", ChipRow(chips, y))
-		y = y - FIELD_GAP
-	end
-
+	local _, _, x = ChipRow({
+		{ "Once", draft.once, function() draft.once = true end, "Fires once, then moves to Done, where you can re-arm it." },
+		triggerType.state
+			and { "Each Time", not draft.once, function() draft.once = false end, "Fires each time it becomes true (after it has been false)." }
+			or { "Every Time", not draft.once, function() draft.once = false end, "Fires every time it happens." },
+	}, y)
 	-- Every time: how soon it may fire again.
 	if not draft.once then
-		FieldLabel("Again After", y)
-		local current = draft.cooldown or notify.DEFAULT_COOLDOWN
-		local chips = {}
+		local again = formPool:Acquire("hint", function()
+			return MakeLabel(form.content, "", "GameFontDisableSmall")
+		end)
+		again:SetText("at most every")
+		again:SetPoint("TOPLEFT", form.content, "TOPLEFT", x + 8, y - 5)
+		local cooldowns = {}
 		for _, seconds in ipairs(COOLDOWNS) do
-			table.insert(chips, { notify.FormatCooldown(seconds), current == seconds, function()
-				draft.cooldown = seconds
-			end })
+			table.insert(cooldowns, { seconds, notify.FormatCooldown(seconds) })
 		end
-		ChipRow(chips, y)
-		y = y - FIELD_GAP
+		ChoiceSelect(90, function()
+			return draft.cooldown or notify.DEFAULT_COOLDOWN
+		end, function(seconds)
+			draft.cooldown = seconds
+		end, cooldowns):SetPoint("LEFT", again, "RIGHT", 8, 0)
 	end
-
-	FieldLabel("Only In Zone", y)
-	local zoneBox = AtRow(TextBox("zone", 220), y, 6)
-	local here = SmallButton("Here", function()
-		local zone = GetSubZoneText and GetSubZoneText()
-		if not zone or zone == "" then
-			zone = GetRealZoneText and GetRealZoneText()
-		end
-		zoneBox:SetText(zone or "")
-	end)
-	here:SetPoint("LEFT", zoneBox, "RIGHT", 8, 0)
-	Hint("A zone or subzone; empty for anywhere", here)
-	y = y - FIELD_GAP
-
-	FieldLabel("Characters", y)
-	local me = ns:PlayerName() or "this character"
-	ChipRow({
-		{ "All", not draft.character, function() draft.character = nil end },
-		{ "Only " .. me, draft.character ~= nil, function() draft.character = me end },
-	}, y)
-	y = y - FIELD_GAP - 6
-
-	FieldLabel("Note", y)
-	local noteBox = AtRow(TextBox("note", 300), y, 6)
-	Hint("Shown on the alert, e.g. why you wanted to know", noteBox)
-	y = y - FIELD_GAP
+	y = y - ROW
 
 	FieldLabel("Sound", y)
 	form.sound:ClearAllPoints()
 	AtRow(form.sound, y)
 	form.sound:Refresh()
-	y = y - FIELD_GAP
+	y = y - ROW
+
+	FieldLabel("Note", y)
+	local note = AtRow(TextBox("note", 340, nil, false, "Shown on the alert: why you wanted to know"), y)
+	SmallButton("Preview Alert", function()
+		ReadBoxes()
+		notify.PreviewAlert(draft)
+	end):SetPoint("LEFT", note, "RIGHT", 8, 0)
+	y = y - ROW
 
 	form.content:SetHeight(-y + PAD)
 end
@@ -706,9 +852,26 @@ local function CreateWindow()
 	form.title = MakeLabel(form, "", "GameFontNormalLarge")
 	form.title:SetPoint("TOPLEFT", PAD + 4, -PAD - 2)
 	form.title:SetTextColor(unpack(UI.ACCENT))
+	-- The notification in words, in a panel under the title (as tall as its text).
+	local summary = CreateFrame("Frame", nil, form)
+	summary:SetPoint("TOPLEFT", PAD, -PAD - 28)
+	summary:SetPoint("RIGHT", -PAD, 0)
+	local summaryBg = summary:CreateTexture(nil, "BACKGROUND")
+	summaryBg:SetAllPoints()
+	summaryBg:SetColorTexture(1, 1, 1, 0.04)
+	local summaryBar = summary:CreateTexture(nil, "ARTWORK")
+	summaryBar:SetPoint("TOPLEFT")
+	summaryBar:SetPoint("BOTTOMLEFT")
+	summaryBar:SetWidth(3)
+	summaryBar:SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.8)
+	form.sentence = MakeLabel(summary, "", "GameFontHighlight")
+	form.sentence:SetPoint("TOPLEFT", 14, -10)
+	form.sentence:SetPoint("RIGHT", -14, 0)
+	form.sentence:SetSpacing(3)
+	form.summary = summary
 	-- The fields scroll (a Value with three lines is taller than the window); Save stays put.
 	local formScroll = UI.CreateScrollArea(form)
-	formScroll:SetPoint("TOPLEFT", 0, -PAD - 30)
+	formScroll:SetPoint("TOPLEFT", summary, "BOTTOMLEFT", -PAD, -10)
 	formScroll:SetPoint("BOTTOMRIGHT", -13, PAD + 34)
 	formScroll.content:SetWidth(WIDTH - 15)
 	form.scroll, form.content = formScroll, formScroll.content

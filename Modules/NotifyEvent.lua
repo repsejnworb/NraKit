@@ -14,15 +14,15 @@ local QUEST_ICON = "Interface\\GossipFrame\\ActiveQuestIcon"
 local QUALITIES = { { 0, "Any" }, { 2, "Uncommon+" }, { 3, "Rare+" }, { 4, "Epic+" } }
 
 local EVENTS = {
-	{ key = "landed", label = "Landed", tip = "A flight path ends.", events = { "PLAYER_CONTROL_GAINED" }, ticks = true },
-	{ key = "combat", label = "Entered Combat", tip = "Something attacks you (or you it): handy while AFK.", events = { "PLAYER_REGEN_DISABLED" } },
-	{ key = "died", label = "Died", events = { "PLAYER_DEAD" } },
-	{ key = "loot", label = "Looted", tip = "You loot an item: one by name, or of a quality and up.", events = { "CHAT_MSG_LOOT" } },
-	{ key = "objective", label = "Quest Objective Done", tip = "A quest objective is complete (8/8).", events = { "UI_INFO_MESSAGE" } },
-	{ key = "questReady", label = "Quest Ready", tip = "A quest is ready to turn in.", events = { "QUEST_LOG_UPDATE" } },
-	{ key = "zone", label = "Entered a Zone", tip = "Any zone or subzone. With Only In Zone, just that one.",
+	{ key = "landed", label = "Landed", phrase = "you land", tip = "A flight path ends.", events = { "PLAYER_CONTROL_GAINED" }, ticks = true },
+	{ key = "combat", label = "Entered Combat", phrase = "you enter combat", tip = "Something attacks you (or you it): handy while AFK.", events = { "PLAYER_REGEN_DISABLED" } },
+	{ key = "died", label = "Died", phrase = "you die", events = { "PLAYER_DEAD" } },
+	{ key = "loot", label = "Looted", phrase = "you loot something", tip = "You loot an item: one by name, or of a quality and up.", events = { "CHAT_MSG_LOOT" } },
+	{ key = "objective", label = "Quest Objective Done", phrase = "a quest objective is done", tip = "A quest objective is complete (8/8).", events = { "UI_INFO_MESSAGE" } },
+	{ key = "questReady", label = "Quest Ready", phrase = "a quest is ready to turn in", tip = "A quest is ready to turn in.", events = { "QUEST_LOG_UPDATE" } },
+	{ key = "zone", label = "Entered a Zone", phrase = "you enter a zone", tip = "Any zone or subzone. With Only In Zone, just that one.",
 		events = { "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS" } },
-	{ key = "cooldown", label = "Cooldown Ready", tip = "A spell or item is ready again: Hearthstone, a profession cooldown.", ticks = true },
+	{ key = "cooldown", label = "Cooldown Ready", phrase = "a cooldown is ready", tip = "A spell or item is ready again: Hearthstone, a profession cooldown.", ticks = true },
 }
 
 local tracks = {} -- rule id -> what it keeps track of
@@ -186,7 +186,7 @@ notify.RegisterType({
 	order = 4,
 	tip = "A moment the game doesn't alert you to: landing, being attacked, dying, a loot, a quest done, a zone, a cooldown ready.",
 	fields = {
-		{ key = "events", kind = "chips", label = "When", choices = EVENTS },
+		{ key = "events", kind = "chips", label = "Events", choices = EVENTS },
 		{ key = "item", kind = "text", label = "Item", hint = "Part of its name; empty for any", showIf = function(rule)
 			return rule.events and rule.events.loot
 		end },
@@ -223,6 +223,45 @@ notify.RegisterType({
 		return rule.events ~= nil and (rule.events.landed or rule.events.cooldown) == true
 	end,
 	Check = Check,
+	Sentence = function(rule)
+		local phrases = {}
+		for _, each in ipairs(EVENTS) do
+			if rule.events and rule.events[each.key] then
+				local phrase = notify.Gold(each.phrase)
+				if each.key == "loot" then
+					local quality = ""
+					for _, entry in ipairs(QUALITIES) do
+						if entry[1] == rule.quality and entry[1] > 0 then
+							quality = " (" .. entry[2] .. ")"
+						end
+					end
+					phrase = notify.Gold("you loot " .. (rule.item or "something") .. quality)
+				elseif each.key == "cooldown" and rule.spell then
+					phrase = notify.Gold(rule.spell .. " is ready")
+				end
+				table.insert(phrases, phrase)
+			end
+		end
+		return #phrases > 0 and notify.Join(phrases) or "something happens"
+	end,
+	Sample = function(rule)
+		local samples = {
+			landed = { who = "Landed", body = "Booty Bay", tag = "Flight", mood = "good", icon = "Interface\\Icons\\Ability_Mount_Gryphon_01" },
+			combat = { who = "In combat!", tag = "Combat", mood = "warning", icon = "Interface\\Icons\\Ability_DualWield" },
+			died = { who = "You died", tag = "Death", mood = "warning", icon = "Interface\\Icons\\Ability_Rogue_FeignDeath" },
+			loot = { who = "|cffa335ee[Black Lotus]|r", body = "Looted.", tag = "Loot", mood = "good", icon = 134400 },
+			objective = { who = "Objective done", body = "Kobold Vermin slain: 8/8", tag = "Quest", mood = "good", icon = QUEST_ICON },
+			questReady = { who = "Quest ready to turn in", body = "Kobold Camp Cleanup", tag = "Quest", mood = "good", icon = QUEST_ICON },
+			zone = { who = "Entered Booty Bay", tag = "Zone", icon = "Interface\\Icons\\INV_Misc_Map_01" },
+			cooldown = { who = (rule.spell or "Hearthstone") .. " is ready", tag = "Cooldown", mood = "good", icon = CooldownIcon(rule.spell or "Hearthstone") },
+		}
+		for _, each in ipairs(EVENTS) do
+			if rule.events and rule.events[each.key] then
+				return samples[each.key]
+			end
+		end
+		return samples.landed
+	end,
 	Describe = function(rule)
 		local labels = {}
 		for _, each in ipairs(EVENTS) do

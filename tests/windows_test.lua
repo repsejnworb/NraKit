@@ -65,6 +65,13 @@ return {
 			t.equal(NraKitOptionsFrame.tabStrip.rows, 2, "two rows")
 			t.equal(NraKitOptionsFrame:GetHeight(), ns.UI.WINDOW_HEIGHT + 26, "a row taller")
 			t.ok(Tab("notify") and Tab("sell"), "all of them")
+			local perRow = { [0] = 0, [1] = 0 }
+			for _, button in ipairs(NraKitOptionsFrame.tabStrip.buttons) do
+				if button:IsShown() then
+					perRow[button.tabRow] = perRow[button.tabRow] + 1
+				end
+			end
+			t.ok(math.abs(perRow[0] - perRow[1]) <= 2, string.format("shared out evenly (%d and %d)", perRow[0], perRow[1]))
 			for _, key in ipairs(turnedOn) do
 				ns:SetSetting(key, false)
 			end

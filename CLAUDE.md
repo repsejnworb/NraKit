@@ -67,7 +67,9 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   show the same with `UI.CreateOffPanel(body)`. Add window OnShow/OnHide handlers with `HookScript`, not `SetScript`.
   Long lists go a page at a time with `UI.CreatePager(footer, pageSize, onPage)`: page buttons, and back on the same
   page and scroll when you return to the same list (another tab or mode) while only the page number is kept (see Lookup).
-  Use it for any new paged list.
+  Use it for any new paged list. Forms: `UI.CreateTextBox(parent, width, hint)` (flat, the hint inside while empty)
+  rather than Blizzard's InputBoxTemplate, and `UI.SetChipChecked(chip, on)` for pick-several chips (a checkmark, so
+  they read differently from pick-one chips); see the Notify form.
 - `Toast.lua` – NraKit's messages in the middle of the screen (`ns.toast.Show{ style = "big"|"small", heading, text,
   icon/atlas, detail, lines, duration, onClick, skipIfBusy }`); they stack, up to three at once (the newest at the top, pushing the others down), and more
   wait their turn (a big one first in line). `ns.arrival.Add{...}` adds a feature's part to the one message for

@@ -368,25 +368,33 @@ return {
 			Clear()
 			ns:OpenNotify(true)
 			t.ok(wow.click("New Notification"), "New Notification")
-			wow.type(Box("from"), "Private Thorsen")
-			wow.type(Box("text"), "time for my patrol")
-			t.ok(wow.click("Party & Raid"), "a chat chip (off)")
-			t.ok(wow.click("Every Time"), "every time")
-			t.ok(wow.click("5 min"), "again after 5 minutes")
-			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays when a chip redraws the form")
-			wow.type(Box("zone"), "Elwynn Forest")
-			-- Only when: Add Condition's menu, then a chip (clicking it removes it).
 			local menu
 			MenuUtil.CreateContextMenu = function(_, generator)
 				menu = wow.newMenu()
 				generator(nil, menu)
 			end
+			wow.type(Box("from"), "Private Thorsen")
+			wow.type(Box("text"), "time for my patrol")
+			t.ok(wow.click("Party & Raid"), "a chat chip (off)")
+			t.ok(wow.click("Every Time"), "every time")
+			t.ok(wow.click("1 min"), "how often: its dropdown")
+			wow.menuEntry(menu.entries, "5 min").onClick(300)
+			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays when a chip redraws the form")
+			-- Only when: Add Condition's menu, then chips (clicking one removes it).
+			t.ok(wow.click("Add Condition"), "Add Condition")
+			wow.menuEntry(menu.entries, "In Another Zone...").onClick()
+			wow.type(Box("zone"), "Elwynn Forest")
 			t.ok(wow.click("Add Condition"), "Add Condition")
 			wow.menuEntry(menu.entries, "While AFK").onClick()
 			t.ok(wow.click("Add Condition"), "another")
 			wow.menuEntry(menu.entries, "Mounted").onClick()
 			t.ok(wow.click("Mounted"), "a chip: removed")
 			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays")
+			local sentence = rawget(NraKitNotifyFrame, "body") and wow.findAll(function(frame)
+				return type(frame.text) == "string" and frame.text:find("^Alert me") ~= nil and wow.visible(frame)
+			end)[1]
+			t.ok(sentence and sentence.text:find("Private Thorsen", 1, true) and sentence.text:find("while AFK", 1, true),
+				"read back in words")
 			t.ok(wow.click("Save"), "Save")
 			local rule = notify.Rules()[1]
 			t.equal(rule and rule.text, "time for my patrol", "added")
@@ -394,12 +402,13 @@ return {
 			t.equal(rule.cooldown, 300, "at most every 5 minutes")
 			t.ok(not rule.channels.group and rule.channels.npc, "without party and raid")
 			t.equal(rule.zone, "Elwynn Forest", "the zone")
+			t.equal(rule.zoneTyping, nil, "(the form's own state isn't saved)")
 			t.equal(rule.conditions.afk, true, "only while AFK")
 			t.equal(rule.conditions.mounted, nil, "not mounted (removed)")
 
 			t.ok(wow.click("Edit"), "Edit")
 			t.ok(wow.click("Once"), "once")
-			wow.type(Box("zone"), "")
+			t.ok(wow.click("In Elwynn Forest"), "the zone's chip: removed")
 			t.ok(wow.click("Save"), "Save")
 			rule = notify.Rules()[1]
 			t.ok(rule.once and not rule.zone, "changed")

@@ -13,15 +13,15 @@ local _, ns = ...
 local notify = ns.notify
 
 local CHANNELS = {
-	{ key = "npc", label = "NPCs", tip = "What NPCs say, yell, emote and whisper. An NPC's say only reaches players close to it; a yell reaches the whole zone.",
+	{ key = "npc", label = "NPCs", phrase = "NPC chat", tip = "What NPCs say, yell, emote and whisper. An NPC's say only reaches players close to it; a yell reaches the whole zone.",
 		events = { "MONSTER_SAY", "MONSTER_YELL", "MONSTER_EMOTE", "MONSTER_WHISPER", "RAID_BOSS_EMOTE", "RAID_BOSS_WHISPER" } },
-	{ key = "whisper", label = "Whispers", tip = "Players whispering you.", events = { "WHISPER" } },
-	{ key = "nearby", label = "Say & Yell", tip = "Players saying, yelling or emoting near you.", events = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE" } },
-	{ key = "group", label = "Party & Raid", tip = "Your party, raid and instance chat, and raid warnings.",
+	{ key = "whisper", label = "Whispers", phrase = "a whisper", tip = "Players whispering you.", events = { "WHISPER" } },
+	{ key = "nearby", label = "Say & Yell", phrase = "say or yell", tip = "Players saying, yelling or emoting near you.", events = { "SAY", "YELL", "EMOTE", "TEXT_EMOTE" } },
+	{ key = "group", label = "Party & Raid", phrase = "party or raid chat", tip = "Your party, raid and instance chat, and raid warnings.",
 		events = { "PARTY", "PARTY_LEADER", "RAID", "RAID_LEADER", "RAID_WARNING", "INSTANCE_CHAT", "INSTANCE_CHAT_LEADER" } },
-	{ key = "guild", label = "Guild", tip = "Guild and officer chat.", events = { "GUILD", "OFFICER" } },
-	{ key = "channels", label = "Channels", tip = "Trade, General, LookingForGroup and the other numbered channels.", events = { "CHANNEL" } },
-	{ key = "system", label = "System", tip = "The game's own yellow lines, like a friend coming online. They have no sender.", events = { "SYSTEM" } },
+	{ key = "guild", label = "Guild", phrase = "guild chat", tip = "Guild and officer chat.", events = { "GUILD", "OFFICER" } },
+	{ key = "channels", label = "Channels", phrase = "a channel (Trade...)", tip = "Trade, General, LookingForGroup and the other numbered channels.", events = { "CHANNEL" } },
+	{ key = "system", label = "System", phrase = "a System message", tip = "The game's own yellow lines, like a friend coming online. They have no sender.", events = { "SYSTEM" } },
 }
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -194,10 +194,9 @@ notify.RegisterType({
 	tip = "An NPC or player says something, or some words come up in chat (the game's own yellow System lines too).",
 	channels = CHANNELS,
 	fields = {
-		{ key = "examples", kind = "examples", label = "Examples", choices = EXAMPLES,
-			hint = "The game's own messages" },
 		{ key = "from", kind = "text", label = "From", hint = "An NPC or player; empty for anyone", target = true },
 		{ key = "text", kind = "text", label = "Contains", hint = "Words in the message; empty for anything" },
+		{ key = "examples", kind = "examples", choices = EXAMPLES },
 		{ key = "channels", kind = "chips", label = "In", choices = CHANNELS },
 	},
 	Defaults = function(rule)
@@ -223,6 +222,24 @@ notify.RegisterType({
 		return events
 	end,
 	Check = Check,
+	Sentence = function(rule)
+		local places, all = {}, true
+		for _, channel in ipairs(CHANNELS) do
+			if rule.channels and rule.channels[channel.key] then
+				table.insert(places, notify.Gold(channel.phrase))
+			else
+				all = false
+			end
+		end
+		local who = rule.from and notify.Gold(rule.from) or "anyone"
+		local says = rule.text and ("says \"" .. notify.Gold(rule.text) .. "\"") or "says anything"
+		return string.format("%s %s in %s", who, says, all and notify.Gold("any chat") or notify.Join(places))
+	end,
+	Sample = function(rule)
+		local npc = rule.channels and rule.channels.npc
+		return { who = rule.from or "Someone", tag = npc and "NPC · Say" or "Whisper", message = rule.text or "Hello there!",
+			color = npc and { 1, 1, 0.62 } or { 1, 0.5, 1 }, icon = not npc and WHISPER_ICON or nil }
+	end,
 	Describe = function(rule)
 		local text
 		if rule.from and rule.text then

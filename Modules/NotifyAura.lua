@@ -72,7 +72,7 @@ notify.RegisterType({
 			{ "aura", "A Buff or Debuff on You" },
 			{ "weapon", "Your Weapon's Enchant", "A fishing lure, an oil, a poison: whatever is on your main hand for a while." },
 		} },
-		{ key = "name", kind = "text", label = "Name", hint = "As in its tooltip: Well Fed, Arcane Intellect...", showIf = function(rule)
+		{ key = "name", kind = "text", label = "Name", hint = "As in its tooltip: Well Fed, Arcane Intellect...", pick = "auras", showIf = function(rule)
 			return rule.on ~= "weapon"
 		end },
 		{ key = "when", kind = "radio", label = "When It's", choices = {
@@ -85,6 +85,7 @@ notify.RegisterType({
 		end },
 	},
 	Defaults = function(rule)
+		rule.once = false -- Well Fed is gone again next time too
 		rule.on, rule.when, rule.under = "aura", "gone", 60
 	end,
 	Validate = function(rule)
@@ -121,6 +122,19 @@ notify.RegisterType({
 		what.tag = rule.on == "weapon" and "Weapon" or "Aura"
 		what.icon = icon or icons[rule.id or 0] or GONE_ICON
 		return ok, what
+	end,
+	Sentence = function(rule)
+		local subject = rule.on == "weapon" and "your weapon's enchant" or notify.Gold(rule.name or "?")
+		if rule.when == "gained" then
+			return "you gain " .. subject
+		elseif rule.when == "ending" then
+			return string.format("%s has under %s left", subject, notify.Gold(Clock(rule.under or 60)))
+		end
+		return subject .. " is " .. notify.Gold("gone")
+	end,
+	Sample = function(rule)
+		local _, what = notify.Type("aura").Test(rule)
+		return what or { who = Subject(rule) .. " is gone", tag = "Aura", mood = "warning", icon = GONE_ICON }
 	end,
 	Describe = function(rule)
 		local subject = Subject(rule)

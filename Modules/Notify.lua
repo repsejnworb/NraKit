@@ -20,6 +20,9 @@ local _, ns = ...
 --   Events(rule) -> { event, ... } what it listens to
 --   Ticks(rule) -> bool?          also looked at twice a second (time passing: a buff running out)
 --   Describe(rule) -> text, where?               the list's two lines
+--   Sentence(rule) -> text        what it waits for, read back in words ("Private Thorsen says
+--                                 anything in NPC chat"; notify.Gold marks what was picked)
+--   Sample(rule) -> what          a made-up alert for Preview Alert
 --  An event trigger (something happened: a message, landing) has
 --   Check(rule, event, ...) -> what   it happened (nil: it didn't; event "NRAKIT_TICK" on ticks).
 --   It runs on every one of its events (to keep track, e.g. of being on a flight), and fires
@@ -285,22 +288,26 @@ local function PlaySoundFor(rule)
 	end
 end
 
+local function CardSpec(rule, what)
+	return {
+		mood = what.mood,
+		npcID = what.npcID,
+		icon = what.icon,
+		iconCoords = what.iconCoords,
+		title = what.who,
+		titleColor = what.whoColor,
+		tag = what.tag,
+		body = what.message and Quote(what) or what.body,
+		meters = what.meters,
+		note = rule.note,
+	}
+end
+
 -- The alert: sound, card, chat line, taskbar flash (each an option).
 local function Alert(rule, what)
 	PlaySoundFor(rule)
 	if ns:GetOption("notifyScreen") then
-		notify.card.Show({
-			mood = what.mood,
-			npcID = what.npcID,
-			icon = what.icon,
-			iconCoords = what.iconCoords,
-			title = what.who,
-			titleColor = what.whoColor,
-			tag = what.tag,
-			body = what.message and Quote(what) or what.body,
-			meters = what.meters,
-			note = rule.note,
-		})
+		notify.card.Show(CardSpec(rule, what))
 	end
 	if ns:GetOption("notifyChat") then
 		local line = "|cffffd100" .. (what.heading or what.who) .. "|r"
@@ -516,6 +523,66 @@ function notify.ClearDone()
 		end
 	end
 	Changed()
+end
+
+-- What a notification's alert will look like (the form's Preview Alert): its card and sound,
+-- with made-up content.
+function notify.PreviewAlert(rule)
+	local triggerType = types[rule.type]
+	local what = triggerType and triggerType.Sample and triggerType.Sample(rule) or { who = (notify.Describe(rule)) }
+	PlaySoundFor(rule)
+	notify.card.Show(CardSpec(rule, what))
+end
+
+-- Picked words in a sentence, in gold.
+function notify.Gold(text)
+	return "|cffffd100" .. tostring(text) .. "|r"
+end
+
+local function LowerFirst(text)
+	return text:sub(1, 1):lower() .. text:sub(2)
+end
+
+-- "a, b or c" (or "and").
+function notify.Join(list, word)
+	if #list <= 1 then
+		return list[1] or ""
+	end
+	return table.concat(list, ", ", 1, #list - 1) .. " " .. (word or "or") .. " " .. list[#list]
+end
+
+-- The whole notification in words: "Alert me every time Private Thorsen says anything in NPC
+-- chat, while not AFK, in Elwynn Forest."
+function notify.Sentence(rule)
+	local triggerType = types[rule.type]
+	if not triggerType then
+		return ""
+	end
+	local how = rule.once and "once" or (triggerType.state and "each time" or "every time")
+	local text = "Alert me " .. notify.Gold(how) .. " when " .. (triggerType.Sentence and triggerType.Sentence(rule) or (notify.Describe(rule)))
+	if triggerType.state and (rule.hold or 0) > 0 then
+		text = text .. " for at least " .. notify.Gold(notify.FormatCooldown(rule.hold))
+	end
+	local conditions = {}
+	for _, condition in ipairs(CONDITIONS) do
+		local wanted = rule.conditions and rule.conditions[condition.key]
+		if wanted ~= nil then
+			table.insert(conditions, notify.Gold(LowerFirst(wanted and condition.yes or condition.no)))
+		end
+	end
+	if #conditions > 0 then
+		text = text .. ", " .. notify.Join(conditions, "and")
+	end
+	if rule.zone then
+		text = text .. ", in " .. notify.Gold(rule.zone)
+	end
+	if rule.character then
+		text = text .. ", on " .. notify.Gold(rule.character) .. " only"
+	end
+	if not rule.once then
+		text = text .. " (at most every " .. notify.FormatCooldown(rule.cooldown or DEFAULT_COOLDOWN) .. ")"
+	end
+	return text .. "."
 end
 
 -- "30s", "5 min", "1 hour".
