@@ -27,7 +27,7 @@ ns.changelog = {
 			"An alert when **something happens**: an NPC or player says something, or some words come up in chat.",
 			points = {
 				"Who it's from, what the message **contains**, or both, in the chat you pick: NPCs, whispers, guild, Trade and more.",
-				"**Once** (then it waits in **Done**, to re-arm) or **every time**, with a cooldown.",
+				"**Once** (then it waits in **Done**, to re-arm) or **every time**, at most as often as you pick.",
 				"Optionally only **in a zone** or **on one character**.",
 				"Sound, a message on screen, a chat line and a taskbar flash, each optional.",
 			},

@@ -16,6 +16,7 @@ local TOP_HEIGHT = 44
 local FOOTER_HEIGHT = 30
 local LABEL_WIDTH = 100
 local FIELD_GAP = 34
+local COOLDOWNS = { 10, 30, 60, 300, 900, 3600 } -- seconds an every-time notification waits to fire again
 
 local HELP = "Get an alert when something happens. For example:\n"
 	.. "  - an NPC starts their patrol: target them and type |cffffd100/nra notify from|r\n"
@@ -258,9 +259,23 @@ function RenderForm()
 	FieldLabel(form, "Fires", y)
 	ChipRow(form, {
 		{ "Once", draft.once, function() draft.once = true end, "Fires once, then moves to Done, where you can re-arm it." },
-		{ "Every Time", not draft.once, function() draft.once = false end, "Fires every time (but not again within the cooldown set in Notify's options)." },
+		{ "Every Time", not draft.once, function() draft.once = false end, "Fires every time, but not again until the time you pick has passed." },
 	}, y)
 	y = y - FIELD_GAP
+
+	-- Every time: how soon it may fire again.
+	if not draft.once then
+		FieldLabel(form, "Again After", y)
+		local current = draft.cooldown or notify.DEFAULT_COOLDOWN
+		local chips = {}
+		for _, seconds in ipairs(COOLDOWNS) do
+			table.insert(chips, { notify.FormatCooldown(seconds), current == seconds, function()
+				draft.cooldown = seconds
+			end })
+		end
+		ChipRow(form, chips, y)
+		y = y - FIELD_GAP
+	end
 
 	FieldLabel(form, "Only In Zone", y)
 	local zoneBox = TextBox(form, "zone", 220)

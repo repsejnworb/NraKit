@@ -645,11 +645,11 @@ chat. For example, when an NPC starts the patrol you're waiting for, or someone 
   and which chat to watch: NPCs, whispers, say and yell, party and raid, guild, channels (Trade,
   LookingForGroup...) and system messages.
 - **Once or every time:** a notification that fires once moves to **Done**, with when it fired and
-  what was said; **Re-arm** it to wait again. One that fires every time has a cooldown, so a spammer
-  doesn't keep alerting.
+  what was said; **Re-arm** it to wait again. One that fires every time waits a time you pick (10
+  seconds to an hour) before it can fire again, so a spammer doesn't keep alerting.
 - Optionally **only in a zone** (or subzone) and **only on one character**.
-- **How it alerts:** sound, a message on screen (click it to open the list), chat line and taskbar
-  flash, each optional.
+- **How it alerts:** sound, a message on screen (who said it, then what they said in that chat's
+  colour), chat line and taskbar flash, each optional.
 - `/nra notify` opens the list. Quick adds: target an NPC and type `/nra notify from` (or
   `/nra notify from <name>`), or `/nra notify text <words>`; also `/nra notify list` and
   `/nra notify remove <#>`.

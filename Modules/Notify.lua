@@ -6,7 +6,8 @@ local _, ns = ...
 -- and optionally only in a zone or only on one character.
 --
 -- Rules live in NraKitDB.notifyRules (account-wide), oldest first:
---   { id, type = "chat", once = true, zone = "Elwynn Forest"?, character = "Firstname Surname"?,
+--   { id, type = "chat", once = true, cooldown = seconds? (every time; default 60),
+--     zone = "Elwynn Forest"?, character = "Firstname Surname"?,
 --     done = true?, firedAt = time()?, fired = "what fired it"?, ...the trigger's own fields }
 --
 -- Triggers are plug-ins (NotifyChat.lua is the first): notify.RegisterType{
@@ -15,7 +16,8 @@ local _, ns = ...
 --   Defaults(rule)                fills a new rule's fields
 --   Validate(rule) -> message?    what's missing, or nil
 --   Events(rule) -> { event, ... } what it listens to
---   Check(rule, event, ...) -> title, detail?   it fired: what to show (nil: it didn't)
+--   Check(rule, event, ...) -> what   it fired (nil: it didn't): { who = "Private Thorsen",
+--                                     heading = "Private Thorsen says", message, color = { r, g, b }? }
 --   Describe(rule) -> text, where?               the list's two lines
 -- }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
@@ -47,7 +49,7 @@ local module = {
 		{
 			key = "notifyScreen",
 			name = "Show on screen",
-			description = "Show a message in the middle of the screen with what happened. Click it to open the list.",
+			description = "Show who said what in the middle of the screen.",
 			default = true,
 		},
 		{
@@ -61,13 +63,6 @@ local module = {
 			name = "Flash the game's taskbar icon",
 			description = "Flash the game's icon in the taskbar/dock when a notification fires while the game is in the background.",
 			default = true,
-		},
-		{
-			key = "notifyCooldown",
-			type = "number",
-			name = "Every time: alert again after",
-			description = "Seconds before a notification set to fire every time can fire again, so a chatty NPC or a spammer doesn't keep alerting.",
-			default = 60, min = 0, max = 600, step = 10, format = "%ds",
 		},
 	},
 }
@@ -186,24 +181,43 @@ local function OpenList()
 	end
 end
 
--- The alert: sound, message, chat line, taskbar flash (each an option).
-local function Alert(rule, title, detail)
+local MAX_SHOWN_LENGTH = 60 -- characters of the message on screen (all of it is in chat and Done)
+local DEFAULT_COOLDOWN = 60
+notify.DEFAULT_COOLDOWN = DEFAULT_COOLDOWN
+
+local function Hex(color)
+	return string.format("|cff%02x%02x%02x", color[1] * 255, color[2] * 255, color[3] * 255)
+end
+
+-- The message on screen: in quotes, in its chat's colour, cut short if long.
+local function Quote(what)
+	local message = what.message or ""
+	if #message > MAX_SHOWN_LENGTH then
+		message = message:sub(1, MAX_SHOWN_LENGTH - 3):gsub("%s*%S*$", "") .. "..."
+	end
+	return Hex(what.color or { 1, 1, 1 }) .. "\"" .. message .. "\"|r"
+end
+notify.Quote = Quote
+
+-- The alert: sound, message, chat line, taskbar flash (each an option). The message is two
+-- lines: who said it, small and gold, then what they said, large, in that chat's colour.
+local function Alert(rule, what)
 	if ns:GetOption("notifySound") then
 		ns.sounds.PlayOption("notifySoundChoice", "kit:RAID_WARNING")
 	end
 	if ns:GetOption("notifyScreen") then
 		ns.toast.Show({
 			style = "big",
-			heading = "Notify",
-			text = title,
-			detail = detail,
+			heading = what.heading,
+			headingColor = ns.UI.GOLD,
+			text = Quote(what),
+			icon = "Interface\\ChatFrame\\UI-ChatConversationIcon",
 			duration = 10,
 			key = "notify" .. (rule.id or ""),
-			onClick = OpenList,
 		})
 	end
 	if ns:GetOption("notifyChat") then
-		local line = "|cffff4020" .. title .. "|r" .. (detail and (": " .. detail) or "")
+		local line = "|cffffd100" .. what.heading .. ":|r " .. Hex(what.color or { 1, 1, 1 }) .. (what.message or "") .. "|r"
 		if rule.once then
 			line = line .. " |cff808080(moved to Done)|r"
 		end
@@ -215,20 +229,20 @@ local function Alert(rule, title, detail)
 end
 
 -- A rule's trigger happened: alert, and a once rule goes to Done.
-local function Fire(rule, title, detail)
+local function Fire(rule, what)
 	local now = GetTime()
-	if not rule.once and lastAlert[rule.id] and now - lastAlert[rule.id] < (ns:GetValue("notifyCooldown") or 60) then
+	if not rule.once and lastAlert[rule.id] and now - lastAlert[rule.id] < (rule.cooldown or DEFAULT_COOLDOWN) then
 		ns:Debug("notify", "rule %s fired again within its cooldown: quiet", tostring(rule.id))
 		return
 	end
 	lastAlert[rule.id] = now
 	rule.firedAt = time()
-	rule.fired = detail and (title .. ": " .. detail) or title
+	rule.fired = what.who .. ": " .. (what.message or "")
 	if rule.once then
 		rule.done = true
 	end
 	ns:Debug("notify", "rule %s fired: %s", tostring(rule.id), rule.fired)
-	Alert(rule, title, detail)
+	Alert(rule, what)
 	Changed()
 end
 
@@ -243,9 +257,9 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 		if rule.zone and not InZone(rule.zone) then
 			ns:Debug("notify", "rule %s: not in %s", tostring(rule.id), rule.zone)
 		elseif not rule.done then
-			local title, detail = types[rule.type].Check(rule, event, ...)
-			if title then
-				Fire(rule, title, detail)
+			local what = types[rule.type].Check(rule, event, ...)
+			if what then
+				Fire(rule, what)
 			end
 		end
 	end
@@ -320,6 +334,17 @@ function notify.ClearDone()
 	Changed()
 end
 
+-- "30s", "5 min", "1 hour".
+function notify.FormatCooldown(seconds)
+	if seconds < 60 then
+		return seconds .. "s"
+	elseif seconds < 3600 then
+		return math.floor(seconds / 60) .. " min"
+	end
+	local hours = math.floor(seconds / 3600)
+	return hours .. (hours == 1 and " hour" or " hours")
+end
+
 -- The list's lines for a rule: what it waits for, and where (channels, zone, character).
 function notify.Describe(rule)
 	local triggerType = types[rule.type]
@@ -327,7 +352,7 @@ function notify.Describe(rule)
 		return "Unknown notification", nil
 	end
 	local text, where = triggerType.Describe(rule)
-	local parts = { rule.once and "Once" or "Every time" }
+	local parts = { rule.once and "Once" or ("Every time, at most every " .. notify.FormatCooldown(rule.cooldown or DEFAULT_COOLDOWN)) }
 	if where then
 		table.insert(parts, where)
 	end
@@ -437,7 +462,8 @@ end
 
 -- /nra preview notify: the alert for a made-up notification.
 ns:RegisterPreview("notify", "Notify: the alert when a notification fires (message and sound)", function()
-	Alert({}, "Private Thorsen", "Time for my patrol. I'll be back shortly.")
+	Alert({}, { who = "Private Thorsen", heading = "Private Thorsen says", message = "Time for my patrol. I'll be back shortly.",
+		color = { 1, 1, 0.62 } })
 end)
 
 function module:OnInitialize()

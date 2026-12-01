@@ -46,7 +46,16 @@ return {
 			t.ok(not rule.done, "someone else talking: no")
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
 			t.ok(rule.done, "he spoke: done")
-			t.ok(Printed("Private Thorsen"), "the alert in chat")
+			t.ok(Printed("Private Thorsen says"), "the alert in chat")
+			local heading = wow.findAll(function(frame)
+				return frame.text == "Private Thorsen says" and wow.visible(frame)
+			end)[1]
+			t.ok(heading, "on screen: who said it")
+			local toast = heading and rawget(rawget(heading, "parent"), "parent")
+			t.ok(toast and rawget(toast, "onClick") == nil, "not clickable")
+			t.ok(#wow.findAll(function(frame)
+				return type(frame.text) == "string" and frame.text:find("\"Time for my patrol. I'll be back shortly.\"", 1, true) ~= nil
+			end) > 0, "and what he said, in quotes")
 			t.ok(rule.fired:find("Time for my patrol. I'll be back", 1, true), "Done keeps what he said")
 			Say("CHAT_MSG_MONSTER_SAY", THORSEN, "Private Thorsen")
 			t.equal(#wow.printed, 0, "done: not again")
@@ -97,11 +106,17 @@ return {
 			t.ok(Printed("Nra Brown"), "fired")
 		end)
 
-		t.test("every time: not again within the cooldown", function()
+		t.test("a long message is cut short on screen, whole in chat", function()
+			local long = string.rep("word ", 30)
+			local quoted = notify.Quote({ message = long })
+			t.ok(#quoted < 80, "short on screen")
+			t.ok(quoted:find("...\"", 1, true), "ends in ...")
+		end)
+
+		t.test("every time: not again within its cooldown", function()
 			Clear()
-			NraKitDB.notifyCooldown = 60
 			local rule = notify.New("chat")
-			rule.text, rule.once = "wts", false
+			rule.text, rule.once, rule.cooldown = "wts", false, 60
 			notify.Add(rule)
 			Say("CHAT_MSG_CHANNEL", "WTS stuff", "Seller")
 			t.ok(Printed("Seller"), "first")
@@ -187,12 +202,14 @@ return {
 			wow.type(Box("text"), "time for my patrol")
 			t.ok(wow.click("Party & Raid"), "a chat chip (off)")
 			t.ok(wow.click("Every Time"), "every time")
+			t.ok(wow.click("5 min"), "again after 5 minutes")
 			t.equal(Box("from"):GetText(), "Private Thorsen", "what's typed stays when a chip redraws the form")
 			wow.type(Box("zone"), "Elwynn Forest")
 			t.ok(wow.click("Save"), "Save")
 			local rule = notify.Rules()[1]
 			t.equal(rule and rule.text, "time for my patrol", "added")
 			t.ok(not rule.once, "every time")
+			t.equal(rule.cooldown, 300, "at most every 5 minutes")
 			t.ok(not rule.channels.group and rule.channels.npc, "without party and raid")
 			t.equal(rule.zone, "Elwynn Forest", "the zone")
 

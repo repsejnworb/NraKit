@@ -370,7 +370,7 @@ Get alerted when a **mob or player from your own list** shows up.
 ### Notify
 Get alerted when **something happens**: an NPC or player says something, or some words come up in chat. Like an NPC starting the patrol you're waiting for, or someone in Trade saying "LF tank".
 - Each notification is **who it's from**, **what the message contains**, or both, in the chat you pick: NPCs, whispers, say and yell, party and raid, guild, channels (Trade, LookingForGroup...) and system messages.
-- **Once or every time:** one that fires once moves to **Done** with what was said; **Re-arm** it to wait again. Every time has a cooldown, so spammers don't keep alerting.
+- **Once or every time:** one that fires once moves to **Done** with what was said; **Re-arm** it to wait again. Every time waits a time you pick (10 seconds to an hour) before firing again, so spammers don't keep alerting.
 - Optionally **only in a zone** and **only on one character**.
 - **Sound, on-screen message, chat line** and a flashing taskbar icon, each optional.
 - **/nra notify** opens the list. Quick adds: target an NPC and type **/nra notify from**, or **/nra notify text &lt;words&gt;**.

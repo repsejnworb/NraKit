@@ -22,6 +22,23 @@ local CHANNELS = {
 	{ key = "channels", label = "Channels", tip = "Trade, General, LookingForGroup and the other numbered channels.", events = { "CHANNEL" } },
 	{ key = "system", label = "System", tip = "The game's own yellow lines, like a friend coming online. They have no sender.", events = { "SYSTEM" } },
 }
+-- How the heading says it: "Private Thorsen says", "Bob in Guild". Emotes already name who.
+local HOW = {
+	SAY = "says", MONSTER_SAY = "says", YELL = "yells", MONSTER_YELL = "yells",
+	WHISPER = "whispers", MONSTER_WHISPER = "whispers", RAID_BOSS_WHISPER = "whispers",
+	PARTY = "in Party", PARTY_LEADER = "in Party", RAID = "in Raid", RAID_LEADER = "in Raid",
+	RAID_WARNING = "in a Raid Warning", INSTANCE_CHAT = "in Instance", INSTANCE_CHAT_LEADER = "in Instance",
+	GUILD = "in Guild", OFFICER = "in Officer",
+}
+
+-- The colour that chat has in the chat window.
+local function ChatColor(chatType, channelNumber)
+	local info = type(ChatTypeInfo) == "table" and (ChatTypeInfo[chatType] or (channelNumber and ChatTypeInfo["CHANNEL" .. channelNumber]))
+	if info and info.r then
+		return { info.r, info.g, info.b }
+	end
+end
+
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
 end
@@ -57,7 +74,7 @@ local function ChannelList(rule)
 	return #labels == #CHANNELS and "all chat" or table.concat(labels, ", ")
 end
 
-local function Check(rule, event, text, sender)
+local function Check(rule, event, text, sender, _, _, _, _, _, channelNumber, channelName)
 	if IsSecret(text) or IsSecret(sender) then
 		ns:Debug("notify", "%s: secret message or sender, skipped", event)
 		return nil
@@ -81,7 +98,20 @@ local function Check(rule, event, text, sender)
 		return nil
 	end
 	ns:Debug("notify", "%s from %s matched rule %s", event, sender, tostring(rule.id))
-	return sender ~= "" and (sender:gsub("%-", " ")) or "System", plain
+	local chatType = event:gsub("^CHAT_MSG_", "")
+	local who = sender ~= "" and (sender:gsub("%-", " ")) or "System"
+	local heading = who
+	if chatType == "CHANNEL" and type(channelName) == "string" and not IsSecret(channelName) and channelName ~= "" then
+		heading = who .. " in " .. channelName:gsub(" %- .*", "") -- "Trade - City": Trade
+	elseif HOW[chatType] then
+		heading = who .. " " .. HOW[chatType]
+	end
+	return {
+		who = who,
+		heading = heading,
+		message = plain,
+		color = ChatColor(chatType, type(channelNumber) == "number" and channelNumber or nil),
+	}
 end
 
 notify.RegisterType({
