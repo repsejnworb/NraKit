@@ -1,7 +1,7 @@
 local _, ns = ...
 
 -- Notify's chat trigger: someone (an NPC or a player) says something, or some words come up,
--- in the chat you pick. Rule fields: from (a name; empty for anyone), text (words the message
+-- in the chat you pick. Both can be empty: any message in that chat (any whisper while AFK). Rule fields: from (a name; empty for anyone), text (words the message
 -- contains; empty for anything), channels = { npc = true, ... } (see CHANNELS).
 --
 -- Names and text compare in lower case with spaces squeezed; a first name alone matches a
@@ -186,9 +186,6 @@ notify.RegisterType({
 		end
 	end,
 	Validate = function(rule)
-		if not rule.from and not rule.text then
-			return "Say who it's from, what it contains, or both."
-		end
 		if not next(rule.channels or {}) then
 			return "Pick at least one kind of chat."
 		end
@@ -211,8 +208,10 @@ notify.RegisterType({
 			text = string.format("%s says \"%s\"", rule.from, rule.text)
 		elseif rule.from then
 			text = rule.from .. " says anything"
+		elseif rule.text then
+			text = string.format("Anyone says \"%s\"", rule.text)
 		else
-			text = string.format("Anyone says \"%s\"", rule.text or "")
+			text = "Any message"
 		end
 		return text, ChannelList(rule)
 	end,

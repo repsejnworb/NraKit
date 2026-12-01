@@ -159,6 +159,28 @@ return {
 			t.ok(not card:IsShown(), "the X: gone")
 		end)
 
+		t.test("anyone, anything: any message in the chat picked (any whisper)", function()
+			Clear()
+			ns:OpenNotify(true)
+			t.ok(wow.click("New Notification"), "New Notification")
+			for _, chip in ipairs({ "NPCs", "Say & Yell", "Party & Raid", "Guild", "Channels", "System", "Whispers" }) do
+				t.ok(wow.click(chip), chip .. " off")
+			end
+			t.ok(wow.click("Save"), "Save")
+			t.equal(#notify.Rules(), 0, "no chat picked: not added")
+			t.ok(wow.click("Whispers"), "Whispers on")
+			t.ok(wow.click("Save"), "Save")
+			local rule = notify.Rules()[1]
+			t.ok(rule and not rule.from and not rule.text, "added, with neither")
+			t.equal(notify.Describe(rule), "Any message", "described")
+			Say("CHAT_MSG_GUILD", "hi", "Bob")
+			t.ok(not rule.done, "guild: no")
+			Say("CHAT_MSG_WHISPER", "hi", "Bob")
+			t.ok(rule.done, "any whisper")
+			NraKitNotifyFrame:Hide()
+			ClearCards()
+		end)
+
 		t.test("conditions: only while AFK, out of combat...", function()
 			Clear()
 			ClearCards()
@@ -343,8 +365,6 @@ return {
 			Clear()
 			ns:OpenNotify(true)
 			t.ok(wow.click("New Notification"), "New Notification")
-			t.ok(wow.click("Save"), "Save with nothing filled in")
-			t.equal(#notify.Rules(), 0, "not added: something's missing")
 			wow.type(Box("from"), "Private Thorsen")
 			wow.type(Box("text"), "time for my patrol")
 			t.ok(wow.click("Party & Raid"), "a chat chip (off)")
