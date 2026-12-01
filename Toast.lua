@@ -359,6 +359,7 @@ local COLUMN_GAP = 16
 local PICTURE = 52
 local CARD_PAD = 12
 local CARD_GAP = 6
+local SHADOW = 8 -- how far a card's shadow fades out
 local CARD_QUEUE = 5
 local SLIDE_IN = 0.25
 local CARD_FADE = 0.6
@@ -510,13 +511,36 @@ end
 -- The look every card (and a docked frame) shares: shadow, translucent background, mood bar
 -- and wash. frame.SetMood(mood) recolours it; frame.SetOpacity() follows the setting.
 function toast.Skin(frame)
-	-- A soft shadow: two dark rims, fainter further out.
-	for index, spread in ipairs({ 3, 7 }) do
-		local shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -8 + index)
-		shadow:SetPoint("TOPLEFT", -spread, spread)
-		shadow:SetPoint("BOTTOMRIGHT", spread, -spread)
-		shadow:SetColorTexture(0, 0, 0, index == 1 and 0.35 or 0.18)
-		frame["shadow" .. index] = shadow
+	-- A soft shadow: each side fades out from the card's edge (not a flat rim: that reads as a
+	-- grey frame over a bright scene).
+	frame.shadows = {}
+	for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+		local shadow = frame:CreateTexture(nil, "BACKGROUND", nil, -7)
+		local vertical = side == "TOP" or side == "BOTTOM"
+		if vertical then
+			shadow:SetPoint(side == "TOP" and "BOTTOMLEFT" or "TOPLEFT", frame, side .. "LEFT", 0, 0)
+			shadow:SetPoint(side == "TOP" and "BOTTOMRIGHT" or "TOPRIGHT", frame, side .. "RIGHT", 0, 0)
+			shadow:SetHeight(SHADOW)
+		else
+			shadow:SetPoint(side == "LEFT" and "TOPRIGHT" or "TOPLEFT", frame, "TOP" .. side, 0, 0)
+			shadow:SetPoint(side == "LEFT" and "BOTTOMRIGHT" or "BOTTOMLEFT", frame, "BOTTOM" .. side, 0, 0)
+			shadow:SetWidth(SHADOW)
+		end
+		shadow:SetColorTexture(0, 0, 0, 0.2)
+		if shadow.SetGradient and CreateColor then
+			local dark, clear = CreateColor(0, 0, 0, 0.4), CreateColor(0, 0, 0, 0)
+			-- The gradient's first colour is at the bottom (vertical) or left (horizontal).
+			if side == "TOP" then
+				shadow:SetGradient("VERTICAL", dark, clear)
+			elseif side == "BOTTOM" then
+				shadow:SetGradient("VERTICAL", clear, dark)
+			elseif side == "LEFT" then
+				shadow:SetGradient("HORIZONTAL", clear, dark)
+			else
+				shadow:SetGradient("HORIZONTAL", dark, clear)
+			end
+		end
+		table.insert(frame.shadows, shadow)
 	end
 	frame.skinBg = frame:CreateTexture(nil, "BACKGROUND", nil, -5)
 	frame.skinBg:SetAllPoints()
@@ -536,8 +560,9 @@ function toast.Skin(frame)
 		if frame.skinBg.SetGradient and CreateColor then
 			frame.skinBg:SetGradient("VERTICAL", CreateColor(0.03, 0.03, 0.05, alpha), CreateColor(0.09, 0.09, 0.12, alpha))
 		end
-		frame.shadow1:SetAlpha(alpha)
-		frame.shadow2:SetAlpha(alpha)
+		for _, shadow in ipairs(frame.shadows) do
+			shadow:SetAlpha(alpha)
+		end
 	end
 	function frame.SetMood(mood)
 		local color = MOODS[mood] or MOODS.neutral
@@ -1117,6 +1142,11 @@ function toast.CreatePreview(parent)
 		texture:SetPoint("RIGHT")
 		texture:SetHeight(PREVIEW_HEIGHT * (band[2] - band[1]))
 	end
+	-- Real game art over them (a painted Arathi Basin): the bands show if it's ever missing.
+	local art = panel:CreateTexture(nil, "BACKGROUND", nil, 5)
+	art:SetAllPoints()
+	art:SetTexture("Interface\\PVPFrame\\PvpBg-ArathiBasin")
+	art:SetTexCoord(0, 1, 0.1, 0.75)
 	UI.AddBorder(panel)
 	panel.card = CreateCard(panel)
 	panel.card:SetScript("OnUpdate", PreviewOnUpdate)
