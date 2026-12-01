@@ -630,6 +630,179 @@ function UI.CreateTextBox(parent, width, hint)
 	return box
 end
 
+-- How well a name (lower case) matches what's typed (lower case): 1 starts with it, 2 a word
+-- in it starts with it ("fed" in "well fed"), 3 has it anywhere; nil: doesn't.
+function UI.MatchRank(name, query)
+	local at = name:find(query, 1, true)
+	if not at then
+		return nil
+	elseif at == 1 then
+		return 1
+	elseif name:find(" " .. query, 1, true) then
+		return 2
+	end
+	return 3
+end
+
+local AUTOCOMPLETE_ROWS = 8
+
+-- Suggestions under a text box as you type (from 2 letters). getItems(query) -> { { text, icon?,
+-- iconCoords?, note? }, ... } (best first; only the first 8 show), footer? (a grey line under
+-- them, e.g. "Searching every spell..."). Click one, or Up/Down then Enter (or Tab for the
+-- first), to fill it in; Esc closes them. Returns the list; list:Refresh() shows newer
+-- suggestions (ones found later). onPick(text) is optional.
+function UI.AttachAutocomplete(box, getItems, onPick)
+	local list = CreateFrame("Frame", nil, box)
+	list:SetFrameStrata("FULLSCREEN_DIALOG")
+	list:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
+	list:SetWidth(math.max(box:GetWidth(), 260))
+	list:Hide()
+	local bg = list:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(0.06, 0.06, 0.08, 0.98)
+	UI.AddBorder(list)
+	list.footer = list:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	list.footer:SetJustifyH("LEFT")
+	list.rows, list.items, list.selected = {}, {}, nil
+
+	local function Pick(item)
+		box:SetText(item.text)
+		if box.SetCursorPosition then
+			box:SetCursorPosition(#item.text)
+		end
+		list:Hide()
+		if onPick then
+			onPick(item.text)
+		end
+	end
+
+	local function Row(index)
+		local row = list.rows[index]
+		if not row then
+			row = CreateFrame("Button", nil, list)
+			row:SetHeight(20)
+			row:SetPoint("TOPLEFT", 2, -2 - (index - 1) * 20)
+			row:SetPoint("RIGHT", -2, 0)
+			row.selected = row:CreateTexture(nil, "BACKGROUND")
+			row.selected:SetAllPoints()
+			row.selected:SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.25)
+			local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+			highlight:SetAllPoints()
+			highlight:SetColorTexture(1, 1, 1, 0.08)
+			row.icon = row:CreateTexture(nil, "ARTWORK")
+			row.icon:SetSize(16, 16)
+			row.icon:SetPoint("LEFT", 4, 0)
+			row.note = row:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+			row.note:SetPoint("RIGHT", -6, 0)
+			row.text = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+			row.text:SetPoint("LEFT", 24, 0)
+			row.text:SetPoint("RIGHT", row.note, "LEFT", -6, 0)
+			row.text:SetJustifyH("LEFT")
+			row.text:SetWordWrap(false)
+			row:SetScript("OnClick", function(self)
+				Pick(self.item)
+			end)
+			list.rows[index] = row
+		end
+		return row
+	end
+
+	function list:Refresh()
+		local query = strtrim(box:GetText() or ""):lower()
+		local items, footer
+		if #query >= 2 and box:HasFocus() then
+			items, footer = getItems(query)
+		end
+		items = items or {}
+		-- Nothing worth showing: just what's typed already.
+		if #items == 0 or (#items == 1 and items[1].text:lower() == query and not footer) then
+			self:Hide()
+			return
+		end
+		self.items = items
+		local count = math.min(#items, AUTOCOMPLETE_ROWS)
+		if self.selected and self.selected > count then
+			self.selected = nil
+		end
+		for index, row in ipairs(self.rows) do
+			row:SetShown(index <= count)
+		end
+		for index = 1, count do
+			local row, item = Row(index), items[index]
+			row.item = item
+			row.text:SetText(item.text)
+			row.note:SetText(item.note or "")
+			row.icon:SetTexture(item.icon)
+			row.icon:SetShown(item.icon ~= nil)
+			if item.iconCoords then
+				row.icon:SetTexCoord(unpack(item.iconCoords))
+			else
+				row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+			end
+			row.selected:SetShown(index == self.selected)
+		end
+		local height = count * 20 + 4
+		self.footer:SetShown(footer ~= nil)
+		if footer then
+			self.footer:SetText(footer)
+			self.footer:ClearAllPoints()
+			self.footer:SetPoint("TOPLEFT", 8, -height - 2)
+			height = height + 18
+		end
+		self:SetHeight(height)
+		self:Show()
+	end
+
+	local function Move(step)
+		local count = math.min(#list.items, AUTOCOMPLETE_ROWS)
+		if not list:IsShown() or count == 0 then
+			return
+		end
+		list.selected = ((list.selected or (step > 0 and 0 or count + 1)) + step - 1) % count + 1
+		list:Refresh()
+	end
+
+	box:HookScript("OnTextChanged", function(_, userInput)
+		if userInput then
+			list.selected = nil
+			list:Refresh()
+		end
+	end)
+	box:HookScript("OnArrowPressed", function(_, key)
+		Move(key == "UP" and -1 or key == "DOWN" and 1 or 0)
+	end)
+	box:HookScript("OnTabPressed", function()
+		if list:IsShown() then
+			Pick(list.items[list.selected or 1])
+		end
+	end)
+	-- Enter takes the suggestion picked with the arrows, then does what the box does (before:
+	-- the box's own Enter usually clears its focus, which closes the list).
+	local onEnter = box:GetScript("OnEnterPressed")
+	box:SetScript("OnEnterPressed", function(self, ...)
+		if list:IsShown() and list.selected then
+			Pick(list.items[list.selected])
+		end
+		list:Hide()
+		if onEnter then
+			onEnter(self, ...)
+		end
+	end)
+	box:HookScript("OnEscapePressed", function()
+		list:Hide()
+	end)
+	-- Clicking a suggestion takes the focus first: keep the list for that click.
+	box:HookScript("OnEditFocusLost", function()
+		if not list:IsMouseOver() then
+			list:Hide()
+		end
+	end)
+	box:HookScript("OnHide", function()
+		list:Hide()
+	end)
+	return list
+end
+
 -- Puts an icon before a flat button's text (a chip or tab with a picture), and sizes the
 -- button to fit both. Call again to change the icon or text.
 function UI.SetButtonIcon(button, texture, text, size)

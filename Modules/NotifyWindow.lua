@@ -90,6 +90,9 @@ end
 
 local function CloseForm()
 	draft, editingID = nil, nil
+	if notify.StopAuraSuggestions then
+		notify.StopAuraSuggestions() -- a spell search going on
+	end
 	Render()
 end
 
@@ -131,11 +134,20 @@ local function RowRight()
 	return WIDTH - 15 - PAD
 end
 
-local function TextBox(fieldKey, width, target, numeric, hint)
+-- suggest(query, list) -> items, footer: suggestions under the box as you type (see
+-- UI.AttachAutocomplete); nil for none.
+local function TextBox(fieldKey, width, target, numeric, hint, suggest)
 	local box = formPool:Acquire("box", function()
-		return UI.CreateTextBox(form.content, 200)
+		local editBox = UI.CreateTextBox(form.content, 200)
+		editBox.autocomplete = UI.AttachAutocomplete(editBox, function(query)
+			if editBox.suggest then
+				return editBox.suggest(query, editBox.autocomplete)
+			end
+		end)
+		return editBox
 	end)
-	box.fieldKey, box.target, box.numeric = fieldKey, target or draft, numeric
+	box.fieldKey, box.target, box.numeric, box.suggest = fieldKey, target or draft, numeric, suggest
+	box.autocomplete:SetWidth(math.max(width, 260))
 	box:SetWidth(width)
 	box:SetHint(hint)
 	local value = box.target[fieldKey]
@@ -332,26 +344,6 @@ end
 
 local HOLDS = { 3, 10, 30, 60 } -- seconds something must stay true (For at Least)
 
--- The buffs and debuffs on you now, for the aura name's menu.
-local function YourAuras()
-	local names, seen = {}, {}
-	for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
-		for index = 1, 40 do
-			local data = C_UnitAuras.GetAuraDataByIndex("player", index, filter)
-			if not data then
-				break
-			end
-			local name = data.name
-			if type(name) == "string" and not (issecretvalue and issecretvalue(name)) and not seen[name] then
-				seen[name] = true
-				table.insert(names, name)
-			end
-		end
-	end
-	table.sort(names)
-	return names
-end
-
 -- A Value trigger's lines: each a value, at least or at most, an amount (and what it's about).
 local function RenderLines(field, triggerType, y)
 	draft.lines = draft.lines or {}
@@ -387,7 +379,7 @@ local function RenderLines(field, triggerType, y)
 		end
 		amount:SetPoint("LEFT", select, "RIGHT", 150, 0)
 		if value.param then
-			TextBox("param", 150, line, false, value.param.hint):SetPoint("LEFT", amount, "RIGHT", 8, 0)
+			TextBox("param", 150, line, false, value.param.hint, value.param.Suggest):SetPoint("LEFT", amount, "RIGHT", 8, 0)
 		end
 		if #draft.lines > 1 then
 			local remove = SmallButton("Remove", function()
@@ -420,7 +412,7 @@ local function RenderField(field, triggerType, y)
 		FieldLabel(field.label, y)
 	end
 	if field.kind == "text" then
-		local box = AtRow(TextBox(field.key, 260, nil, false, field.hint), y)
+		local box = AtRow(TextBox(field.key, 260, nil, false, field.hint, field.suggest), y)
 		if field.target then
 			SmallButton("Use Target", function()
 				local name = UnitExists("target") and UnitName("target")
@@ -431,17 +423,6 @@ local function RenderField(field, triggerType, y)
 					end
 					box:SetText(name)
 				end
-			end):SetPoint("LEFT", box, "RIGHT", 8, 0)
-		elseif field.pick == "auras" then
-			SmallButton("Yours Now", function(self)
-				MenuUtil.CreateContextMenu(self, function(_, root)
-					root:CreateTitle("Buffs and debuffs on you")
-					for _, name in ipairs(YourAuras()) do
-						root:CreateButton(name, function()
-							box:SetText(name)
-						end)
-					end
-				end)
 			end):SetPoint("LEFT", box, "RIGHT", 8, 0)
 		end
 	elseif field.kind == "chips" then
@@ -908,6 +889,9 @@ local function CreateWindow()
 	frame:HookScript("OnShow", Render)
 	frame:HookScript("OnHide", function()
 		draft, editingID = nil, nil -- an unsaved form isn't kept
+		if notify.StopAuraSuggestions then
+			notify.StopAuraSuggestions()
+		end
 	end)
 	notify.onChanged = Render
 end

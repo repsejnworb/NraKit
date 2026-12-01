@@ -105,6 +105,62 @@ function spells.Release()
 	end
 end
 
+-- Spell names matching query (lower case), for suggestions as you type (Notify's buff names):
+-- without keeping every spell (tens of MB), it reads the names a chunk per frame and keeps only
+-- the matches (from the list instead, when Lookup has it read). callback(matches, done, share)
+-- after each chunk: matches = { [lower-case name] = { name, id, rank } } (UI.MatchRank), share
+-- read so far (0..1). A new scan, or spells.StopScan(), stops the one before. At most `cap`
+-- names are kept (the best-ranked first are kept as more come).
+local scanner = CreateFrame("Frame")
+scanner:Hide()
+local scan -- { query, cap, callback, cursor, matches, count }
+
+local function ScanMatch(name, id)
+	local lower = name:lower()
+	if scan.matches[lower] then
+		return
+	end
+	local rank = ns.UI.MatchRank(lower, scan.query)
+	if rank and (scan.count < scan.cap or rank == 1) then
+		scan.matches[lower] = { name = name, id = id, rank = rank }
+		scan.count = scan.count + 1
+	end
+end
+
+scanner:SetScript("OnUpdate", function(self)
+	local last = math.min(scan.cursor + SPELL_CHUNK - 1, MAX_SPELL_ID)
+	for id = scan.cursor, last do
+		local name = C_Spell.GetSpellName(id)
+		if name and name ~= "" then
+			ScanMatch(name, id)
+		end
+	end
+	scan.cursor = last + 1
+	local done = scan.cursor > MAX_SPELL_ID
+	if done then
+		self:Hide()
+	end
+	scan.callback(scan.matches, done, (scan.cursor - 1) / MAX_SPELL_ID)
+end)
+
+function spells.ScanNames(query, cap, callback)
+	scan = { query = query, cap = cap, callback = callback, cursor = 1, matches = {}, count = 0 }
+	if spellList and spellCursor > MAX_SPELL_ID then
+		for _, spell in ipairs(spellList) do
+			ScanMatch(spell.name, spell.id)
+		end
+		scanner:Hide()
+		callback(scan.matches, true, 1)
+		return
+	end
+	scanner:Show()
+end
+
+function spells.StopScan()
+	scanner:Hide()
+	scan = nil
+end
+
 -- { read, total } while reading, nil once done.
 function spells.Progress()
 	if spellCursor > MAX_SPELL_ID then

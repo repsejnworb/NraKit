@@ -654,10 +654,13 @@ your health and mana are back, Well Fed runs out, you land, something attacks yo
     Friend Online.
   - **Value:** a number about you is **at least** or **at most** an amount: health %, mana or power %,
     free bag slots, lowest durability %, gold, a count of an item, level, XP %, rested XP %, a
-    reputation's standing, a profession's skill. Up to three lines that must all be true: health at
+    reputation's standing (suggested as you type), a profession's skill. Up to three lines that must all be true: health at
     least 100% **and** mana at least 100% is "rested up".
   - **Buff or Debuff:** one on you (by name), or your weapon's enchant (a fishing lure), is **gained**,
-    **gone** or **running out** (under 30 seconds to 5 minutes left).
+    **gone** or **running out** (under 30 seconds to 5 minutes left; the card counts down). Works in
+    combat too: the buff is followed from before the fight, so it isn't "gone" just because the game
+    hides it then. The name **suggests as you type**: what's on you, what you've had before, then
+    every spell.
   - **Event:** you **landed** (a flight path ended), **entered combat**, **died**, **looted** an item (by
     name, or a quality and up), a **quest objective** is done, a **quest is ready** to turn in, you
     **entered a zone**, or a spell or item's **cooldown is ready** (Hearthstone, a profession's).

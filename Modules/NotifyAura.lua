@@ -5,9 +5,15 @@ local _, ns = ...
 -- "weapon", name (the aura's, as in its tooltip), when = "gained" | "gone" | "ending",
 -- under = seconds (running out).
 --
--- Aura details can be secret in combat: then it can't tell, and looks again when it can (often
--- right after the fight). Running out and weapon enchants are looked at as time passes (there's
--- no event for a timer getting low, or a weapon enchant ending).
+-- In combat (while auras are secret) the game won't say whether you have an aura: looking it up
+-- by name or spell ID gives nothing for a secret one, which isn't the same as not having it.
+-- So, like ForeverAuras, it's followed by its instance: while it can be read (out of combat)
+-- its instance ID, spell ID, end time and duration are noted. In combat, the aura events still
+-- list the instances removed and refreshed: one of ours removed is "gone"; refreshed (Battle
+-- Shout cast again) ends a full duration from now; and the time left counts down from the end
+-- time noted. A spell the game never keeps secret is simply looked up by its ID. Anything it
+-- can't tell (an aura gained in combat) waits until it can. Running out and weapon enchants are
+-- looked at as time passes (no event for a timer getting low, or a weapon enchant ending).
 
 local notify = ns.notify
 
@@ -16,6 +22,8 @@ local GONE_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
 local UNDER = { { 30, "30s" }, { 60, "1 min" }, { 120, "2 min" }, { 300, "5 min" } }
 
 local icons = {} -- rule id -> the aura's icon, last seen (for "gone")
+local MAX_SEEN = 300 -- aura names remembered for suggestions
+local SPELL_CAP = 300 -- spell names kept from a search
 
 local function IsSecret(value)
 	return issecretvalue ~= nil and issecretvalue(value)
@@ -30,6 +38,43 @@ end
 
 local function Subject(rule)
 	return rule.on == "weapon" and "Weapon enchant" or (rule.name or "?")
+end
+
+-- Whether you have it (nil: can't tell now), how long it has left (nil: no end), its icon.
+local tracked = {} -- rule id -> { instanceID, spellId, expiration, duration, icon, removed }
+
+-- Whether auras are secret now (combat, an encounter): lookups then give nothing for them.
+local function Restricted()
+	if type(C_Secrets) == "table" and C_Secrets.ShouldAurasBeSecret then
+		local ok, secret = pcall(C_Secrets.ShouldAurasBeSecret)
+		if ok and not IsSecret(secret) then
+			return secret == true
+		end
+		return true
+	end
+	return InCombatLockdown() == true
+end
+notify.AurasRestricted = Restricted
+
+-- An aura's data that can be read (not secret).
+local function Readable(data)
+	return type(data) == "table" and not IsSecret(data) and not IsSecret(data.auraInstanceID)
+		and not IsSecret(data.expirationTime) and not IsSecret(data.duration)
+end
+
+local function Note(track, data)
+	track.instanceID, track.removed = data.auraInstanceID, false
+	track.expiration, track.duration = data.expirationTime, data.duration
+	if not IsSecret(data.spellId) then
+		track.spellId = data.spellId
+	end
+	if not IsSecret(data.icon) then
+		track.icon = data.icon
+	end
+end
+
+local function Remaining(expiration)
+	return (expiration or 0) > 0 and expiration - GetTime() or nil
 end
 
 -- Whether you have it (nil: can't tell now), how long it has left (nil: no end), its icon.
@@ -49,16 +94,220 @@ local function Find(rule)
 	if not rule.name then
 		return nil
 	end
-	local data = C_UnitAuras.GetAuraDataBySpellName("player", rule.name, "HELPFUL")
-		or C_UnitAuras.GetAuraDataBySpellName("player", rule.name, "HARMFUL")
-	if not data then
-		return false
+	local id = rule.id or 0
+	tracked[id] = tracked[id] or {}
+	local track = tracked[id]
+	if not Restricted() then
+		local data = C_UnitAuras.GetAuraDataBySpellName("player", rule.name, "HELPFUL")
+			or C_UnitAuras.GetAuraDataBySpellName("player", rule.name, "HARMFUL")
+		if not data then
+			track.instanceID = nil
+			return false
+		end
+		if not Readable(data) then
+			return nil
+		end
+		Note(track, data)
+		return true, Remaining(data.expirationTime), track.icon
 	end
-	if IsSecret(data.expirationTime) or IsSecret(data.icon) then
-		return nil
+	-- Secret now. A spell that isn't kept secret can still be looked up by its ID.
+	if track.spellId then
+		local ok, data = pcall(C_UnitAuras.GetPlayerAuraBySpellID, track.spellId)
+		if ok and Readable(data) then
+			Note(track, data)
+			return true, Remaining(data.expirationTime), track.icon
+		end
 	end
-	local remaining = (data.expirationTime or 0) > 0 and data.expirationTime - GetTime() or nil
-	return true, remaining, data.icon
+	if not track.instanceID then
+		return nil -- you didn't have it when it could be read: can't tell
+	end
+	if track.removed then
+		return false -- we saw it go
+	end
+	return true, Remaining(track.expiration), track.icon -- as far as we know: still there
+end
+
+-- An aura event: what happened to the instances being followed, then the aura rules look again.
+-- In combat its lists can be secret, then nothing is learned from them.
+local function OnAuraEvent(info)
+	if type(info) == "table" and not IsSecret(info) and not IsSecret(info.removedAuraInstanceIDs)
+		and not IsSecret(info.updatedAuraInstanceIDs) then
+		for _, track in pairs(tracked) do
+			if track.instanceID then
+				for _, instanceID in ipairs(info.removedAuraInstanceIDs or {}) do
+					if instanceID == track.instanceID then
+						track.removed = true
+					end
+				end
+				for _, instanceID in ipairs(info.updatedAuraInstanceIDs or {}) do
+					-- Refreshed (cast again): a full duration from now, if we know how long.
+					if instanceID == track.instanceID and Restricted() then
+						track.expiration = (track.duration or 0) > 0 and GetTime() + track.duration or nil
+					end
+				end
+			end
+		end
+	end
+	notify.EvaluateType("aura")
+end
+
+------------------------------------------------------------------------------
+-- Suggestions for the name as you type: on you now, seen on you before, then every spell
+------------------------------------------------------------------------------
+
+-- Every buff and debuff name that lands on any of your characters, with its icon (oldest first;
+-- the oldest go past MAX_SEEN): NraKitDB.notifySeenAuras = { { name, icon }, ... }. Only while
+-- Notify is on, and only the auras just added (not a look at all of them each time).
+local seenIndex -- [lower-case name] = true
+
+local function Seen()
+	NraKitDB.notifySeenAuras = NraKitDB.notifySeenAuras or {}
+	if not seenIndex then
+		seenIndex = {}
+		for _, entry in ipairs(NraKitDB.notifySeenAuras) do
+			seenIndex[entry.name:lower()] = true
+		end
+	end
+	return NraKitDB.notifySeenAuras
+end
+
+local function Remember(aura)
+	local name, icon = aura and aura.name, aura and aura.icon
+	if type(name) ~= "string" or IsSecret(name) or name == "" or IsSecret(icon) then
+		return
+	end
+	local seen = Seen()
+	if seenIndex[name:lower()] then
+		return
+	end
+	seenIndex[name:lower()] = true
+	table.insert(seen, { name = name, icon = icon })
+	if #seen > MAX_SEEN then
+		seenIndex[table.remove(seen, 1).name:lower()] = nil
+	end
+end
+
+local watcher = CreateFrame("Frame")
+-- The buffs and debuffs on you now: { { name, icon }, ... } (none while auras are secret:
+-- reading them by index then raises an error).
+local function OnYou()
+	local list = {}
+	if Restricted() then
+		return list
+	end
+	for _, filter in ipairs({ "HELPFUL", "HARMFUL" }) do
+		for index = 1, 40 do
+			local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", index, filter)
+			if not ok or not aura then
+				break
+			end
+			if type(aura.name) == "string" and not IsSecret(aura.name) and not IsSecret(aura.icon) then
+				table.insert(list, { name = aura.name, icon = aura.icon })
+			end
+		end
+	end
+	return list
+end
+notify.AurasOnYou = OnYou
+
+watcher:SetScript("OnEvent", function(_, _, unit, info)
+	if unit ~= "player" then
+		return
+	end
+	if type(info) == "table" and not IsSecret(info) then
+		if not IsSecret(info.isFullUpdate) and info.isFullUpdate then
+			for _, aura in ipairs(OnYou()) do
+				Remember(aura)
+			end
+		end
+		if not IsSecret(info.addedAuras) then
+			for _, aura in ipairs(info.addedAuras or {}) do
+				Remember(aura)
+			end
+		end
+	end
+	OnAuraEvent(info)
+end)
+notify.OnToggled(function(on)
+	if on then
+		watcher:RegisterUnitEvent("UNIT_AURA", "player")
+	else
+		watcher:UnregisterEvent("UNIT_AURA")
+	end
+end)
+
+
+-- The spell search for what's typed now (started as you type; results come in over frames).
+local spellSearch -- { query, matches, done, share }
+local listening -- the autocomplete to tell when more spells are found
+
+local function SearchSpells(query)
+	if spellSearch and spellSearch.query == query then
+		return spellSearch
+	end
+	spellSearch = { query = query, matches = {}, share = 0 }
+	local search = spellSearch
+	ns.spellLookup.ScanNames(query, SPELL_CAP, function(matches, done, share)
+		search.matches, search.done, search.share = matches, done, share
+		if spellSearch == search and listening and listening:IsShown() then
+			listening:Refresh()
+		end
+	end)
+	return search
+end
+
+-- Stops searching (the form closed).
+function notify.StopAuraSuggestions()
+	ns.spellLookup.StopScan()
+	spellSearch, listening = nil, nil
+end
+
+-- Suggestions for what's typed (lower case): on you, seen before, then spells (from 3
+-- letters); each source in its own group, best matches first, a name only once.
+local function Suggest(query, list)
+	listening = list
+	local items, used = {}, {}
+	local function Add(source, note)
+		local group = {}
+		for _, entry in ipairs(source) do
+			local lower = entry.name:lower()
+			local rank = not used[lower] and ns.UI.MatchRank(lower, query)
+			if rank then
+				used[lower] = true
+				table.insert(group, { text = entry.name, icon = entry.icon, note = note, rank = rank })
+			end
+		end
+		table.sort(group, function(a, b)
+			if a.rank ~= b.rank then
+				return a.rank < b.rank
+			end
+			return a.text < b.text
+		end)
+		for _, item in ipairs(group) do
+			table.insert(items, item)
+		end
+	end
+	Add(OnYou(), "on you")
+	local seen = {}
+	for index = #Seen(), 1, -1 do -- newest first
+		table.insert(seen, Seen()[index])
+	end
+	Add(seen, "seen before")
+	local footer
+	if #query >= 3 then
+		local search = SearchSpells(query)
+		local spellsFound = {}
+		for _, match in pairs(search.matches) do
+			table.insert(spellsFound, { name = match.name, icon = C_Spell.GetSpellTexture(match.id) })
+		end
+		Add(spellsFound, "spell")
+		if not search.done then
+			footer = string.format("Searching every spell... %d%%", math.floor((search.share or 0) * 100))
+		end
+	elseif #items == 0 then
+		footer = "Type a third letter to search every spell"
+	end
+	return items, footer
 end
 
 notify.RegisterType({
@@ -72,7 +321,7 @@ notify.RegisterType({
 			{ "aura", "A Buff or Debuff on You" },
 			{ "weapon", "Your Weapon's Enchant", "A fishing lure, an oil, a poison: whatever is on your main hand for a while." },
 		} },
-		{ key = "name", kind = "text", label = "Name", hint = "As in its tooltip: Well Fed, Arcane Intellect...", pick = "auras", showIf = function(rule)
+		{ key = "name", kind = "text", label = "Name", hint = "As in its tooltip: Well Fed, Arcane Intellect...", suggest = Suggest, showIf = function(rule)
 			return rule.on ~= "weapon"
 		end },
 		{ key = "when", kind = "radio", label = "When It's", choices = {
@@ -93,8 +342,10 @@ notify.RegisterType({
 			return "Type the buff or debuff's name."
 		end
 	end,
+	-- Aura events come through the watcher above (it follows the instances first); after a
+	-- fight, auras can be read again.
 	Events = function(rule)
-		return { rule.on == "weapon" and "UNIT_INVENTORY_CHANGED" or "UNIT_AURA" }
+		return { rule.on == "weapon" and "UNIT_INVENTORY_CHANGED" or "PLAYER_REGEN_ENABLED" }
 	end,
 	Ticks = function(rule)
 		return rule.on == "weapon" or rule.when == "ending"
@@ -114,7 +365,8 @@ notify.RegisterType({
 			what = { who = subject, body = "You have it.", mood = "good" }
 		elseif rule.when == "ending" then
 			ok = has and remaining ~= nil and remaining <= (rule.under or 60)
-			what = { who = subject .. ": " .. Clock(math.max(remaining or 0, 0)) .. " left", body = "Running out.", mood = "neutral" }
+			what = { who = subject .. ": " .. Clock(math.max(remaining or 0, 0)) .. " left", body = "Running out.", mood = "neutral",
+				countdown = remaining and { endsAt = GetTime() + remaining, label = subject } }
 		else
 			ok = not has
 			what = { who = subject .. " is gone", mood = "warning" }

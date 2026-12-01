@@ -39,32 +39,70 @@ local function ItemID(text)
 	return id
 end
 
--- The faction a line is about, by name (from the reputation list; its ID is kept).
-local function FactionID(name)
-	if not (C_Reputation and C_Reputation.GetNumFactions) then
-		return nil
+-- Your factions: those in your reputation list now, and every one seen there before (a group
+-- folded away hides its factions from the list): NraKitDB.notifyFactions = { [name] = factionID }.
+local function Factions()
+	NraKitDB.notifyFactions = NraKitDB.notifyFactions or {}
+	local known = NraKitDB.notifyFactions
+	if C_Reputation and C_Reputation.GetNumFactions then
+		for index = 1, C_Reputation.GetNumFactions() do
+			local data = C_Reputation.GetFactionDataByIndex(index)
+			if data and type(data.name) == "string" and not data.isHeader and data.factionID then
+				known[data.name] = data.factionID
+			end
+		end
 	end
+	return known
+end
+
+local function FactionID(name)
 	local wanted = notify.Normalize(name)
-	for index = 1, C_Reputation.GetNumFactions() do
-		local data = C_Reputation.GetFactionDataByIndex(index)
-		if data and data.name and not data.isHeader and notify.Normalize(data.name) == wanted then
-			return data.factionID
+	for factionName, id in pairs(Factions()) do
+		if notify.Normalize(factionName) == wanted then
+			return id
 		end
 	end
 end
 
--- The profession (skill line) a line is about, by name.
-local function SkillID(name)
-	if not (C_SkillInfo and C_SkillInfo.GetNumSkillLines) then
-		return nil
-	end
-	local wanted = notify.Normalize(name)
-	for index = 1, C_SkillInfo.GetNumSkillLines() do
-		local info = C_SkillInfo.GetSkillLineInfo(index)
-		if info and info.name and not info.isHeader and notify.Normalize(info.name) == wanted then
-			return info.skillID
+-- Your skills (professions, weapon skills...): { [name] = skillID }.
+local function Skills()
+	local skills = {}
+	if C_SkillInfo and C_SkillInfo.GetNumSkillLines then
+		for index = 1, C_SkillInfo.GetNumSkillLines() do
+			local info = C_SkillInfo.GetSkillLineInfo(index)
+			if info and type(info.name) == "string" and not info.isHeader then
+				skills[info.name] = info.skillID
+			end
 		end
 	end
+	return skills
+end
+
+local function SkillID(name)
+	local wanted = notify.Normalize(name)
+	for skillName, id in pairs(Skills()) do
+		if notify.Normalize(skillName) == wanted then
+			return id
+		end
+	end
+end
+
+-- Suggestions from a { [name] = id } list for what's typed, best matches first.
+local function SuggestFrom(list, query)
+	local items = {}
+	for name in pairs(list) do
+		local rank = ns.UI.MatchRank(name:lower(), query)
+		if rank then
+			table.insert(items, { text = name, rank = rank })
+		end
+	end
+	table.sort(items, function(a, b)
+		if a.rank ~= b.rank then
+			return a.rank < b.rank
+		end
+		return a.text < b.text
+	end)
+	return items
 end
 
 -- { key, label, events, Read(line) -> value?, outOf? (for the meter), format(value) -> text,
@@ -129,8 +167,10 @@ local VALUES = {
 			return Percent(GetXPExhaustion() or 0, UnitXPMax("player")), 150
 		end },
 	{ key = "reputation", label = "Reputation", phrase = "your standing with %s is", events = { "UPDATE_FACTION" }, icon = "Interface\\Icons\\INV_Misc_Note_02", percent = false,
-		param = { label = "Faction", hint = "As in your reputation list", Resolve = FactionID,
-			unknown = "No faction by that name in your reputation list (open its group there first)." },
+		param = { label = "Faction", hint = "A faction: Timbermaw Hold...", Resolve = FactionID,
+			unknown = "No faction by that name in your reputation list.", Suggest = function(query)
+				return SuggestFrom(Factions(), query)
+			end },
 		choices = function()
 			local list = {}
 			for reaction = 1, 8 do
@@ -148,7 +188,9 @@ local VALUES = {
 		end },
 	{ key = "skill", label = "Profession skill", phrase = "your %s skill is", events = { "SKILL_LINES_CHANGED" }, icon = "Interface\\Icons\\INV_Misc_Book_11", percent = false,
 		param = { label = "Profession", hint = "Mining, First Aid...", Resolve = SkillID,
-			unknown = "You don't have a profession by that name." },
+			unknown = "You don't have a profession by that name.", Suggest = function(query)
+				return SuggestFrom(Skills(), query)
+			end },
 		Read = function(line)
 			local info = line.paramID and C_SkillInfo.GetSkillLineInfoByID(line.paramID)
 			if info and not IsSecret(info.rank) then

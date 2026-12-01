@@ -34,7 +34,7 @@ local _, ns = ...
 --   just saved) counts as already seen.
 --  what = { who (the card's title), heading? (the chat line's, else who), message? (said:
 --   quoted), body? (what happened), color? (the message's), mood?, tag?, npcID?, icon?,
---   iconCoords?, whoColor?, meters? (see NotifyCard.lua) }
+--   iconCoords?, whoColor?, meters?, countdown? (see NotifyCard.lua) }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
 -- While the module is off, /nra notify opens a window that says so (with a button to turn it
 -- on); quick adds still add, and open it.
@@ -251,6 +251,20 @@ local function Rebuild()
 	ns:Debug("notify", "%d notifications, listening to %d events", #notify.Rules(), count)
 end
 
+-- Parts of Notify that listen for themselves (Buff or Debuff's memory of auras): told when the
+-- feature is turned on or off (and at login).
+local toggled = {}
+function notify.OnToggled(callback)
+	table.insert(toggled, callback)
+end
+
+local function Toggled()
+	local on = ns:IsModuleEnabled(module.key)
+	for _, callback in ipairs(toggled) do
+		callback(on)
+	end
+end
+
 -- Rules changed (added, edited, fired, removed): listen again and redraw the list.
 local function Changed()
 	Rebuild()
@@ -299,6 +313,7 @@ local function CardSpec(rule, what)
 		tag = what.tag,
 		body = what.message and Quote(what) or what.body,
 		meters = what.meters,
+		countdown = what.countdown,
 		note = rule.note,
 	}
 end
@@ -390,6 +405,15 @@ function Evaluate(rule)
 		Fire(rule, what)
 	else
 		ticker:Show() -- to fire once it has held long enough
+	end
+end
+
+-- Every armed state rule of a type looks again (e.g. after an aura event its type handled).
+function notify.EvaluateType(typeKey)
+	for _, rule in ipairs({ unpack(stateRules) }) do
+		if rule.type == typeKey then
+			Evaluate(rule)
+		end
 	end
 end
 
@@ -733,10 +757,12 @@ end)
 function module:OnInitialize()
 	ns:RegisterSlashCommand("notify", OnSlashCommand, HELP)
 	Rebuild()
+	Toggled()
 end
 
 function module:OnEnabledChanged()
 	Changed() -- the window says whether it's on
+	Toggled()
 end
 
 ns:RegisterModule(module)

@@ -191,6 +191,47 @@ return {
 			t.equal(Fired(), 1, "the lure ran out")
 		end)
 
+		t.test("in combat (auras secret): not 'gone' by mistake; followed by its instance; the countdown", function()
+			Clear()
+			local secret = false
+			C_Secrets = { ShouldAurasBeSecret = function()
+				return secret
+			end }
+			-- While secret, lookups give nothing for a secret aura, and reading by index raises.
+			C_UnitAuras.GetAuraDataBySpellName = function(_, name, filter)
+				return not secret and filter == "HELPFUL" and game.auras[name] or nil
+			end
+			C_UnitAuras.GetPlayerAuraBySpellID = function()
+				return nil
+			end
+			C_UnitAuras.GetAuraDataByIndex = function()
+				assert(not secret, "Auras cannot be accessed when secret")
+			end
+			game.auras["Battle Shout"] = { auraInstanceID = 7, spellId = 6673, icon = 132333,
+				expirationTime = GetTime() + 120, duration = 120 }
+			local gone = Add({ type = "aura", on = "aura", name = "Battle Shout", when = "gone" })
+			local ending = Add({ type = "aura", on = "aura", name = "Battle Shout", when = "ending", under = 60 })
+			wow.fire("UNIT_AURA", "player", {})
+			secret = true
+			wow.fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 99 }, removedAuraInstanceIDs = { 98 } })
+			t.equal(gone.fired, nil, "someone else's aura changing: not 'gone' (it can't be looked up, but it's there)")
+			Wait(65)
+			t.ok(ending.fired and ending.fired:find("Battle Shout", 1, true), "under a minute left, from the end time noted before")
+			local card = notify.card.Shown()[#notify.card.Shown()]
+			t.equal(rawget(rawget(card, "title"), "text"), "Battle Shout: 55s left", "the card says how long")
+			wow.advance(1)
+			t.equal(rawget(rawget(card, "title"), "text"), "Battle Shout: 54s left", "and counts down")
+			ending.fired = nil
+			wow.fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
+			Wait(10)
+			t.equal(ending.fired, nil, "cast again: a full two minutes from now")
+			wow.fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 7 } })
+			t.ok(gone.fired and gone.fired:find("Battle Shout is gone", 1, true), "its instance removed: gone")
+			t.equal(#notify.AurasOnYou(), 0, "suggestions don't read auras by index while secret")
+			secret = false
+			C_Secrets = nil
+		end)
+
 		t.test("Event: landed, entered combat, died", function()
 			Clear()
 			Add({ type = "event", events = { landed = true, combat = true, died = true } })
@@ -295,6 +336,79 @@ return {
 			t.equal(rule.hold, 10, "for at least 10s")
 			t.equal(rule.once, false, "each time")
 			NraKitNotifyFrame:Hide()
+		end)
+
+		t.test("autocomplete: a buff's name from what's on you, seen before, then every spell", function()
+			Clear()
+			NraKitDB.notifySeenAuras = nil
+			C_UnitAuras.GetAuraDataByIndex = function(_, index, filter)
+				if filter == "HELPFUL" and index == 1 then
+					return { name = "Well Fed", icon = 136000 }
+				end
+			end
+			-- Notify remembers what lands on you.
+			wow.fire("UNIT_AURA", "player", { addedAuras = { { name = "Wellspring Blessing", icon = 1 } } })
+			t.equal(NraKitDB.notifySeenAuras[1].name, "Wellspring Blessing", "remembered")
+			-- Every spell: read a chunk per frame, only matches kept.
+			local SPELLS = { [100] = "Well of Souls", [200] = "Farewell", [300] = "Fireball" }
+			C_Spell.GetSpellName = function(id)
+				return SPELLS[id]
+			end
+			C_Spell.GetSpellTexture = function()
+				return 2
+			end
+			ns:OpenNotify(true)
+			t.ok(wow.click("New Notification"), "New Notification")
+			t.ok(wow.click("Buff or Debuff"), "Buff or Debuff")
+			local box = wow.findAll(function(frame)
+				return rawget(frame, "fieldKey") == "name" and wow.visible(frame)
+			end)[1]
+			box:SetFocus()
+			wow.type(box, "wel")
+			local function Suggested()
+				local list = rawget(box, "autocomplete")
+				local texts = {}
+				for _, row in ipairs(rawget(list, "rows")) do
+					if row:IsShown() and list:IsShown() then
+						table.insert(texts, rawget(rawget(row, "text"), "text"))
+					end
+				end
+				return table.concat(texts, ", ")
+			end
+			t.equal(Suggested(), "Well Fed, Wellspring Blessing", "on you, then seen before (spells still being read)")
+			for _ = 1, 40 do
+				wow.advance(0.05)
+			end
+			t.equal(Suggested(), "Well Fed, Wellspring Blessing, Well of Souls, Farewell", "then spells: starting with it first")
+			box.scripts.OnArrowPressed(box, "DOWN")
+			box.scripts.OnArrowPressed(box, "DOWN")
+			box.scripts.OnEnterPressed(box)
+			t.equal(box:GetText(), "Wellspring Blessing", "picked with the arrows and Enter")
+			NraKitNotifyFrame:Hide()
+		end)
+
+		t.test("autocomplete: factions (also ones folded away) and professions", function()
+			Clear()
+			NraKitDB.notifyFactions = { ["Timbermaw Hold"] = 576 }
+			C_Reputation = { GetNumFactions = function()
+				return 1
+			end, GetFactionDataByIndex = function()
+				return { name = "Stormwind", factionID = 72 }
+			end, GetFactionDataByID = function(id)
+				return { reaction = id == 576 and 6 or 4 }
+			end }
+			local rule = notify.New("value")
+			rule.lines = { { value = "reputation", op = "atLeast", amount = 6, param = "timbermaw hold" } }
+			t.equal(notify.Validate(rule), nil, "a faction seen before, though not in the list now")
+			t.equal(rule.lines[1].paramID, 576, "its ID")
+			local value
+			for _, each in ipairs(notify.Type("value").values) do
+				if each.key == "reputation" then
+					value = each
+				end
+			end
+			local items = value.param.Suggest("st")
+			t.equal(items[1] and items[1].text, "Stormwind", "suggested")
 		end)
 
 		t.test("the form: an Event's own fields show when they matter; Chat's examples", function()

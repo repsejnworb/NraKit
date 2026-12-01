@@ -375,7 +375,7 @@ Get alerted when a **mob or player from your own list** shows up.
 Get alerted when **something happens** that you asked about: an NPC speaks, your bags are nearly full, your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.
 - **Chat Message:** who it's from, what it contains, both or neither ("any whisper"), in the chat you pick, the game's own System lines too (ready-made: Auction Sold, Outbid, Friend Online).
 - **Value:** health, mana, free bag slots, durability, gold, an item count, level, XP, rested XP, a reputation or a profession is **at least** or **at most** an amount. Up to three lines at once: health **and** mana full is "rested up".
-- **Buff or Debuff:** one on you, or your weapon's enchant (a fishing lure), is **gained**, **gone** or **running out**.
+- **Buff or Debuff:** one on you, or your weapon's enchant (a fishing lure), is **gained**, **gone** or **running out** (the card counts down), in combat too. Its name **suggests as you type**.
 - **Event:** you **landed**, **entered combat**, **died**, **looted** something (by name or quality), a **quest objective** is done or a **quest is ready**, you **entered a zone**, or a **cooldown is ready** (Hearthstone).
 - **Only when** you want: while AFK, in or out of combat, resting, in a group or solo, mounted, on a flight path. Also only in a zone or on one character.
 - **Once** (then it waits in **Done**, to re-arm) or **every time**. Something that's true fires when it **becomes** true, optionally only after it has stayed true for a few seconds.

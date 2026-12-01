@@ -15,6 +15,9 @@ local _, ns = ...
 --     meters = { { label, fraction = 0..1, text, color = { r, g, b }? }, ... },  bars (up to 3)
 --                                 under it: a value and how far it is ("Free bag slots ■■□ 3")
 --     duration = seconds,         (default 10); a line along the bottom runs down with it
+--     countdown = { endsAt = GetTime(), label },  the title counts down ("Battle Shout: 9s
+--                                 left", then "Battle Shout ran out"); the card stays until
+--                                 then (up to MAX_COUNTDOWN seconds)
 --   }
 --
 -- Cards slide in under each other, up to MAX_SHOWN at once; more wait their turn. The mouse on
@@ -43,6 +46,24 @@ local MOODS = {
 }
 local TALK_ANIMATION = 60 -- the model's talking animation
 local MAX_METERS = 3
+local MAX_COUNTDOWN = 30
+
+-- "9s", "1:05".
+local function Clock(seconds)
+	seconds = math.ceil(seconds)
+	if seconds >= 60 then
+		return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
+	end
+	return seconds .. "s"
+end
+
+local function CountdownTitle(countdown)
+	local left = countdown.endsAt - GetTime()
+	if left <= 0 then
+		return countdown.label .. " ran out"
+	end
+	return countdown.label .. ": " .. Clock(left) .. " left"
+end
 local METER_HEIGHT = 16
 
 local anchor -- the cards hang under it; it's what Move drags
@@ -96,6 +117,12 @@ local function OnUpdate(self, elapsed)
 	self:SetAlpha(math.min(slideIn, left / FADE_OUT, 1))
 	Place(self)
 	self.timer:SetWidth(math.max((self:GetWidth() - 2) * math.min(left / self.duration, 1), 0.01))
+	if self.countdown then
+		local title = CountdownTitle(self.countdown)
+		if title ~= self.title:GetText() then
+			self.title:SetText(title)
+		end
+	end
 	-- A portrait that loaded covers the icon under it.
 	if self.model:IsShown() and not self.modelReady then
 		local fileID = self.model:GetModelFileID()
@@ -268,7 +295,8 @@ local function Display(spec)
 		frame.model:Hide()
 	end
 
-	frame.title:SetText(spec.title or "")
+	frame.countdown = spec.countdown
+	frame.title:SetText(spec.countdown and CountdownTitle(spec.countdown) or spec.title or "")
 	frame.title:SetTextColor(unpack(spec.titleColor or UI.GOLD))
 	frame.tag:SetText(spec.tag or "")
 	frame.body:SetText(spec.body or "")
@@ -288,6 +316,11 @@ local function Display(spec)
 	frame:SetHeight(math.max(PICTURE + 2 * PAD - 4, textHeight + 2 * PAD + 2))
 
 	frame.duration = spec.duration or DEFAULT_DURATION
+	if spec.countdown then
+		-- Up until it runs out (and a moment after), within reason.
+		local left = spec.countdown.endsAt - GetTime()
+		frame.duration = math.min(math.max(left + 2, DEFAULT_DURATION / 2), MAX_COUNTDOWN)
+	end
 	frame.age, frame.endsAt, frame.slide = 0, frame.duration, 14
 	frame:SetAlpha(0)
 	table.insert(shown, frame)
