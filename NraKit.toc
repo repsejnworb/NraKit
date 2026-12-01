@@ -88,3 +88,5 @@ Modules\WishlistWindow.lua
 Modules\Reminders.lua
 Modules\RemindersWindow.lua
 Modules\NraKitButton.lua
+# Dev tool (temporary): quest tracker order experiments
+Modules\DevWatches.lua
