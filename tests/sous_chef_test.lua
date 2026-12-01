@@ -106,6 +106,63 @@ return {
 			t.ok(wow.printed[2] and wow.printed[2]:find("2x Mild Spices", 1, true), "printed: one line per ingredient")
 		end)
 
+		t.test("skipping a recipe: left out, its meat free for the next; the panel; shopping", function()
+			local have = { [2672] = 3, [2678] = 1, [159] = 0 }
+			C_Item.GetItemCount = function(id)
+				return have[id] or 0
+			end
+			local function Recipe(id)
+				return { recipeID = id, name = "Recipe " .. id, learned = true, canSkillUp = true, relativeDifficulty = 1, icon = 1 }
+			end
+			local shown = { Recipe(301), Recipe(302) }
+			ns.sousChef.SetSkipped(301, true)
+			local list, recipes, skipped = ns.sousChef.IngredientList(shown)
+			t.equal(skipped, 1, "one skipped")
+			t.equal(list[1] and list[1].itemID, 159, "the next recipe gets the meat: water, not spices")
+			wipe(wow.printed)
+			ns.sousChef.PrintIngredientList(shown)
+			t.ok(wow.printed[1]:find("(1 skipped)", 1, true), "the printed list says so")
+
+			-- The panel, beside the profession window.
+			ns.sousChef.ShownRecipes = function()
+				return shown
+			end
+			local professionOpen = true
+			ns.sousChef.ProfessionOpen = function()
+				return professionOpen
+			end
+			ns.sousChef.TogglePanel()
+			t.ok(NraKitIngredientList:IsShown(), "the panel")
+			local function Rows(kind)
+				return wow.findAll(function(frame)
+					return rawget(frame, kind) ~= nil and wow.visible(frame)
+				end)
+			end
+			t.equal(#Rows("entry"), 1, "one thing to buy")
+			t.equal(#Rows("recipe"), 2, "both recipes listed (the skipped one too)")
+			local skippedRow
+			for _, row in ipairs(Rows("recipe")) do
+				if rawget(row, "recipe").info.recipeID == 301 then
+					skippedRow = row
+				end
+			end
+			skippedRow.scripts.OnClick(skippedRow)
+			t.ok(not ns.sousChef.IsSkipped(301), "ticked back in from the panel")
+			t.equal(rawget(Rows("entry")[1], "entry").itemID, 2678, "the list follows: spices again")
+
+			-- Shopping: the profession closed, buying ticks it off, then it closes.
+			professionOpen = false
+			wow.fire("BAG_UPDATE_DELAYED")
+			t.ok(NraKitIngredientList:IsShown(), "stays open as a shopping list")
+			have[2678] = 3
+			wow.fire("BAG_UPDATE_DELAYED")
+			t.equal(rawget(rawget(Rows("entry")[1], "have"), "text"), "bought", "bought: ticked off")
+			for _ = 1, 10 do
+				wow.advance(0.5)
+			end
+			t.ok(not NraKitIngredientList:IsShown(), "all bought: it closes")
+		end)
+
 		t.test("a skill-up saves them again, the reagents kept", function()
 			reads, schematics = 0, 0
 			skill = 60

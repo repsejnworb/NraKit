@@ -10,10 +10,12 @@ local _, ns = ...
 -- Recipes are read while the profession window is open and saved per character, so the
 -- tooltips work with it closed.
 --
--- An "Ingredient List" button at the top of the profession window prints the secondaries to
--- buy for every recipe the list shows (its filters apply: skill-ups only...), one line each,
--- so you can shop for them in one go. Recipes that share a main ingredient don't both count
--- it: they're gone through in the list's order, each using up what it would need.
+-- An "Ingredient List" button at the top of the profession window opens a panel beside it
+-- (SousChefList.lua): the secondaries to buy for every recipe the list shows (its filters
+-- apply: skill-ups only...), and those recipes, each with a tick to leave it out. Recipes that
+-- share a main ingredient don't both count it: they're gone through in the list's order, each
+-- using up what it would need. Alt+click a recipe row to leave it out too (remembered,
+-- account-wide: NraKitDB.sousChefSkipped = { [recipeID] = true }); its row says so.
 --
 -- Taint: we only add our own frames to Blizzard's recipe rows (hooksecurefunc on Init)
 -- and never write Blizzard's Lua state (the recipe list's data is only read).
@@ -69,6 +71,7 @@ local KNOWN_VENDOR_ITEMS = {
 local VENDOR_KEY = "sousChefVendorItems"
 local RECIPES_KEY = "sousChefRecipes"
 local MARK_ICON_SIZE = 16
+local SKIP_ICON = "Interface\\Buttons\\UI-GroupLoot-Pass-Up" -- left out of the Ingredient List
 local MAX_TOOLTIP_RECIPES = 3
 
 local SKILL_UP_DIFFICULTIES = {
@@ -86,6 +89,28 @@ local marks = {} -- recipe row -> our mark frame
 local hookedRows = {}
 local hookedInit -- our wrapped ProfessionsRecipeListRecipeMixin.Init
 local primaryIndex -- itemID -> { recipe entries } for tooltips, rebuilt when recipes change
+
+local sousChef = {}
+ns.sousChef = sousChef
+
+-- Recipes left out of the Ingredient List (Alt+click, or unticked in its panel).
+local SKIPPED_KEY = "sousChefSkipped"
+
+function sousChef.IsSkipped(recipeID)
+	return NraKitDB[SKIPPED_KEY] ~= nil and NraKitDB[SKIPPED_KEY][recipeID] == true
+end
+
+function sousChef.SetSkipped(recipeID, skipped)
+	NraKitDB[SKIPPED_KEY] = NraKitDB[SKIPPED_KEY] or {}
+	NraKitDB[SKIPPED_KEY][recipeID] = skipped and true or nil
+	if sousChef.refreshRows then
+		sousChef.refreshRows() -- its row's mark
+	end
+	if sousChef.onChanged then
+		sousChef.onChanged() -- the panel
+	end
+end
+
 
 ---------------------------------------------------------------------------
 -- Data
@@ -313,6 +338,17 @@ local function ApplyMark(row)
 	if ns:GetOption("sousChefSkillUpOnly") and not GivesSkill(recipeInfo.canSkillUp, recipeInfo.relativeDifficulty) then
 		return
 	end
+	-- Left out of the Ingredient List: a dimmed mark says so (its tooltip, how to undo it).
+	if sousChef.IsSkipped(recipeInfo.recipeID) then
+		mark = GetMark(row)
+		mark.crafts, mark.missing, mark.skipped = nil, nil, true
+		mark.icon:SetTexture(SKIP_ICON)
+		mark.icon:SetDesaturated(true)
+		mark.icon:SetAlpha(0.7)
+		mark.more:SetText("")
+		mark:Show()
+		return
+	end
 	local reagents = ReadReagents(recipeInfo.recipeID)
 	if not reagents then
 		return
@@ -323,7 +359,9 @@ local function ApplyMark(row)
 	end
 
 	mark = GetMark(row)
-	mark.crafts, mark.missing = crafts, missing
+	mark.crafts, mark.missing, mark.skipped = crafts, missing, nil
+	mark.icon:SetDesaturated(false)
+	mark.icon:SetAlpha(1)
 	mark.icon:SetTexture(C_Item.GetItemIconByID(missing[1].itemID))
 	mark.more:SetText(#missing > 1 and ("+" .. (#missing - 1)) or "")
 	mark:Show()
@@ -338,7 +376,28 @@ local function ApplyMark(row)
 	end
 end
 
+-- Alt+click a recipe row: leave it out of the Ingredient List (or take it back). Observed with
+-- HookScript; the click still selects the recipe as usual.
+local altClickHooked = {}
+local function OnRowClick(row)
+	if not IsAltKeyDown() or not ns:IsModuleEnabled(module.key) then
+		return
+	end
+	local elementData = row.GetElementData and row:GetElementData()
+	local recipeInfo = elementData and elementData.data and elementData.data.recipeInfo
+	if recipeInfo and recipeInfo.recipeID then
+		local skip = not sousChef.IsSkipped(recipeInfo.recipeID)
+		sousChef.SetSkipped(recipeInfo.recipeID, skip)
+		ns:Print(string.format("Sous Chef: %s %s the Ingredient List.", recipeInfo.name or "that recipe",
+			skip and "left out of" or "back in"))
+	end
+end
+
 local function OnRowInit(row)
+	if not altClickHooked[row] and row.HookScript then
+		altClickHooked[row] = true
+		row:HookScript("OnClick", OnRowClick)
+	end
 	ApplyMark(row)
 end
 
@@ -369,6 +428,13 @@ end
 -- Our tooltip on the row: what to buy and how many crafts it gives.
 local function OnRecipeEnter(_, row)
 	local mark = marks[row]
+	if mark and mark:IsShown() and mark.skipped then
+		GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
+		GameTooltip_SetTitle(GameTooltip, "Sous Chef")
+		GameTooltip_AddNormalLine(GameTooltip, "Left out of the Ingredient List. Alt+click to put it back.")
+		GameTooltip:Show()
+		return
+	end
 	if not mark or not mark:IsShown() or not mark.missing then
 		return
 	end
@@ -396,8 +462,6 @@ end
 -- Ingredient List
 ---------------------------------------------------------------------------
 
-local sousChef = {}
-ns.sousChef = sousChef
 
 -- Whether Sous Chef cares about a recipe: learned, not a recraft, giving skill (if that's the
 -- option).
@@ -406,11 +470,14 @@ local function Counts(recipeInfo)
 		and (not ns:GetOption("sousChefSkillUpOnly") or GivesSkill(recipeInfo.canSkillUp, recipeInfo.relativeDifficulty))
 end
 
--- The secondaries to buy for these recipes (in this order): { { itemID, count }, ... } (in
--- the order first needed), and how many recipes need some. Each recipe uses up the main
--- ingredients and secondaries it would need, so two recipes for the same meat don't both
--- count it.
-function sousChef.IngredientList(recipeInfos)
+-- The Ingredient List for these recipes (in this order):
+--   toBuy = { { itemID, count, recipes = { name, ... } }, ... }   in the order first needed
+--   recipes = { { info, crafts, missing = { { itemID, count } }, skipped }, ... }   the ones
+--     you have the main ingredients for (skipped ones last)
+--   skipped = how many of those are left out
+-- Each recipe (not skipped) uses up the main ingredients and secondaries it would need, so
+-- two recipes for the same meat don't both count it.
+function sousChef.Build(recipeInfos)
 	local left = {} -- itemID -> how many are left to use
 	local function Have(itemID)
 		if left[itemID] == nil then
@@ -425,38 +492,55 @@ function sousChef.IngredientList(recipeInfos)
 			count = count - used
 		end
 	end
-	local toBuy, order, recipes = {}, {}, 0
+	local toBuy, byItem, recipes, skippedList = {}, {}, {}, {}
 	for _, recipeInfo in ipairs(recipeInfos) do
 		local reagents = Counts(recipeInfo) and ReadReagents(recipeInfo.recipeID)
+		local skipped = reagents and sousChef.IsSkipped(recipeInfo.recipeID)
 		local crafts, missing = nil, nil
 		if reagents then
-			crafts, missing = Evaluate(reagents, Have)
+			-- A skipped one is shown with what it would need, but takes nothing.
+			crafts, missing = Evaluate(reagents, not skipped and Have or nil)
 		end
-		if crafts then
+		if crafts and skipped then
+			table.insert(skippedList, { info = recipeInfo, crafts = crafts, missing = missing, skipped = true })
+		elseif crafts then
+			table.insert(recipes, { info = recipeInfo, crafts = crafts, missing = missing })
 			for _, item in ipairs(missing) do
-				if not toBuy[item.itemID] then
-					table.insert(order, item.itemID)
+				local entry = byItem[item.itemID]
+				if not entry then
+					entry = { itemID = item.itemID, count = 0, recipes = {} }
+					byItem[item.itemID] = entry
+					table.insert(toBuy, entry)
 				end
-				toBuy[item.itemID] = (toBuy[item.itemID] or 0) + item.count
-			end
-			if #missing > 0 then
-				recipes = recipes + 1
+				entry.count = entry.count + item.count
+				table.insert(entry.recipes, recipeInfo.name)
 			end
 			for _, slot in ipairs(reagents) do
 				Use(slot.itemIDs, crafts * slot.quantity)
 			end
 		end
 	end
-	local list = {}
-	for _, itemID in ipairs(order) do
-		table.insert(list, { itemID = itemID, count = toBuy[itemID] })
+	for _, entry in ipairs(skippedList) do
+		table.insert(recipes, entry)
 	end
-	return list, recipes
+	return { toBuy = toBuy, recipes = recipes, skipped = #skippedList }
+end
+
+-- The secondaries to buy: { { itemID, count }, ... }, and how many recipes need some.
+function sousChef.IngredientList(recipeInfos)
+	local built = sousChef.Build(recipeInfos)
+	local needing = 0
+	for _, recipe in ipairs(built.recipes) do
+		if not recipe.skipped and #recipe.missing > 0 then
+			needing = needing + 1
+		end
+	end
+	return built.toBuy, needing, built.skipped
 end
 
 -- The recipes the profession window lists now, with its filters (all of them, also those
 -- folded away under a category or scrolled out of view).
-local function ShownRecipes()
+function sousChef.ShownRecipes()
 	local scrollBox = GetRecipeScrollBox()
 	local provider = scrollBox and scrollBox.GetDataProvider and scrollBox:GetDataProvider()
 	local list = {}
@@ -470,20 +554,31 @@ local function ShownRecipes()
 	end
 	return list
 end
+local ShownRecipes = sousChef.ShownRecipes
+
+-- Whether the profession window is up (the list follows it; closed, the panel is a shopping list).
+function sousChef.ProfessionOpen()
+	return type(ProfessionsFrame) == "table" and ProfessionsFrame:IsShown()
+end
 
 local function ItemLink(itemID)
 	local _, link = C_Item.GetItemInfo(itemID)
 	return link or ItemName(itemID)
 end
 
--- Prints what to buy for the recipes shown, one line per ingredient.
+sousChef.ItemLink = ItemLink
+
+-- Prints what to buy for the recipes shown, one line per ingredient (and how many are skipped).
 function sousChef.PrintIngredientList(recipeInfos)
-	local list, recipes = sousChef.IngredientList(recipeInfos or ShownRecipes())
+	local list, recipes, skipped = sousChef.IngredientList(recipeInfos or ShownRecipes())
+	local skippedNote = skipped > 0 and string.format(" |cff999999(%d skipped)|r", skipped) or ""
 	if #list == 0 then
-		ns:Print("Sous Chef: nothing to buy for the recipes shown (you have what they need, or not the main ingredients).")
+		ns:Print("Sous Chef: nothing to buy for the recipes shown (you have what they need, or not the main ingredients)."
+			.. skippedNote)
 		return
 	end
-	ns:Print(string.format("Sous Chef: to buy for %d %s you have the main ingredients for:", recipes, recipes == 1 and "recipe" or "recipes"))
+	ns:Print(string.format("Sous Chef: to buy for %d %s you have the main ingredients for:%s", recipes,
+		recipes == 1 and "recipe" or "recipes", skippedNote))
 	for _, item in ipairs(list) do
 		ns:Print(string.format("%dx %s", item.count, ItemLink(item.itemID)))
 	end
@@ -510,10 +605,14 @@ local function CreateIngredientButton()
 	ingredientButton:SetFrameLevel((title and title:GetFrameLevel() or parent:GetFrameLevel() + 500) + 5)
 	ingredientButton:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -30, -1)
 	ingredientButton:SetScript("OnClick", function()
-		sousChef.PrintIngredientList()
+		if sousChef.TogglePanel then
+			sousChef.TogglePanel()
+		else
+			sousChef.PrintIngredientList()
+		end
 	end)
 	ingredientButton:SetScript("OnEnter", function(self)
-		ns.UI.ShowTooltip(self, "Ingredient List", "Prints in chat the secondaries to buy for the recipes shown here (with your filters), one line each.")
+		ns.UI.ShowTooltip(self, "Ingredient List", "What to buy for the recipes shown here (with your filters), and those recipes: untick one (or Alt+click its row) to leave it out. Stays open as a shopping list when you close this window.")
 	end)
 	ingredientButton:SetScript("OnLeave", GameTooltip_Hide)
 	UpdateIngredientButton()
@@ -609,6 +708,8 @@ local function QueueRefresh()
 		end)
 	end
 end
+
+sousChef.refreshRows = QueueRefresh
 
 local eventFrame = CreateFrame("Frame")
 eventFrame:SetScript("OnEvent", function(_, event, arg1)

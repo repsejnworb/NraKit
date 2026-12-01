@@ -34,7 +34,7 @@ ns.changelog = {
 			},
 			tip = "Waiting for an NPC to speak? Target them and type /nra notify from." },
 		{ "improved", title = "Windows", "Only the **tabs of features you've turned on** show, on a **second row** when they don't fit." },
-		{ "improved", title = "Sous Chef", "An **Ingredient List** button at the top of the cooking window prints in chat what to buy for the recipes it shows (your filters apply), one line each: \"2x Skin of Dwarven Stout\". Shop for it all after a day out." },
+		{ "improved", title = "Sous Chef", "An **Ingredient List** button at the top of the cooking window lists what to buy for the recipes it shows (your filters apply). **Untick a recipe** (or Alt+click its row) to leave it out; **Print to Chat** gives one line per ingredient. Close the cooking window and it stays as a **shopping list** that ticks off what you buy." },
 		{ "new", title = "Alerts & Toasts", module = "alerts",
 			"NraKit's messages on screen have a **new look**: translucent **cards** in one stack at the top of the screen.",
 			points = {

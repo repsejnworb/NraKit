@@ -372,9 +372,14 @@ In the cooking window, recipes where you have the **main ingredient** (the meat,
 missing **vendor-bought extras** (spices, water, flour...) get an icon of what to buy, and the row
 tooltip says how much.
 
-- **Ingredient List**, a button at the top of the cooking window, prints in chat what to buy for every
-  recipe it lists (your filters apply, like skill-ups only), one line each: "2x Skin of Dwarven
-  Stout". Recipes that share a meat don't both count it. Shop for it all after a day of adventuring.
+- **Ingredient List**, a button at the top of the cooking window, opens a panel beside it: what to buy
+  for every recipe the window lists (your filters apply, like skill-ups only), with how many you
+  have, then those recipes. **Untick a recipe** (or **Alt+click** its row in the cooking window) to
+  leave it out, e.g. one needing something you can't buy here; its row shows it's left out.
+  Recipes that share a meat don't both count it. **Print to Chat** gives one line per ingredient:
+  "2x Skin of Dwarven Stout".
+- **Shopping:** close the cooking window and the panel stays as a shopping list: what you buy ticks
+  off, and when it's all bought it says so and closes.
 - Item tooltips on a main ingredient list what it cooks into and what's missing.
 - Vendor items are recognised from a built-in list plus what you see at merchants.
 - Open cooking once per character so it knows your recipes.
