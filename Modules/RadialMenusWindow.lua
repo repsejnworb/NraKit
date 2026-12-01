@@ -12,7 +12,8 @@ local WIDTH, HEIGHT = UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT
 local PAD = UI.PAD
 local LEFT_WIDTH = 232
 local CARD_HEIGHT = 52
-local PREVIEW_HEIGHT = 220
+local PREVIEW_HEIGHT = 190
+local PREVIEW_TOP = 112 -- below the name, For, this ring's settings and the status line
 local RIGHT_WIDTH = WIDTH - LEFT_WIDTH - 1
 
 local frame, list, right, empty, preview, view, nameBox, keyButton, deleteButton, status
@@ -625,6 +626,9 @@ local function RenderRing()
 	deleteButton.text:SetText(deleteArmed and "Click Again to Delete" or "Delete Ring")
 	deleteButton:SetWidth(deleteButton.text:GetStringWidth() + 20)
 	RenderLimits(ring)
+	for _, select in ipairs(right.selects) do
+		select:Refresh()
+	end
 
 	-- What to know: in combat, no key, a key the game uses for something else.
 	if notice then
@@ -859,13 +863,83 @@ local function CreateWindow()
 	end
 
 	status = MakeLabel(right, "", "GameFontDisableSmall")
-	status:SetPoint("TOPLEFT", PAD + 2, -PAD - 64)
+	-- This ring's own settings: Default is the feature's (Settings).
+	local function Default(text)
+		return "Default (" .. text .. ")"
+	end
+	local function ChoiceLabel(choices, value)
+		for _, choice in ipairs(choices) do
+			if choice[1] == value then
+				return choice[2]
+			end
+		end
+		return tostring(value)
+	end
+	local OPEN_AT = { { "mouse", "At the Mouse" }, { "center", "In the Middle" } }
+	local AFTER_TAP = { { false, "Use the Quick Slice" }, { true, "Keep It Open" } }
+	local selects, x = {}, PAD + 2
+	local function Select(label, width, key, choices, toValue, fromValue)
+		local caption = MakeLabel(right, label, "GameFontNormalSmall")
+		caption:SetPoint("TOPLEFT", x, -PAD - 70)
+		caption:SetTextColor(unpack(UI.TEXT_DIM))
+		local select = UI.CreateChoiceSelect(right, {
+			width = width,
+			choices = choices,
+			get = function()
+				local ring = Selected()
+				local value = ring and ring[key]
+				if value == nil then
+					return "default"
+				end
+				return fromValue and fromValue(value) or value
+			end,
+			set = function(value)
+				local ring = Selected()
+				if ring then
+					radial.SetRingOption(ring, key, value ~= "default" and (toValue and toValue(value) or value) or nil)
+				end
+			end,
+		})
+		select:SetPoint("LEFT", caption, "RIGHT", 6, 0)
+		table.insert(selects, select)
+		x = x + caption:GetStringWidth() + width + 20
+		return select
+	end
+	Select("Opens", 150, "openAt", function()
+		local list = { { "default", Default(ChoiceLabel(OPEN_AT, radial.OpenAt(nil))) } }
+		for _, choice in ipairs(OPEN_AT) do
+			table.insert(list, choice)
+		end
+		return list
+	end)
+	-- Booleans as text in the menu ("on"/"off").
+	Select("After a Tap", 160, "stayOpen", function()
+		local list = { { "default", Default(ChoiceLabel(AFTER_TAP, radial.StaysOpen(nil))) } }
+		for _, choice in ipairs(AFTER_TAP) do
+			table.insert(list, { choice[1] and "on" or "off", choice[2] })
+		end
+		return list
+	end, function(value)
+		return value == "on"
+	end, function(value)
+		return value and "on" or "off"
+	end)
+	Select("Size", 110, "scale", function()
+		local list = { { "default", Default(radial.Scale(nil) .. "%") } }
+		for size = 70, 150, 10 do
+			table.insert(list, { size, size .. "%" })
+		end
+		return list
+	end)
+	right.selects = selects
+
+	status:SetPoint("TOPLEFT", PAD + 2, -PAD - 92)
 	status:SetPoint("RIGHT", -PAD, 0)
 	status:SetWordWrap(true)
 
 	-- The preview: the ring itself. Drop things on it to add them.
 	preview = CreateFrame("Button", nil, right)
-	preview:SetPoint("TOPLEFT", 0, -PAD - 86)
+	preview:SetPoint("TOPLEFT", 0, -PAD - PREVIEW_TOP)
 	preview:SetPoint("RIGHT")
 	preview:SetHeight(PREVIEW_HEIGHT)
 	preview:SetScript("OnReceiveDrag", DropCursor)
@@ -940,7 +1014,7 @@ local function CreateWindow()
 
 	-- The slice picked on the preview: it, Quick Slice, Remove. Otherwise a hint.
 	sliceBar = CreateFrame("Frame", nil, right)
-	sliceBar:SetPoint("TOPLEFT", PAD, -PAD - 86 - PREVIEW_HEIGHT - 6)
+	sliceBar:SetPoint("TOPLEFT", PAD, -PAD - PREVIEW_TOP - PREVIEW_HEIGHT - 4)
 	sliceBar:SetPoint("RIGHT", -PAD, 0)
 	sliceBar:SetHeight(30)
 	local barBg = sliceBar:CreateTexture(nil, "BACKGROUND")

@@ -245,7 +245,8 @@ mouse toward a slice and **let go** to use it. Works in combat.
   toys, macros, macro text, raid markers, rings inside rings and their show-when conditions. OPie's
   own special slices are left out (it says which). Unbind them in OPie so the keys are NraKit's.
 - Settings: open at the mouse or in the middle of the screen, keep open after a tap, size and
-  cooldown numbers. `/nra preview rings` shows one in the middle of the screen.
+  cooldown numbers. **Each ring can have its own** opening place, tap and size (in the editor, under
+  For); Default follows the settings. `/nra preview rings` shows one in the middle of the screen.
 
 [Back to the overview](#features-at-a-glance)
 

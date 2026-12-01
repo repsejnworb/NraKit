@@ -312,7 +312,7 @@ function radial.CreateDisplay(anchor, catcher)
 		local now = GetTime()
 		-- Opening: a quick fade and grow.
 		local progress = math.min(1, (now - opened) / OPEN_SECONDS)
-		local scale = (ns:GetValue("radialMenusScale") or 100) / 100
+		local scale = radial.Scale(self.ring) / 100
 		self:SetAlpha(progress)
 		self:SetScale(scale * (0.88 + 0.12 * progress))
 		if now - refreshed > REFRESH_SECONDS then
@@ -327,7 +327,7 @@ function radial.CreateDisplay(anchor, catcher)
 		local uiScale = UIParent:GetEffectiveScale()
 		local ox, oy = Origin()
 		local dx, dy = x / uiScale - ox, y / uiScale - oy
-		local index = radial.Pick(dx, dy, #self.order, radial.DeadZone())
+		local index = radial.Pick(dx, dy, #self.order, radial.DeadZone(ring))
 		if index ~= self.highlight then
 			self:SetHighlight(index, dx, dy)
 		elseif index > 0 then

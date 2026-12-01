@@ -212,6 +212,28 @@ return {
 			t.equal(UseRing("ALT-R", 0, 100).marker, 8, "off again: flick works as before")
 		end)
 
+		t.test("a ring's own settings win over the feature's: keep open, size", function()
+			radial.SetRingOption(markers, "stayOpen", true)
+			t.equal(UseRing("ALT-R", 0, 0), nil, "this ring stays open after a tap, though the setting is off")
+			t.ok(catcher:IsShown(), "waiting for a click")
+			Click(0, 0, "RightButton")
+			t.equal(UseRing("ALT-R", 0, 25).marker, 8, "a short flick picks a slice at 100%")
+			radial.SetRingOption(markers, "scale", 150)
+			t.equal(radial.DeadZone(markers), 33, "bigger: the middle is bigger too")
+			t.equal(UseRing("ALT-R", 0, 25), nil, "the same flick is the middle now (kept open)")
+			Click(0, 0, "RightButton")
+			radial.SetRingOption(markers, "stayOpen", false)
+			t.equal(UseRing("ALT-R", 0, 25).action, "clear", "kept-open off for this ring, though the setting is on")
+			radial.SetRingOption(markers, "scale", nil)
+			radial.SetRingOption(markers, "stayOpen", nil)
+			ns:SetSetting("radialMenusStayOpen", true)
+			t.ok(radial.StaysOpen(markers), "no setting of its own: the feature's")
+			ns:SetSetting("radialMenusStayOpen", false)
+			radial.SetRingOption(markers, "openAt", "center")
+			t.ok(wow.secure.executed[#wow.secure.executed].body:find("ring.center = true", 1, true), "opens in the middle")
+			radial.SetRingOption(markers, "openAt", nil)
+		end)
+
 		t.test("spells cast by name (your highest rank), mounts and toys by id, items by item:id", function()
 			t.equal(radial.Attributes({ kind = "spell", id = 116 }).spell, "Frostbolt", "spell")
 			t.equal(radial.Attributes({ kind = "item", id = 6948 }).item, "item:6948", "item")
@@ -425,6 +447,25 @@ return {
 			modifiers.alt = false
 			t.equal(ring.key, "ALT-Q", "Alt-Q")
 			t.equal(bindings["ALT-Q"] ~= nil, true, "in use at once")
+		end)
+
+		t.test("the editor shows a ring's own settings, Default naming the feature's", function()
+			local texts = {}
+			for _, frame in ipairs(wow.frames) do
+				local text = rawget(frame, "text")
+				if type(text) == "table" and wow.visible(frame) then
+					texts[rawget(text, "text") or ""] = true
+				end
+			end
+			t.ok(texts["Default (At the Mouse)"], "Opens")
+			t.ok(texts["Default (Use the Quick Slice)"], "After a Tap")
+			t.ok(texts["Default (100%)"], "Size")
+			radial.SetRingOption(Selected(), "stayOpen", true)
+			t.ok(wow.findAll(function(frame)
+				local text = rawget(frame, "text")
+				return type(text) == "table" and rawget(text, "text") == "Keep It Open" and wow.visible(frame)
+			end)[1], "its own shows")
+			radial.SetRingOption(Selected(), "stayOpen", nil)
 		end)
 
 		t.test("Delete Ring asks with a second click", function()

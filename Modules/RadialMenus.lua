@@ -36,14 +36,14 @@ local module = {
 			header = "Using Rings",
 			type = "choice",
 			name = "Open rings",
-			description = "Where a ring shows: at the mouse, or in the middle of the screen (you still flick from where the mouse is).",
+			description = "Where a ring shows: at the mouse, or in the middle of the screen (you still flick from where the mouse is). A ring can have its own (the ring editor).",
 			default = "mouse",
 			choices = { { "mouse", "At the Mouse" }, { "center", "In the Middle of the Screen" } },
 		},
 		{
 			key = "radialMenusStayOpen",
 			name = "Keep a ring open after a tap",
-			description = "Tap a ring's key without moving the mouse and the ring stays: click a slice to use it, or the middle for its quick slice. Right-click or Esc closes it. Off: a tap uses the quick slice.",
+			description = "Tap a ring's key without moving the mouse and the ring stays: click a slice to use it, or the middle for its quick slice. Right-click or Esc closes it. Off: a tap uses the quick slice. A ring can have its own (the ring editor).",
 			default = false,
 		},
 		{
@@ -51,7 +51,7 @@ local module = {
 			header = "Look",
 			type = "number",
 			name = "Size",
-			description = "How big rings are.",
+			description = "How big rings are. A ring can have its own (the ring editor).",
 			default = 100, min = 70, max = 150, step = 5, format = "%d%%",
 		},
 		{
@@ -604,8 +604,35 @@ function radial.Angle(index, count)
 	return math.rad(90 - (index - 1) * 360 / count)
 end
 
-function radial.DeadZone()
-	return DEAD_ZONE * (ns:GetValue("radialMenusScale") or 100) / 100
+------------------------------------------------------------------------------
+-- How a ring opens and looks: its own setting (ring.openAt, ring.stayOpen, ring.scale), or the
+-- feature's (Settings) while it has none.
+------------------------------------------------------------------------------
+
+function radial.OpenAt(ring)
+	return ring and ring.openAt or ns:GetValue("radialMenusOpenAt") or "mouse"
+end
+
+function radial.StaysOpen(ring)
+	if ring and ring.stayOpen ~= nil then
+		return ring.stayOpen
+	end
+	return ns:GetValue("radialMenusStayOpen") == true
+end
+
+-- Its size in percent.
+function radial.Scale(ring)
+	return ring and ring.scale or ns:GetValue("radialMenusScale") or 100
+end
+
+-- One of the ring's own settings (nil: the feature's again).
+function radial.SetRingOption(ring, key, value)
+	ring[key] = value
+	Changed()
+end
+
+function radial.DeadZone(ring)
+	return DEAD_ZONE * radial.Scale(ring) / 100
 end
 
 ------------------------------------------------------------------------------
@@ -644,7 +671,7 @@ local PICK = [[
 	local x, y = STAGE:GetMousePosition()
 	if x and VN > 0 then
 		local dx, dy = x * STAGE:GetWidth() - OX, y * STAGE:GetHeight() - OY
-		if dx * dx + dy * dy >= DEAD * DEAD then
+		if dx * dx + dy * dy >= ring.dead * ring.dead then
 			local angle = (90 - math.deg(math.atan2(dy, dx))) % 360
 			index = VIS[math.floor(angle * VN / 360 + 0.5) % VN + 1]
 		end
@@ -707,7 +734,7 @@ local OPENER = [[
 		ANCHOR:SetAttribute("nrakit-x", OX)
 		ANCHOR:SetAttribute("nrakit-y", OY)
 		ANCHOR:ClearAllPoints()
-		if CENTER then
+		if ring.center then
 			ANCHOR:SetPoint("CENTER", STAGE, "CENTER", 0, 0)
 		else
 			ANCHOR:SetPoint("CENTER", STAGE, "BOTTOMLEFT", OX, OY)
@@ -719,7 +746,7 @@ local OPENER = [[
 		return false
 	end
 ]] .. PICK .. [[
-	if index == 0 and STAY then
+	if index == 0 and ring.stay then
 		STAYING = true
 		CATCHER:Show()
 		CATCHER:SetBindingClick(true, "ESCAPE", CATCHER, "RightButton")
@@ -747,7 +774,6 @@ local INIT = [[
 	ANCHOR = self:GetFrameRef("anchor")
 	CATCHER = self:GetFrameRef("catcher")
 	RINGS = newtable()
-	DEAD = 22
 	VN = 0
 ]]
 
@@ -763,9 +789,6 @@ function radial.SetupSnippet(loaded)
 	local lines = {
 		"RINGS = newtable()",
 		"STAYING, OPEN = false, nil",
-		"DEAD = " .. Quote(radial.DeadZone()),
-		"STAY = " .. Quote(ns:GetValue("radialMenusStayOpen") == true),
-		"CENTER = " .. Quote(ns:GetValue("radialMenusOpenAt") == "center"),
 		"local ring, slice",
 	}
 	local place = {}
@@ -775,6 +798,8 @@ function radial.SetupSnippet(loaded)
 	for index, ring in ipairs(loaded) do
 		table.insert(lines, ("ring = newtable() RINGS[%d] = ring ring.n = %d ring.quick = %s"):format(index,
 			#ring.slices, ring.quick and ring.slices[ring.quick] and tostring(ring.quick) or "nil"))
+		table.insert(lines, ("ring.dead = %s ring.stay = %s ring.center = %s"):format(Quote(radial.DeadZone(ring)),
+			Quote(radial.StaysOpen(ring)), Quote(radial.OpenAt(ring) == "center")))
 		for sliceIndex, slice in ipairs(ring.slices) do
 			local parts = { ("slice = newtable() ring[%d] = slice"):format(sliceIndex) }
 			for name, value in pairs(radial.Attributes(slice) or {}) do
