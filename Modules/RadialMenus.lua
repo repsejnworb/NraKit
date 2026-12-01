@@ -119,6 +119,8 @@ local TRADE_SKILLS = {
 	2108, -- Leatherworking
 	3908, -- Tailoring
 	2656, -- Smelting
+	2580, -- Find Minerals
+	2383, -- Find Herbs
 	1278068, -- Tanning (camp skinning)
 	1278062, -- Gardening (camp herbalism)
 	1278067, -- Bait and Tackle (camp fishing)
@@ -148,6 +150,25 @@ local function Data()
 		data.seededTrades = true
 		table.insert(data.rings, math.min(2, #data.rings + 1), TradeSkills(data.nextID))
 		data.nextID = data.nextID + 1
+		data.seededFind = true
+	end
+	-- Find Minerals and Find Herbs came after the first Trade Skills rings: after Smelting.
+	if not data.seededFind then
+		data.seededFind = true
+		for _, ring in ipairs(data.rings) do
+			local smelting, has
+			for index, slice in ipairs(ring.slices) do
+				smelting = smelting or (slice.kind == "spell" and slice.id == 2656 and index)
+				has = has or (slice.kind == "spell" and (slice.id == 2580 or slice.id == 2383))
+			end
+			if ring.name == "Trade Skills" and smelting and not has and #ring.slices + 2 <= MAX_SLICES then
+				table.insert(ring.slices, smelting + 1, { kind = "spell", id = 2383 })
+				table.insert(ring.slices, smelting + 1, { kind = "spell", id = 2580 })
+				if ring.quick and ring.quick > smelting then
+					ring.quick = ring.quick + 2
+				end
+			end
+		end
 	end
 	return data
 end
@@ -514,21 +535,35 @@ function radial.ConditionWords(slice)
 end
 
 -- Whether it shows now (as the restricted code decides when the ring opens).
--- Your spells: { name, icon, id }, not passive ones.
+-- Your spells: { name, icon, id }, not passive ones: the spellbook's, and your professions'
+-- (Blacksmithing, Smelting, Find Minerals...), which the spellbook's tabs leave out (they're in
+-- the professions book, GetProfessions).
 function radial.SpellbookSpells()
-	local spells = {}
-	if type(C_SpellBook) ~= "table" or not C_SpellBook.GetNumSpellBookSkillLines then
+	local spells, seen = {}, {}
+	if type(C_SpellBook) ~= "table" or not C_SpellBook.GetSpellBookItemInfo then
 		return spells
 	end
 	local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
-	for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+	local function Add(index)
+		local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
+		if item and item.name and not item.isPassive and item.spellID and not seen[item.spellID] then
+			seen[item.spellID] = true
+			table.insert(spells, { name = item.name, icon = item.iconID, id = item.spellID })
+		end
+	end
+	for line = 1, C_SpellBook.GetNumSpellBookSkillLines and C_SpellBook.GetNumSpellBookSkillLines() or 0 do
 		local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
 		if info and not info.shouldHide then
 			for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
-				local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
-				if item and item.name and not item.isPassive and item.spellID then
-					table.insert(spells, { name = item.name, icon = item.iconID, id = item.spellID })
-				end
+				Add(index)
+			end
+		end
+	end
+	if GetProfessions and GetProfessionInfo then
+		for _, profession in pairs({ GetProfessions() }) do
+			local _, _, _, _, numSpells, spellOffset = GetProfessionInfo(profession)
+			for index = 1, numSpells or 0 do
+				Add(spellOffset + index)
 			end
 		end
 	end
@@ -896,6 +931,7 @@ function radial.SetupSnippet(loaded)
 			end
 			if not radial.Knows(slice, known) then
 				table.insert(parts, "slice.off = true")
+				ns:Debug("rings", "%s: %s isn't known here, left out", ring.name, tostring(SpellName(slice.id) or slice.name))
 			end
 			table.insert(lines, table.concat(parts, " "))
 		end

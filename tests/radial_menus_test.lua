@@ -151,7 +151,7 @@ return {
 			local trades = radial.Rings()[2]
 			t.equal(trades.name, "Trade Skills", "second")
 			t.equal(trades.key, nil, "no key yet")
-			local names = { [3273] = "First Aid", [2259] = "Alchemy", [3101] = "Alchemy" }
+			local names = { [3273] = "First Aid", [2259] = "Alchemy", [3101] = "Alchemy", [2018] = "Blacksmithing" }
 			local getName = C_Spell.GetSpellName
 			C_Spell.GetSpellName = function(id)
 				return names[id] or getName(id)
@@ -164,6 +164,29 @@ return {
 			t.ok(radial.Knows(trades.slices[1]), "First Aid, known")
 			t.ok(radial.Knows(trades.slices[4]), "Alchemy, another rank")
 			t.ok(not radial.Knows(trades.slices[5]), "Blacksmithing, not known")
+			-- Professions are in the professions book, not the spellbook's tabs.
+			local getInfo = C_SpellBook.GetSpellBookItemInfo
+			C_SpellBook.GetSpellBookItemInfo = function(index)
+				if index == 51 then
+					return { name = "Blacksmithing", spellID = 3538, iconID = 1, isPassive = false }
+				end
+				return getInfo(index)
+			end
+			GetProfessions = function()
+				return 7, nil, nil, nil, nil
+			end
+			GetProfessionInfo = function(index)
+				if index == 7 then
+					return "Blacksmithing", 1, 150, 225, 1, 50
+				end
+			end
+			t.ok(radial.Knows(trades.slices[5]), "Expert Blacksmithing, from the professions book")
+			local suggested = false
+			for _, spell in ipairs(radial.SpellbookSpells()) do
+				suggested = suggested or spell.name == "Blacksmithing"
+			end
+			t.ok(suggested, "and suggested as a spell")
+			GetProfessions, GetProfessionInfo, C_SpellBook.GetSpellBookItemInfo = nil, nil, getInfo
 			radial.SetKey(trades, "T")
 			Sync()
 			UseRing("T", 0, 0)
@@ -179,6 +202,15 @@ return {
 			data.seededTrades = nil
 			t.equal(radial.Rings()[2].name, "Trade Skills", "added")
 			t.equal(radial.Rings()[3], nil, "once")
+			-- One made before Find Minerals and Find Herbs: they're added after Smelting, once.
+			local old = radial.Rings()[2]
+			table.remove(old.slices, 12)
+			table.remove(old.slices, 12)
+			data.seededFind = nil
+			radial.Rings()
+			t.equal(old.slices[12].id, 2580, "Find Minerals after Smelting")
+			t.equal(old.slices[13].id, 2383, "then Find Herbs")
+			t.equal(#old.slices, 16, "all of them")
 		end)
 
 		t.test("the slice under the mouse: the first at the top, then clockwise", function()
