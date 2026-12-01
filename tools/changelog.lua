@@ -33,7 +33,7 @@ local function EntryLines(entry)
 	local lines = {}
 	local head = Markdown(entry[2])
 	if entry.title then
-		head = "**" .. entry.title .. "**" .. (head ~= "" and (": " .. head) or "")
+		head = "**" .. entry.title .. "**" .. (entry.beta and " *(beta)*" or "") .. (head ~= "" and (": " .. head) or "")
 	end
 	table.insert(lines, "- " .. head)
 	for _, point in ipairs(entry.points or {}) do

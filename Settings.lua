@@ -18,6 +18,21 @@ ns.settings = {}
 -- Functions called with (moduleKey, on) after any module is turned on or off (e.g. Shortcuts
 -- adds or takes back a feature's short command).
 ns.moduleToggledCallbacks = {}
+
+-- A beta feature turned on for the first time: one line saying so (and how to help).
+table.insert(ns.moduleToggledCallbacks, function(key, on)
+	local module = ns.modules[key]
+	if not on or not module or module.stage ~= "beta" then
+		return
+	end
+	NraKitDB.betaToldAbout = NraKitDB.betaToldAbout or {}
+	if NraKitDB.betaToldAbout[key] then
+		return
+	end
+	NraKitDB.betaToldAbout[key] = true
+	ns:Print(string.format("%s is in |cff73b3ffbeta|r: it works, but may still change.%s", module.name,
+		module.debugName and string.format(" Something off? |cffffd100/nra debug %s|r, try again, and /nra debug copy shows what happened.", module.debugName) or ""))
+end)
 ns.optionsButtons = {} -- module key -> list of { label, description, onClick }
 
 -- { { name = section, modules = { module, ... }, subsections = { { name, modules }, ... } }, ... }
@@ -124,20 +139,25 @@ local function ChoiceOptions(entry)
 	end
 end
 
+-- A feature's name on Blizzard's page: "Notifications (Beta)" while it's in beta.
+local function DisplayName(entry)
+	return entry.stage == "beta" and (entry.name .. " (Beta)") or entry.name
+end
+
 local function CreateControl(category, entry, onChanged)
 	if entry.type == "choice" then
-		local setting = RegisterSetting(category, entry.key, entry.name, Settings.VarType.String, entry.default, onChanged)
+		local setting = RegisterSetting(category, entry.key, DisplayName(entry), Settings.VarType.String, entry.default, onChanged)
 		return setting, Settings.CreateDropdown(category, setting, ChoiceOptions(entry), entry.description)
 	end
 	if entry.type == "sound" then
-		local setting = RegisterSetting(category, entry.key, entry.name, Settings.VarType.String, entry.default, function(value)
+		local setting = RegisterSetting(category, entry.key, DisplayName(entry), Settings.VarType.String, entry.default, function(value)
 			ns.sounds.Play(value)
 			onChanged(value)
 		end)
 		return setting, Settings.CreateDropdown(category, setting, SoundOptions(entry.key), entry.description)
 	end
 	if entry.type == "number" then
-		local setting = RegisterSetting(category, entry.key, entry.name, Settings.VarType.Number, entry.default, onChanged)
+		local setting = RegisterSetting(category, entry.key, DisplayName(entry), Settings.VarType.Number, entry.default, onChanged)
 		local options = Settings.CreateSliderOptions(entry.min, entry.max, entry.step)
 		options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
 			return ns:FormatOptionValue(entry, value)
@@ -145,7 +165,7 @@ local function CreateControl(category, entry, onChanged)
 		return setting, Settings.CreateSlider(category, setting, options, entry.description)
 	end
 
-	local setting = RegisterSetting(category, entry.key, entry.name, Settings.VarType.Boolean,
+	local setting = RegisterSetting(category, entry.key, DisplayName(entry), Settings.VarType.Boolean,
 		entry.default and true or false, onChanged)
 	return setting, Settings.CreateCheckbox(category, setting, entry.description)
 end
@@ -164,7 +184,7 @@ local function AddHeader(layout, text)
 end
 
 local function RegisterModuleOptions(category, module, moduleSetting, moduleInitializer)
-	local subcategory, layout = Settings.RegisterVerticalLayoutSubcategory(category, module.name)
+	local subcategory, layout = Settings.RegisterVerticalLayoutSubcategory(category, DisplayName(module))
 
 	-- option key -> { setting, initializer }, so options can nest under other options
 	local controls = {}

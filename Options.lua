@@ -213,6 +213,17 @@ end
 ------------------------------------------------------------------------------
 
 -- Lays out one option row at (x, y); returns the new y.
+-- A BETA badge (a feature still being tested), with its tooltip.
+local function AcquireBetaBadge()
+	local badge = Acquire("beta", function()
+		local made = UI.CreateBetaBadge(content)
+		made:SetFrameLevel(content:GetFrameLevel() + 3)
+		return made
+	end)
+	badge:ClearAllPoints()
+	return badge
+end
+
 local customShown = {} -- modules' own frames drawn this time (option type "custom")
 
 local function AddOption(module, option, byKey, x, y, width)
@@ -371,11 +382,16 @@ local function AddCard(module, x, y, width, forceOpen)
 		check:SetHitRectInsets(0, -(name:GetStringWidth() + 10), 0, 0)
 	end
 
+	local after = name
 	if newModules[module.key] then
 		local badge = AcquireText("GameFontNormalSmall")
 		badge:SetText("NEW")
 		badge:SetTextColor(unpack(ACCENT))
 		badge:SetPoint("LEFT", name, "RIGHT", 6, 0)
+		after = badge
+	end
+	if module.stage == "beta" then
+		AcquireBetaBadge():SetPoint("LEFT", after, "RIGHT", 6, 0)
 	end
 
 	local description = AcquireText("GameFontHighlightSmall")
@@ -610,6 +626,10 @@ local function AddEntry(entry, x, y, width)
 	title:SetText(entry.title or (module and module.name) or "")
 	title:SetTextColor(unpack(NAME_ON))
 	title:SetPoint("TOPLEFT", content, "TOPLEFT", textX, y)
+	if module and module.stage == "beta" then
+		local badge = AcquireBetaBadge()
+		badge:SetPoint("LEFT", content, "TOPLEFT", textX + math.min(title:GetStringWidth(), textWidth - controls) + 8, y - 7)
+	end
 	if module then
 		AddFeatureControls(module, x + width - CONTROLS_WIDTH + 4, y + 1)
 	end

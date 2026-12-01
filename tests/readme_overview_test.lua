@@ -33,15 +33,17 @@ local function Overview(text)
 	return tree, anchors
 end
 
--- { [feature name] = { section, anchor, count } } from the README's tree: "- **Section**", then
--- "  - [Feature](#anchor)..." (and its own "    - part" lines).
+-- { [feature name] = { section, anchor, count, beta } } from the README's tree: "- **Section**",
+-- then "  - [Feature](#anchor)..." (and its own "    - part" lines); "*(beta)*" after the link
+-- marks a feature in beta.
 local function Listed(tree)
 	local listed, section = {}, nil
 	for _, line in ipairs(tree) do
 		section = line:match("^%- %*%*(.-)%*%*%s*$") or section
-		local name, anchor = line:match("^  %- %[(.-)%]%(#(.-)%)")
+		local name, anchor, rest = line:match("^  %- %[(.-)%]%(#(.-)%)(.*)")
 		if name then
-			listed[name] = { section = section, anchor = anchor, count = (listed[name] and listed[name].count or 0) + 1 }
+			listed[name] = { section = section, anchor = anchor, count = (listed[name] and listed[name].count or 0) + 1,
+				beta = rest:find("^ %*%(beta%)%*") ~= nil }
 		end
 	end
 	return listed
@@ -50,14 +52,16 @@ end
 return {
 	enable = {},
 	run = function(t, ns)
-		local features = {} -- name -> section
+		local features, beta = {}, {} -- name -> section; name -> in beta
 		for _, section in ipairs(ns:GetSections()) do
 			for _, module in ipairs(section.modules) do
 				features[module.name] = section.name
+				beta[module.name] = module.stage == "beta"
 			end
 			for _, subsection in ipairs(section.subsections or {}) do
 				for _, module in ipairs(subsection.modules) do
 					features[module.name] = section.name
+					beta[module.name] = module.stage == "beta"
 				end
 			end
 		end
@@ -72,6 +76,8 @@ return {
 					t.equal(entry.section, section, name .. "'s section")
 					t.equal(entry.count, 1, name .. " listed once")
 					t.ok(anchors[entry.anchor], name .. " links to a heading (#" .. entry.anchor .. ")")
+					t.equal(entry.beta, beta[name] == true, name .. (beta[name] and " is in beta: add \" *(beta)*\" after its link"
+						or " isn't in beta (any more): take \"*(beta)*\" off its line"))
 				end
 			end
 			for name in pairs(listed) do

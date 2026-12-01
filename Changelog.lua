@@ -18,12 +18,14 @@ local _, ns = ...
 --   module  the feature it's about; a "new" entry with a module gets that feature's
 --           on/off switch and a Settings link in the window. Every feature needs one
 --           "new" entry with its module (tests/changelog_test.lua checks).
+--   beta    the feature came out in beta (its module has stage = "beta"): the release notes
+--           say "(beta)" after its name (the window's badge follows the module, live)
 -- In text, points and tip: **words** stand out (brighter in game, bold in the release
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
-		{ "new", title = "Notifications", module = "notify",
+		{ "new", title = "Notifications", module = "notify", beta = true,
 			"An alert when **something happens** that you asked about: an NPC speaks, bags nearly full, a buff runs out, you land.",
 			points = {
 				"**Chat:** who it's from, what it contains, in the chat you pick (Trade, whispers, the game's own lines).",

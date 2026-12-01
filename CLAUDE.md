@@ -7,6 +7,11 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
 - Conventional commits (`feat:`, `fix:`, ...). **Never** add a `Co-Authored-By` or any other attribution trailer.
 - Work directly in this `main/` worktree, commit, and push to `origin/main`.
 - **Every feature is off by default** (module `default = false`). Sub-options inside a feature may default on.
+- **Beta:** a bigger new feature can come out as `stage = "beta"` on its module (plus `debugName`): a BETA badge on its
+  card, in its window (`UI.CreateBetaBadge`) and on What's New, "(Beta)" on Blizzard's page, one chat line the first time
+  it's turned on. Its "new" changelog entry gets `beta = true` (release notes say "(beta)"), and README/CurseForge's
+  overview put ` *(beta)*` after its name (tests check all of this). Graduating (removing `stage`, a What's New line,
+  the marks off) is the user's call, never done on your own.
 - **Changelog:** every `feat:`/`fix:` commit that changes something players can see adds a line to the `Unreleased`
   block at the top of `Changelog.lua`, in the same commit (add the block if it's missing). Write it for players
   ("Player Notes: ..."), not as the commit message; kinds are `new`, `improved`, `fixed`. A new feature's entry is

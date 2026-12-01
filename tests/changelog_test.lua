@@ -78,6 +78,22 @@ return {
 			end
 		end)
 
+		t.test("a feature in beta came out as beta (its entry says so, for the release notes)", function()
+			local beta = {}
+			for _, release in ipairs(ns.changelog) do
+				for _, entry in ipairs(release.entries) do
+					if entry[1] == "new" and entry.module then
+						beta[entry.module] = beta[entry.module] or entry.beta == true
+					end
+				end
+			end
+			for _, module in ipairs(ns.moduleOrder) do
+				if module.stage == "beta" then
+					t.ok(beta[module.key], module.key .. " is in beta: give its \"new\" entry beta = true")
+				end
+			end
+		end)
+
 		t.test("a fresh install has seen everything and says nothing", function()
 			t.equal(NraKitDB.changelogSeen, total, "seen")
 			t.equal(whatsNew.UnseenCount(), 0, "nothing new")

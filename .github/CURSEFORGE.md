@@ -64,7 +64,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - **Unit Scanner**: an alert when a mob or player from your list shows up
-  - **Notifications**
+  - **Notifications** *(beta)*
     - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
     - Alerts for values: bags nearly full, health and mana back, low durability
     - Buffs running out, landing, being attacked, loot, quests and cooldowns
@@ -383,6 +383,7 @@ Get alerted when a **mob or player from your own list** shows up.
 - With **Player Notes**, it also alerts you when a player you've labelled **Kill on sight** shows up (optional, on by default).
 
 ### Notifications
+*Beta: it works, and it's still being tested and polished, so things may change.*
 Get alerted when **something happens** that you asked about: an NPC speaks, your bags are nearly full, your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.
 - **Chat Message:** who it's from, what it contains, both or neither ("any whisper"), in the chat you pick, the game's own System lines too (ready-made: Auction Sold, Outbid, Friend Online).
 - **Value:** health, mana, free bag slots, durability, gold, an item count, level, XP, rested XP, a reputation or a profession is **at least** or **at most** an amount. Up to three lines at once: health **and** mana full is "rested up".

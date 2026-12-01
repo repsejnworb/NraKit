@@ -70,7 +70,7 @@ Grouped as in the NraKit window.
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
-  - [Notifications](#notifications)
+  - [Notifications](#notifications) *(beta)*
     - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
     - Alerts for values: bags nearly full, health and mana back, low durability
     - Buffs running out, landing, being attacked, loot, quests and cooldowns
@@ -669,6 +669,9 @@ Alerts you when a **mob or player from your list** shows up.
 [Back to the overview](#features-at-a-glance)
 
 #### Notifications
+
+*Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
+are welcome (`/nra debug notify`, then `/nra debug copy`, shows what it did).*
 
 Alerts you when **something happens** that you asked about: an NPC speaks, your bags are nearly full,
 your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.

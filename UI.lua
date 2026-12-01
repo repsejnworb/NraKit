@@ -576,6 +576,26 @@ function UI.CreateFlatButton(parent, label, height)
 	return button
 end
 
+-- A small BETA badge (a feature still being tested and polished), with a tooltip saying so.
+UI.BETA_COLOR = { 0.45, 0.7, 1 }
+function UI.CreateBetaBadge(parent)
+	local badge = CreateFrame("Frame", nil, parent)
+	badge.text = badge:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	badge.text:SetPoint("CENTER")
+	badge.text:SetText("BETA")
+	badge.text:SetTextColor(unpack(UI.BETA_COLOR))
+	local bg = badge:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints()
+	bg:SetColorTexture(UI.BETA_COLOR[1], UI.BETA_COLOR[2], UI.BETA_COLOR[3], 0.15)
+	badge:SetSize(badge.text:GetStringWidth() + 10, 16)
+	badge:EnableMouse(true)
+	badge:SetScript("OnEnter", function(self)
+		UI.ShowTooltip(self, "Beta", "Still being tested and improved: things may change. Problems or ideas? Tell us.")
+	end)
+	badge:SetScript("OnLeave", GameTooltip_Hide)
+	return badge
+end
+
 -- A chip you can tick on and off among others (pick several): a checkmark before its text while
 -- it's on, so it reads differently from a pick-one chip. Sizes it to fit.
 function UI.SetChipChecked(button, on)

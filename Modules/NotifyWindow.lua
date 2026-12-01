@@ -902,6 +902,10 @@ local function CreateWindow()
 	newButton:SetWidth(newButton.text:GetStringWidth() + 26)
 	newButton:SetSelected(true)
 	newButton:SetPoint("TOPRIGHT", -PAD, -PAD)
+	-- Still in beta: said where it's used, not just in the settings.
+	if ns:IsBeta("notify") then
+		UI.CreateBetaBadge(listPanel):SetPoint("RIGHT", newButton, "LEFT", -10, 0)
+	end
 	newButton:SetScript("OnClick", function()
 		OpenForm(nil)
 	end)

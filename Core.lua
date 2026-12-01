@@ -15,6 +15,11 @@ ns.moduleOrder = {}
 --               feature is opt-in)
 --   alwaysOn    optional; a part of NraKit everything uses (Alerts): always on, no on/off
 --               switch, just its options
+--   stage       optional; "beta": works, still being tested and polished (things may change).
+--               Shown as a BETA badge on its card, "(Beta)" on Blizzard's page, a badge in its
+--               own window, and one chat line the first time it's turned on. Removing it is
+--               how a feature graduates (the user decides that, with a What's New line).
+--   debugName   optional; its /nra debug name, for the beta chat line ("/nra debug notify")
 --   options     optional list of sub-options, shown indented under the module's checkbox:
 --               { key, name, description, default }                 checkbox
 --               { key, name, description, default = "kit:READY_CHECK",
@@ -49,6 +54,11 @@ function ns:RegisterModule(module)
 	assert(module.key and not self.modules[module.key], "NraKit: invalid or duplicate module key")
 	self.modules[module.key] = module
 	table.insert(self.moduleOrder, module)
+end
+
+function ns:IsBeta(key)
+	local module = self.modules[key]
+	return module ~= nil and module.stage == "beta"
 end
 
 function ns:IsModuleEnabled(key)
