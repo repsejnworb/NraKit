@@ -221,6 +221,10 @@ return {
 			t.equal(rawget(rawget(card, "title"), "text"), "Battle Shout: 55s left", "the card says how long")
 			wow.advance(1)
 			t.equal(rawget(rawget(card, "title"), "text"), "Battle Shout: 54s left", "and counts down")
+			for _ = 1, 8 do
+				wow.advance(1)
+			end
+			t.ok(not card:IsShown(), "shown for the usual time, not until it runs out")
 			ending.fired = nil
 			wow.fire("UNIT_AURA", "player", { updatedAuraInstanceIDs = { 7 } })
 			Wait(10)

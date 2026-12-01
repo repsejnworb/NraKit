@@ -343,6 +343,7 @@ local function ChoiceSelect(width, get, set, choices)
 end
 
 local HOLDS = { 3, 10, 30, 60 } -- seconds something must stay true (For at Least)
+local SHOW_FOR = { 3, 5, 8, 10, 15, 30 } -- seconds a card can show (Shown For)
 
 -- A Value trigger's lines: each a value, at least or at most, an amount (and what it's about).
 local function RenderLines(field, triggerType, y)
@@ -628,6 +629,19 @@ function RenderForm()
 	form.sound:ClearAllPoints()
 	AtRow(form.sound, y)
 	form.sound:Refresh()
+	y = y - ROW
+
+	-- How long its card shows: Notify's option, or its own.
+	FieldLabel("Shown For", y)
+	local times = { { 0, "Default (" .. (ns:GetValue("notifyCardDuration") or 8) .. "s)" } }
+	for _, seconds in ipairs(SHOW_FOR) do
+		table.insert(times, { seconds, seconds .. "s" })
+	end
+	AtRow(ChoiceSelect(140, function()
+		return draft.showFor or 0
+	end, function(seconds)
+		draft.showFor = seconds > 0 and seconds or nil
+	end, times), y)
 	y = y - ROW
 
 	FieldLabel("Note", y)

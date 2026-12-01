@@ -674,8 +674,9 @@ your health and mana are back, Well Fed runs out, you land, something attacks yo
 - **The alert:** a **card** at the top of the screen (move it with Move Alerts): an NPC's face,
   talking, a player's class icon or what it's about (the buff, the item), the title, where it's from,
   what was said or happened, **meters** for values, and your **note** ("follow him to the farm").
-  Right-click it or click its X to dismiss it. Also **its own sound** (or the default one), a chat
-  line and a taskbar flash, each optional.
+  Right-click it or click its X to dismiss it. It shows for 8 seconds (an option), or a time the
+  notification picks. Also **its own sound** (or the default one), a chat line and a taskbar
+  flash, each optional.
 - `/nra notify` opens the list. Quick adds: target an NPC and type `/nra notify from` (or
   `/nra notify from <name>`), or `/nra notify text <words>`; also `/nra notify list` and
   `/nra notify remove <#>`.

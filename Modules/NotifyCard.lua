@@ -16,8 +16,8 @@ local _, ns = ...
 --                                 under it: a value and how far it is ("Free bag slots ■■□ 3")
 --     duration = seconds,         (default 10); a line along the bottom runs down with it
 --     countdown = { endsAt = GetTime(), label },  the title counts down ("Battle Shout: 9s
---                                 left", then "Battle Shout ran out"); the card stays until
---                                 then (up to MAX_COUNTDOWN seconds)
+--                                 left", then "Battle Shout ran out" for a moment if it runs
+--                                 out while the card is up)
 --   }
 --
 -- Cards slide in under each other, up to MAX_SHOWN at once; more wait their turn. The mouse on
@@ -46,7 +46,7 @@ local MOODS = {
 }
 local TALK_ANIMATION = 60 -- the model's talking animation
 local MAX_METERS = 3
-local MAX_COUNTDOWN = 30
+local RAN_OUT_FOR = 2 -- seconds "ran out" shows, when it runs out while the card is up
 
 -- "9s", "1:05".
 local function Clock(seconds)
@@ -317,9 +317,8 @@ local function Display(spec)
 
 	frame.duration = spec.duration or DEFAULT_DURATION
 	if spec.countdown then
-		-- Up until it runs out (and a moment after), within reason.
-		local left = spec.countdown.endsAt - GetTime()
-		frame.duration = math.min(math.max(left + 2, DEFAULT_DURATION / 2), MAX_COUNTDOWN)
+		-- Not past running out (and saying so for a moment).
+		frame.duration = math.min(frame.duration, math.max(spec.countdown.endsAt - GetTime(), 0) + RAN_OUT_FOR)
 	end
 	frame.age, frame.endsAt, frame.slide = 0, frame.duration, 14
 	frame:SetAlpha(0)

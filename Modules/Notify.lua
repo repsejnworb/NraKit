@@ -8,6 +8,7 @@ local _, ns = ...
 -- Rules live in NraKitDB.notifyRules (account-wide), oldest first:
 --   { id, type = "chat", once = true, cooldown = seconds? (every time; default 60),
 --     sound = "kit:..." | "none" | nil (nil: the sound in Notify's options), note = "..."?,
+--     showFor = seconds? (how long its card shows; nil: Notify's option),
 --     conditions = { afk = true | false, combat = ..., ... }? (see CONDITIONS: all must hold),
 --     zone = "Elwynn Forest"?, character = "Firstname Surname"?,
 --     done = true?, firedAt = time()?, fired = "what fired it"?, ...the trigger's own fields }
@@ -66,6 +67,14 @@ local module = {
 			name = "Show a card on screen",
 			description = "Show a card at the top of the screen with who said what (an NPC's face, talking). Move it with the Move Alerts button.",
 			default = true,
+		},
+		{
+			key = "notifyCardDuration",
+			parent = "notifyScreen",
+			type = "number",
+			name = "Show cards for",
+			description = "How long a card stays on screen (the mouse on it keeps it up). A notification can have its own time instead, in its form.",
+			default = 8, min = 3, max = 30, step = 1, format = "%ds",
 		},
 		{
 			key = "notifyChat",
@@ -302,8 +311,14 @@ local function PlaySoundFor(rule)
 	end
 end
 
+-- How long a notification's card shows: its own time, else Notify's option.
+function notify.ShowFor(rule)
+	return rule.showFor or ns:GetValue("notifyCardDuration") or 8
+end
+
 local function CardSpec(rule, what)
 	return {
+		duration = notify.ShowFor(rule),
 		mood = what.mood,
 		npcID = what.npcID,
 		icon = what.icon,

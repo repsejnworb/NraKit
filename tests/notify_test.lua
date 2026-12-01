@@ -210,6 +210,30 @@ return {
 			ClearCards()
 		end)
 
+		t.test("how long a card shows: Notify's option, or the notification's own", function()
+			Clear()
+			ClearCards()
+			NraKitDB.notifyCardDuration = 5
+			local rule = notify.New("chat")
+			rule.text, rule.once, rule.cooldown = "hey", false, 0
+			notify.Add(rule)
+			Say("CHAT_MSG_SAY", "hey", "Bob")
+			local card = Cards()[1]
+			for _ = 1, 6 do
+				wow.advance(1)
+			end
+			t.ok(not card:IsShown(), "gone after the option's 5s")
+			rule.showFor = 15
+			Say("CHAT_MSG_SAY", "hey", "Bob")
+			card = Cards()[1]
+			for _ = 1, 10 do
+				wow.advance(1)
+			end
+			t.ok(card:IsShown(), "its own 15s: still up after 10")
+			ClearCards()
+			NraKitDB.notifyCardDuration = 8
+		end)
+
 		t.test("cards: three at once, more wait their turn", function()
 			Clear()
 			ClearCards()
