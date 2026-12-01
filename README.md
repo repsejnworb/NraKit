@@ -20,6 +20,7 @@ Grouped as in the NraKit window.
   - [Cooldown Manager Fade](#cooldown-manager-fade): cooldown bars fade out after combat
   - [Damage Meter Look](#damage-meter-look): a clean, flat damage meter
   - [Hide Micro Menu Notifications](#hide-micro-menu-notifications): no more "new" dots on the menu buttons
+  - [Radial Menus](#radial-menus) *(beta)*: hold a key, flick to a spell, item or mount, let go
 - **Classes**
   - [Warrior](#warrior)
     - Proc alerts for Overpower, Revenge, Victory Rush and Execute
@@ -211,6 +212,34 @@ A **clean, flat look** for the game's own damage meter.
 - Hides the blue "new" dot on the Shop button.
 - Shows the Legacy button's dot only while you have unspent Legacy Tree points (not for every new
   challenge).
+
+#### Radial Menus
+
+*Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
+are welcome (`/nra debug rings`, then `/nra debug copy`, shows what it did).*
+
+**Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the
+mouse toward a slice and **let go** to use it. Works in combat.
+
+- Let go without moving to use the ring's **quick slice** (a gold dot). Or turn on **Keep a ring open
+  after a tap**: tap the key and the ring stays, to be clicked (the middle is the quick slice;
+  right-click or Esc closes it).
+- Comes with a **Target Markers** ring: the skull on top, the others round it, and a tap clears the
+  target's marker. Give it a key to use it.
+- **The editor** (`/nra rings`) shows the ring itself. **Drop** spells, items, mounts, toys and macros on
+  it, **drag** a slice round to move it, click one to change it, make it the quick slice or remove it.
+  Or pick a kind and type a name, with **suggestions as you type**. Raid markers and **NraKit's own
+  windows** (Farm Goals, Notifications...) are one click each, and **Macro Text** takes any macro line.
+- A ring can be for **everyone**, **one class** or **one character**. Its key can have Alt, Ctrl or
+  Shift, or be a mouse button (4, 5 or the middle one); NraKit says when it replaces one of the game's
+  bindings.
+- Spells cast your **highest rank**. Cooldowns sweep round each slice (in combat the game hides the
+  times, so slices on cooldown are greyed out instead), and items show how many you carry.
+- **Import from OPie** (with OPie loaded) copies the rings you made there: spells, items, mounts,
+  toys, macros, macro text and raid markers. Rings inside rings and OPie's own special slices are left
+  out (it says which). Unbind them in OPie so the keys are NraKit's.
+- Settings: open at the mouse or in the middle of the screen, keep open after a tap, size and
+  cooldown numbers. `/nra preview rings` shows one in the middle of the screen.
 
 [Back to the overview](#features-at-a-glance)
 

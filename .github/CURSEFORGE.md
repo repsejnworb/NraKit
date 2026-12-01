@@ -14,6 +14,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Cooldown Manager Fade**: cooldown bars fade out after combat
   - **Damage Meter Look**: a clean, flat damage meter
   - **Hide Micro Menu Notifications**: no more "new" dots on the menu buttons
+  - **Radial Menus** *(beta)*: hold a key, flick to a spell, item or mount, let go
 - **Classes**
   - **Warrior**
     - Proc alerts for Overpower, Revenge, Victory Rush and Execute
@@ -149,6 +150,14 @@ A **clean, flat look** for the game's own damage meter.
 ### Hide Micro Menu Notifications
 - Hides the blue notification dot on the **Shop** button that never goes away.
 - Makes the **Legacy** button's dot show only when you have **unspent Legacy points**, not for every new challenge.
+
+### Radial Menus *(beta)*
+**Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the mouse toward a slice and **let go** to use it. Works in combat.
+- Let go without moving to use the ring's **quick slice**, or keep the ring open after a tap and **click** a slice.
+- Comes with a **Target Markers** ring: the skull on top, a tap clears the marker.
+- **The editor** (`/nra rings`) shows the ring itself: **drop** spells, items, mounts and toys on it, **drag** slices round, or type a name with **suggestions as you type**. Raid markers and **NraKit's own windows** are one click each.
+- A ring can be for **everyone**, **one class** or **one character**; its key can be any key with Alt, Ctrl or Shift, or a mouse button.
+- **Import from OPie** copies the rings you made in OPie.
 
 ## Classes
 

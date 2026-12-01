@@ -1,0 +1,413 @@
+-- Radial Menus: the rings, the restricted code that opens them and uses a slice (run here in a
+-- stand-in for the game's restricted environment), the editor and the OPie import.
+
+local bindings = {} -- key -> button name
+SetOverrideBindingClick = function(owner, _, key, buttonName)
+	bindings[key] = buttonName
+	owner.boundKeys = owner.boundKeys or {}
+	owner.boundKeys[key] = true
+end
+ClearOverrideBindings = function(owner)
+	for key in pairs(owner.boundKeys or {}) do
+		bindings[key] = nil
+	end
+	owner.boundKeys = {}
+end
+UnitClass = function()
+	return "Mage", "MAGE"
+end
+local modifiers = { alt = false }
+IsAltKeyDown = function()
+	return modifiers.alt
+end
+IsControlKeyDown = function()
+	return false
+end
+IsShiftKeyDown = function()
+	return false
+end
+local cursor -- what GetCursorInfo gives
+GetCursorInfo = function()
+	if cursor then
+		return unpack(cursor)
+	end
+end
+ClearCursor = function()
+	cursor = nil
+end
+
+local SPELLS = {
+	{ name = "Frostbolt", spellID = 116, iconID = 135846 },
+	{ name = "Blink", spellID = 1953, iconID = 135736 },
+	{ name = "Frost Nova", spellID = 122, iconID = 135848 },
+}
+
+return {
+	enable = { "radialMenus" },
+	run = function(t, ns, wow)
+		local radial = ns.radial
+		C_SpellBook = {
+			GetNumSpellBookSkillLines = function()
+				return 1
+			end,
+			GetSpellBookSkillLineInfo = function()
+				return { itemIndexOffset = 0, numSpellBookItems = #SPELLS }
+			end,
+			GetSpellBookItemInfo = function(index)
+				local spell = SPELLS[index]
+				return spell and { name = spell.name, spellID = spell.spellID, iconID = spell.iconID, isPassive = false }
+			end,
+		}
+		C_Spell.GetSpellName = function(id)
+			for _, spell in ipairs(SPELLS) do
+				if spell.spellID == id then
+					return spell.name
+				end
+			end
+		end
+
+		-- The game's restricted environment, small: one per header, frames as their own handles.
+		local stage, anchor, catcher = NraKitRingStage, NraKitRingAnchor, NraKitRingCatcher
+		stage:SetSize(1000, 800)
+		local mouse = { x = 500, y = 400 }
+		rawset(stage, "GetMousePosition", function()
+			return mouse.x / 1000, mouse.y / 800
+		end)
+		for _, frame in ipairs({ NraKitRingHeader, stage, anchor, catcher }) do
+			rawset(frame, "GetFrameRef", function(self, label)
+				return wow.secure.refs[self][label]
+			end)
+			rawset(frame, "SetBindingClick", function(self, _, key)
+				rawset(self, "escape", key)
+			end)
+			rawset(frame, "ClearBindings", function(self)
+				rawset(self, "escape", nil)
+			end)
+		end
+		local env = { newtable = function()
+			return {}
+		end, math = math }
+		local function Run(body, self, ...)
+			local chunk = assert(loadstring("local self, button, down = ...\n" .. body))
+			setfenv(chunk, env)
+			return chunk(self, ...)
+		end
+		local done = 0 -- header snippets already run
+		local function Sync()
+			for index = done + 1, #wow.secure.executed do
+				local each = wow.secure.executed[index]
+				Run(each.body, each.frame)
+			end
+			done = #wow.secure.executed
+		end
+		-- A ring's key: down, the mouse moves by (dx, dy), up. Returns the button's attributes
+		-- when it does something (nil: nothing).
+		local function UseRing(key, dx, dy)
+			Sync()
+			local opener = _G[bindings[key]]
+			mouse.x, mouse.y = 500, 400
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
+			mouse.x, mouse.y = 500 + (dx or 0), 400 + (dy or 0)
+			if Run(wow.secure.wraps[opener].body, opener, "LeftButton", false) == false then
+				return nil
+			end
+			return rawget(opener, "attributes")
+		end
+		local function Click(dx, dy, mouseButton)
+			mouse.x, mouse.y = 500 + (dx or 0), 400 + (dy or 0)
+			if Run(wow.secure.wraps[catcher].body, catcher, mouseButton or "LeftButton") == false then
+				return nil
+			end
+			return rawget(catcher, "attributes")
+		end
+
+		t.test("starts with a Target Markers ring: skull on top, Clear Marker the quick slice, no key yet", function()
+			local ring = radial.Rings()[1]
+			t.equal(ring.name, "Target Markers", "the ring")
+			t.equal(#ring.slices, 9, "8 markers and Clear")
+			t.equal(ring.slices[1].id, 8, "skull first, at the top")
+			t.equal(ring.quick, 9, "Clear Marker is the quick slice")
+			t.equal(radial.Describe(ring.slices[9]), "Clear Marker", "named")
+			t.equal(ring.key, nil, "no key: nothing taken from your bindings")
+			t.equal(#radial.active, 0, "so not in use")
+		end)
+
+		t.test("the slice under the mouse: the first at the top, then clockwise", function()
+			t.equal(radial.Pick(0, 5, 4, 10), 0, "near the middle: none")
+			t.equal(radial.Pick(0, 50, 4, 10), 1, "up")
+			t.equal(radial.Pick(50, 0, 4, 10), 2, "right")
+			t.equal(radial.Pick(0, -50, 4, 10), 3, "down")
+			t.equal(radial.Pick(-50, 0, 4, 10), 4, "left")
+			t.equal(radial.Pick(-10, 50, 4, 10), 1, "a bit left of up is still up")
+		end)
+
+		local markers = radial.Rings()[1]
+		t.test("with a key, its key opens it: flick and let go to use a slice", function()
+			radial.SetKey(markers, "ALT-R")
+			t.equal(bindings["ALT-R"], "NraKitRing1", "Alt-R clicks the ring's button")
+			t.equal(#radial.active, 1, "in use")
+			local used = UseRing("ALT-R", 0, 100)
+			t.equal(used and used.type, "raidtarget", "a marker")
+			t.equal(used.marker, 8, "up: the skull")
+			t.equal(used.action, "toggle", "on, or off again")
+			used = UseRing("ALT-R", 100, 0)
+			t.equal(used.marker, 6, "right: the third slice, the square")
+			t.ok(not anchor:IsShown(), "the ring closes")
+		end)
+
+		t.test("let go without moving: the quick slice", function()
+			local used = UseRing("ALT-R", 3, -4)
+			t.equal(used and used.action, "clear", "Clear Marker")
+			t.equal(used.marker, nil, "no marker left over from before")
+			radial.SetQuick(markers, nil)
+			t.equal(UseRing("ALT-R", 0, 0), nil, "no quick slice: nothing")
+			radial.SetQuick(markers, 9)
+		end)
+
+		t.test("the ring shows where the mouse is while the key is down", function()
+			Sync()
+			local opener = _G[bindings["ALT-R"]]
+			mouse.x, mouse.y = 300, 200
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
+			t.ok(anchor:IsShown(), "shown")
+			t.equal(anchor:GetAttribute("nrakit-x"), 300, "at the mouse")
+			t.equal(anchor:GetAttribute("nrakit-y"), 200, "at the mouse")
+			t.equal(radial.display.ring, markers, "the live ring draws this ring")
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", false)
+			t.ok(not anchor:IsShown(), "gone")
+		end)
+
+		t.test("Keep a ring open after a tap: click a slice, the middle, or right-click to close", function()
+			ns:SetSetting("radialMenusStayOpen", true)
+			t.equal(UseRing("ALT-R", 0, 0), nil, "a tap uses nothing")
+			t.ok(catcher:IsShown() and anchor:IsShown(), "the ring stays, waiting for a click")
+			t.equal(catcher.escape, "ESCAPE", "Esc closes it")
+			local used = Click(0, 100)
+			t.equal(used and used.marker, 8, "clicked the skull")
+			t.ok(not catcher:IsShown() and not anchor:IsShown(), "closed")
+			UseRing("ALT-R", 0, 0)
+			used = Click(0, 0)
+			t.equal(used and used.action, "clear", "the middle: the quick slice")
+			UseRing("ALT-R", 0, 0)
+			t.equal(Click(0, 100, "RightButton"), nil, "right-click: nothing")
+			t.ok(not anchor:IsShown(), "and closed")
+			UseRing("ALT-R", 0, 0)
+			t.equal(UseRing("ALT-R", 0, 100), nil, "its key again closes it")
+			t.ok(not anchor:IsShown(), "closed")
+			ns:SetSetting("radialMenusStayOpen", false)
+			t.equal(UseRing("ALT-R", 0, 100).marker, 8, "off again: flick works as before")
+		end)
+
+		t.test("spells cast by name (your highest rank), mounts and toys by id, items by item:id", function()
+			t.equal(radial.Attributes({ kind = "spell", id = 116 }).spell, "Frostbolt", "spell")
+			t.equal(radial.Attributes({ kind = "item", id = 6948 }).item, "item:6948", "item")
+			t.equal(radial.Attributes({ kind = "toy", id = 1234 }).toy, 1234, "toy")
+			local macro = radial.Attributes({ kind = "macrotext", text = "/cast Blink" })
+			t.equal(macro.type, "macro", "macro text")
+			t.equal(macro.macrotext, "/cast Blink", "macro text")
+		end)
+
+		t.test("changes in combat wait for it to end", function()
+			local before = #wow.secure.executed
+			wow.data.inCombat = true
+			local ring = radial.NewRing("Combat")
+			radial.AddSlice(ring, { kind = "spell", id = 116 })
+			radial.SetKey(ring, "F")
+			t.equal(#wow.secure.executed, before, "nothing changed in combat")
+			t.ok(radial.IsPending(), "waiting")
+			t.equal(bindings["F"], nil, "no key yet")
+			wow.data.inCombat = false
+			wow.fire("PLAYER_REGEN_ENABLED")
+			t.ok(#wow.secure.executed > before, "set up after combat")
+			t.equal(bindings["F"], "NraKitRing2", "its key works")
+			t.equal(UseRing("F", 0, 100).spell, "Frostbolt", "and casts")
+			radial.DeleteRing(ring.id)
+			t.equal(bindings["F"], nil, "deleted: its key is free again")
+		end)
+
+		t.test("a ring for another class or character isn't set up here", function()
+			local ring = radial.NewRing("Warrior Stuff")
+			radial.AddSlice(ring, { kind = "spell", id = 116 })
+			radial.SetKey(ring, "G")
+			t.equal(bindings["G"], "NraKitRing2", "everyone: here too")
+			radial.SetLimit(ring, { class = "WARRIOR" })
+			t.equal(bindings["G"], nil, "warriors only: not on a mage")
+			radial.SetLimit(ring, { character = ns:PlayerName() })
+			t.equal(bindings["G"], "NraKitRing2", "only this character: here")
+			radial.DeleteRing(ring.id)
+		end)
+
+		t.test("NraKit's own windows on a slice", function()
+			local opened = false
+			local tab
+			for _, each in ipairs(ns.UI.GetTabs(false)) do
+				if each.key == "rings" then
+					tab = each
+				end
+			end
+			local realOpen = tab.open
+			tab.open = function()
+				opened = true
+			end
+			local slice = { kind = "nrakit", id = "tab:rings" }
+			t.equal(radial.Describe(slice), "Radial Menus", "named after the window")
+			local ring = radial.NewRing("NraKit")
+			radial.AddSlice(ring, slice)
+			radial.SetKey(ring, "H")
+			local used = UseRing("H", 0, 100)
+			t.equal(used.type, "nrakit", "the button's own action")
+			local opener = _G[bindings["H"]]
+			opener.nrakit(opener)
+			t.ok(opened, "opens the window")
+			tab.open = realOpen
+			radial.DeleteRing(ring.id)
+		end)
+
+		t.test("turned off: no ring keys", function()
+			ns:SetSetting("radialMenus", false)
+			t.equal(bindings["ALT-R"], nil, "Alt-R is yours again")
+			ns:SetSetting("radialMenus", true)
+			t.equal(bindings["ALT-R"], "NraKitRing1", "back on")
+		end)
+
+		------------------------------------------------------------------------
+		-- The editor
+		------------------------------------------------------------------------
+
+		local function AddBox()
+			for _, frame in ipairs(wow.frames) do
+				local hint = rawget(frame, "hint")
+				if frame.kind == "EditBox" and wow.visible(frame) and type(hint) == "table"
+					and rawget(hint, "text") == "A spell you know" then
+					return frame
+				end
+			end
+		end
+		local function Selected()
+			for _, ring in ipairs(radial.Rings()) do
+				if ring.name == "New Ring" then
+					return ring
+				end
+			end
+		end
+
+		t.test("New Ring, then add a spell by name with suggestions", function()
+			ns:OpenRings(true)
+			t.ok(NraKitRingsFrame:IsShown(), "the editor opens")
+			t.ok(wow.click("New Ring"), "New Ring")
+			local ring = Selected()
+			t.ok(ring, "made")
+			local box = AddBox()
+			t.ok(box, "a spell box")
+			box:SetFocus()
+			wow.type(box, "fro")
+			local items = {}
+			for _, frame in ipairs(wow.frames) do
+				local item = rawget(frame, "item")
+				if type(item) == "table" and wow.visible(frame) then
+					items[item.text] = true
+				end
+			end
+			t.ok(items["Frostbolt"] and items["Frost Nova"], "your spells suggested")
+			wow.type(box, "Frostbolt")
+			t.ok(wow.click("Add"), "Add")
+			t.equal(#ring.slices, 1, "added")
+			t.equal(ring.slices[1].id, 116, "Frostbolt")
+			wow.type(box, "Not A Spell")
+			wow.click("Add")
+			t.equal(#ring.slices, 1, "a name that isn't a spell isn't added")
+		end)
+
+		t.test("drop things on the ring to add them", function()
+			local ring = Selected()
+			cursor = { "spell", 2, "spell", 1953 }
+			radial.FromCursor()
+			local slice = radial.FromCursor()
+			t.equal(slice.id, 1953, "a spell from the spellbook")
+			cursor = { "item", 6948 }
+			t.equal(radial.FromCursor().kind, "item", "an item from the bags")
+			cursor = { "spell", 2, "spell", 1953 }
+			-- The preview takes the drop.
+			for _, frame in ipairs(wow.frames) do
+				if frame.scripts.OnReceiveDrag and wow.visible(frame) then
+					frame.scripts.OnReceiveDrag(frame)
+					break
+				end
+			end
+			t.equal(#ring.slices, 2, "dropped")
+			t.equal(ring.slices[2].id, 1953, "Blink")
+			t.equal(cursor, nil, "the cursor is empty again")
+		end)
+
+		t.test("quick slice, move and remove", function()
+			local ring = Selected()
+			radial.SetQuick(ring, 2)
+			radial.MoveSlice(ring, 2, 1)
+			t.equal(ring.slices[1].id, 1953, "moved")
+			t.equal(ring.quick, 1, "the quick slice moved with it")
+			radial.RemoveSlice(ring, 1)
+			t.equal(ring.quick, nil, "removed: no quick slice")
+			t.equal(#ring.slices, 1, "one left")
+		end)
+
+		t.test("a key: press it (with Alt); another ring's key is refused", function()
+			local ring = Selected()
+			modifiers.alt = true
+			radial.TakeKey("R")
+			t.equal(ring.key, nil, "Alt-R is Target Markers' already")
+			radial.TakeKey("Q")
+			modifiers.alt = false
+			t.equal(ring.key, "ALT-Q", "Alt-Q")
+			t.equal(bindings["ALT-Q"] ~= nil, true, "in use at once")
+		end)
+
+		t.test("Delete Ring asks with a second click", function()
+			local count = #radial.Rings()
+			t.ok(wow.click("Delete Ring"), "Delete Ring")
+			t.equal(#radial.Rings(), count, "not yet")
+			t.ok(wow.click("Click Again to Delete"), "again")
+			t.equal(#radial.Rings(), count - 1, "deleted")
+			t.equal(bindings["ALT-Q"], nil, "its key is free")
+			NraKitRingsFrame:Hide()
+			t.noErrors()
+		end)
+
+		------------------------------------------------------------------------
+		-- OPie
+		------------------------------------------------------------------------
+
+		t.test("Import from OPie: your rings, not OPie's own; only what it can do", function()
+			t.ok(not radial.CanImportOPie(), "no OPie: no import")
+			C_AddOns.IsAddOnLoaded = function(name)
+				return name == "OPie"
+			end
+			OPie_SavedData = { PersistentStorage = { RingKeeper = {
+				Mine = { name = "My Spells", hotkey = "ALT-W", limit = "MAGE",
+					{ "spell", 116 }, { id = 1953 }, { id = "/cast [mod] {{spell:122}}; {{spell:116}}", caption = "Nova" },
+					{ "ring", "Other" }, { "spell", 122, show = "[combat]" } },
+				Taken = { name = "Taken Key", hotkey = "ALT-R", { "item", 6948 } },
+				CommonTrades = { name = "Trade Skills", _u = "OPCCT", { id = 2259 } },
+				OPieDeletedRings = { x = true },
+			} } }
+			t.ok(radial.CanImportOPie(), "OPie loaded: the button shows")
+			local count = #radial.Rings()
+			local report = radial.ImportOPie()
+			t.equal(#report.rings, 2, "your two rings, not OPie's Trade Skills")
+			t.equal(#radial.Rings(), count + 2, "added")
+			local mine = radial.Rings()[count + 1]
+			t.equal(mine.name, "My Spells", "named")
+			t.equal(mine.key, "ALT-W", "its key")
+			t.equal(mine.limit.class, "MAGE", "for mages, as in OPie")
+			t.equal(#mine.slices, 4, "the ring-in-a-ring left out")
+			t.equal(mine.slices[2].id, 1953, "a plain spell id")
+			t.equal(mine.slices[3].text, "/cast [mod] Frost Nova; Frostbolt", "OPie's spell tokens written out")
+			t.equal(mine.slices[3].label, "Nova", "its caption")
+			t.equal(report.skipped[1], "My Spells: 1", "says what was left out")
+			t.equal(report.conditions, 1, "and which lost a condition")
+			local taken = radial.Rings()[count + 2]
+			t.equal(taken.key, nil, "Alt-R is Target Markers': no key")
+			t.equal(report.noKey[1], "Taken Key", "said")
+			t.equal(#radial.ImportOPie().rings, 0, "again: nothing new")
+		end)
+	end,
+}

@@ -1,0 +1,346 @@
+local _, ns = ...
+
+-- How a ring looks (Radial Menus): a translucent disc, its slices as round icons clockwise from
+-- the top with their cooldowns, a gold rim on the one the mouse points at (a little bigger), and
+-- in the middle that slice's name. The same view is the live ring (inside the secure anchor, see
+-- RadialMenus.lua) and the editor's preview (editable: slices can be clicked and dragged).
+
+local UI = ns.UI
+local radial = ns.radial
+
+local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+local SLICE = 40 -- an icon's size
+local GAP = 14 -- between icons round the ring
+local MIN_RADIUS = 66
+local EDGE = 14 -- disc beyond the icons
+
+-- How far from the middle the icons sit, for `count` slices.
+function radial.Radius(count)
+	return math.max(MIN_RADIUS, count * (SLICE + GAP) / (2 * math.pi))
+end
+
+-- The whole ring's width (and height).
+function radial.ViewSize(count)
+	return 2 * (radial.Radius(count) + SLICE / 2 + EDGE)
+end
+
+local function Circle(parent, layer, size, r, g, b, a)
+	local texture = parent:CreateTexture(nil, layer)
+	texture:SetSize(size, size)
+	texture:SetColorTexture(r, g, b, a)
+	local mask = parent:CreateMaskTexture()
+	mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(texture)
+	texture:AddMaskTexture(mask)
+	return texture
+end
+
+local function CreateSlice(view, editable)
+	local slice = CreateFrame(editable and "Button" or "Frame", nil, view)
+	slice:SetSize(SLICE, SLICE)
+	slice.rim = Circle(slice, "BACKGROUND", SLICE + 6, 0.12, 0.12, 0.15, 1)
+	slice.rim:SetPoint("CENTER")
+	slice.icon = slice:CreateTexture(nil, "ARTWORK")
+	slice.icon:SetAllPoints()
+	local mask = slice:CreateMaskTexture()
+	mask:SetTexture(MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+	mask:SetAllPoints(slice.icon)
+	slice.icon:AddMaskTexture(mask)
+	slice.cooldown = CreateFrame("Cooldown", nil, slice, "CooldownFrameTemplate")
+	slice.cooldown:SetAllPoints()
+	slice.cooldown:SetSwipeTexture(MASK)
+	slice.cooldown:SetDrawEdge(false)
+	if slice.cooldown.SetUseCircularEdge then
+		slice.cooldown:SetUseCircularEdge(true)
+	end
+	slice.count = slice:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	slice.count:SetPoint("BOTTOMRIGHT", 2, -2)
+	-- The quick slice: a gold dot (what letting go in the middle uses).
+	slice.quick = Circle(slice, "OVERLAY", 9, UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], 1)
+	slice.quick:SetPoint("CENTER", slice, "TOPRIGHT", -3, -3)
+	if editable then
+		slice:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+		slice:RegisterForDrag("LeftButton")
+	end
+	return slice
+end
+
+local function SetSliceSize(slice, size)
+	slice:SetSize(size, size)
+	slice.rim:SetSize(size + 6, size + 6)
+end
+
+-- options: { editable, onClick(index, mouseButton), onDragStart(index), onDragStop(index),
+-- onEnter(index), onLeave() }
+function radial.CreateRingView(parent, options)
+	options = options or {}
+	local view = CreateFrame("Frame", nil, parent)
+	view.options = options
+	view.slices = {}
+	view.disc = Circle(view, "BACKGROUND", 100, 0.03, 0.03, 0.05, 0.72)
+	view.disc:SetPoint("CENTER")
+	view.discEdge = Circle(view, "BACKGROUND", 102, 1, 1, 1, 0.08)
+	view.discEdge:SetPoint("CENTER")
+	view.discEdge:SetDrawLayer("BACKGROUND", -1)
+	view.hub = Circle(view, "BORDER", 92, 0, 0, 0, 0.35)
+	view.hub:SetPoint("CENTER")
+	-- Toward the mouse: a gold dot on the hub's edge.
+	view.pointer = Circle(view, "OVERLAY", 8, UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], 0.9)
+	view.pointer:Hide()
+	view.name = view:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	view.name:SetPoint("CENTER", 0, 6)
+	view.name:SetWidth(88)
+	view.name:SetWordWrap(true)
+	view.name:SetMaxLines(2)
+	view.detail = view:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+	view.detail:SetPoint("TOP", view.name, "BOTTOM", 0, -3)
+	view.detail:SetWidth(88)
+
+	function view:Slice(index)
+		local slice = self.slices[index]
+		if not slice then
+			slice = CreateSlice(self, options.editable)
+			slice.index = index
+			if options.editable then
+				slice:SetScript("OnClick", function(each, mouseButton)
+					if options.onClick then
+						options.onClick(each.index, mouseButton)
+					end
+				end)
+				slice:SetScript("OnDragStart", function(each)
+					if options.onDragStart then
+						options.onDragStart(each.index)
+					end
+				end)
+				slice:SetScript("OnDragStop", function(each)
+					if options.onDragStop then
+						options.onDragStop(each.index)
+					end
+				end)
+				slice:SetScript("OnReceiveDrag", function(each)
+					if options.onReceiveDrag then
+						options.onReceiveDrag(each.index)
+					end
+				end)
+				slice:SetScript("OnEnter", function(each)
+					if options.onEnter then
+						options.onEnter(each.index, each)
+					end
+				end)
+				slice:SetScript("OnLeave", function()
+					if options.onLeave then
+						options.onLeave()
+					end
+				end)
+			end
+			self.slices[index] = slice
+		end
+		return slice
+	end
+
+	-- Lays out `ring` (nil: empty).
+	function view:SetRing(ring)
+		self.ring = ring
+		local count = ring and #ring.slices or 0
+		local radius = radial.Radius(count)
+		local size = radial.ViewSize(count)
+		self:SetSize(size, size)
+		self.disc:SetSize(size, size)
+		self.discEdge:SetSize(size + 2, size + 2)
+		self.hub:SetSize(2 * (radius - SLICE / 2 - 8), 2 * (radius - SLICE / 2 - 8))
+		self.radius = radius
+		for index, slice in ipairs(self.slices) do
+			slice:SetShown(index <= count)
+		end
+		for index = 1, count do
+			local slice = self:Slice(index)
+			local angle = radial.Angle(index, count)
+			slice:ClearAllPoints()
+			slice:SetPoint("CENTER", self, "CENTER", radius * math.cos(angle), radius * math.sin(angle))
+			local _, icon = radial.Describe(ring.slices[index])
+			slice.icon:SetTexture(icon)
+			slice.quick:SetShown(ring.quick == index)
+		end
+		self.highlight, self.selected = nil, nil
+		self:Refresh()
+		self:SetHighlight(0)
+	end
+
+	-- Cooldowns, counts and what can't be used now, for every slice.
+	function view:Refresh()
+		local ring = self.ring
+		if not ring then
+			return
+		end
+		local numbers = ns:GetValue("radialMenusCooldownNumbers") ~= false
+		for index, data in ipairs(ring.slices) do
+			local slice = self:Slice(index)
+			local start, duration = radial.Cooldown(data)
+			if start then
+				slice.cooldown:SetHideCountdownNumbers(not numbers)
+				slice.cooldown:SetCooldown(start, duration)
+			else
+				slice.cooldown:Clear()
+			end
+			local count = radial.Count(data)
+			slice.count:SetText(count and count ~= 1 and tostring(count) or "")
+			local usable = radial.Usable(data)
+			slice.icon:SetDesaturated(not usable or radial.CoolingDown(data))
+			slice.icon:SetVertexColor(usable and 1 or 0.5, usable and 1 or 0.5, usable and 1 or 0.5)
+		end
+	end
+
+	local function Paint(slice, index)
+		local lit = index == view.highlight
+		local picked = index == view.selected
+		if lit or picked then
+			slice.rim:SetColorTexture(UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], lit and 1 or 0.6)
+		else
+			slice.rim:SetColorTexture(0.12, 0.12, 0.15, 1)
+		end
+		SetSliceSize(slice, lit and SLICE * 1.18 or SLICE)
+	end
+
+	-- The slice the mouse points at (0: the middle; the quick slice's name shows then).
+	function view:SetHighlight(index, dx, dy)
+		local ring = self.ring
+		self.highlight = index
+		for each, slice in ipairs(self.slices) do
+			if slice:IsShown() then
+				Paint(slice, each)
+			end
+		end
+		if dx and index > 0 then
+			local length = math.sqrt(dx * dx + dy * dy)
+			local reach = self.hub:GetWidth() / 2 - 6
+			self.pointer:ClearAllPoints()
+			self.pointer:SetPoint("CENTER", self, "CENTER", dx / length * reach, dy / length * reach)
+			self.pointer:Show()
+		else
+			self.pointer:Hide()
+		end
+		local shown = ring and ring.slices[index > 0 and index or (ring.quick or 0)]
+		if shown then
+			local name = radial.Describe(shown)
+			self.name:SetText(name)
+			self.name:SetTextColor(UI.GOLD[1], UI.GOLD[2], UI.GOLD[3])
+			local start, duration = radial.Cooldown(shown)
+			if start then
+				self.detail:SetText(("%ds"):format(math.ceil(start + duration - GetTime())))
+			else
+				self.detail:SetText(index == 0 and "Quick slice" or "")
+			end
+		else
+			self.name:SetText(ring and ring.name or "")
+			self.name:SetTextColor(unpack(UI.TEXT))
+			self.detail:SetText("")
+		end
+	end
+
+	-- The editor's slice being changed (a gold rim of its own).
+	function view:SetSelected(index)
+		self.selected = index
+		for each, slice in ipairs(self.slices) do
+			if slice:IsShown() then
+				Paint(slice, each)
+			end
+		end
+	end
+
+	return view
+end
+
+-- Its cooldown is running (the game says so even in combat, when the times are secret).
+function radial.CoolingDown(slice)
+	if (slice.kind == "spell" or slice.kind == "mount") and C_Spell and C_Spell.GetSpellCooldown then
+		local info = C_Spell.GetSpellCooldown(slice.id or slice.name)
+		return info ~= nil and info.isActive == true and info.isOnGCD ~= true
+	end
+	return radial.Cooldown(slice) ~= nil
+end
+
+------------------------------------------------------------------------------
+-- The live ring: inside the secure anchor, shown when a ring's key goes down.
+------------------------------------------------------------------------------
+
+local OPEN_SECONDS = 0.12
+local REFRESH_SECONDS = 0.25
+
+function radial.CreateDisplay(anchor, catcher)
+	local display = radial.CreateRingView(anchor)
+	display:SetPoint("CENTER")
+	radial.display = display
+	local opened, refreshed = 0, 0
+
+	local function Origin()
+		return anchor:GetAttribute("nrakit-x") or 0, anchor:GetAttribute("nrakit-y") or 0
+	end
+
+	display:SetScript("OnUpdate", function(self)
+		local now = GetTime()
+		-- Opening: a quick fade and grow.
+		local progress = math.min(1, (now - opened) / OPEN_SECONDS)
+		local scale = (ns:GetValue("radialMenusScale") or 100) / 100
+		self:SetAlpha(progress)
+		self:SetScale(scale * (0.88 + 0.12 * progress))
+		if now - refreshed > REFRESH_SECONDS then
+			refreshed = now
+			self:Refresh()
+		end
+		local ring = self.ring
+		if not ring then
+			return
+		end
+		local x, y = GetCursorPosition()
+		local uiScale = UIParent:GetEffectiveScale()
+		local ox, oy = Origin()
+		local dx, dy = x / uiScale - ox, y / uiScale - oy
+		local index = radial.Pick(dx, dy, #ring.slices, radial.DeadZone())
+		if index ~= self.highlight then
+			self:SetHighlight(index, dx, dy)
+		elseif index > 0 then
+			self:SetHighlight(index, dx, dy) -- the pointer follows the mouse
+		end
+		if catcher:IsShown() and index == 0 and not ring.quick then
+			self.detail:SetText("Click a slice")
+		end
+	end)
+
+	anchor:HookScript("OnShow", function()
+		local ring = radial.previewRing or radial.active[anchor:GetAttribute("nrakit-ring") or 0]
+		ns:Debug("rings", "Open %s", ring and ring.name or "?")
+		opened, refreshed = GetTime(), GetTime()
+		display:SetRing(ring)
+		display:SetAlpha(0)
+	end)
+	anchor:HookScript("OnHide", function()
+		radial.previewRing = nil
+		ns:Debug("rings", "Closed")
+	end)
+	return display
+end
+
+-- /nra preview rings: your first ring (or Target Markers) in the middle of the screen for a few
+-- seconds; point at its slices. Not in combat (the ring's frame is the game's then).
+local PREVIEW_SECONDS = 6
+ns:RegisterPreview("rings", "Radial Menus: a ring in the middle of the screen (point at its slices)", function()
+	local anchor = radial.anchor
+	if not anchor or InCombatLockdown() or anchor:IsShown() then
+		return
+	end
+	local ring = radial.active[1] or radial.Rings()[1]
+	if not ring then
+		return
+	end
+	radial.previewRing = ring
+	anchor:SetAttribute("nrakit-x", UIParent:GetWidth() / 2)
+	anchor:SetAttribute("nrakit-y", UIParent:GetHeight() / 2)
+	anchor:ClearAllPoints()
+	anchor:SetPoint("CENTER", UIParent, "CENTER")
+	anchor:Show()
+	C_Timer.After(PREVIEW_SECONDS, function()
+		if radial.previewRing == ring and not InCombatLockdown() then
+			anchor:Hide()
+		end
+	end)
+end)

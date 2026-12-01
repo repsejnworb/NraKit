@@ -210,6 +210,9 @@ local methods = {
 	GetParent = function(self)
 		return rawget(self, "parent")
 	end,
+	GetName = function(self)
+		return rawget(self, "globalName")
+	end,
 	GetPoint = function()
 		return "CENTER", nil, "CENTER", 0, 0
 	end,
@@ -331,6 +334,7 @@ function wow.install()
 		local frame = NewObject(kind)
 		frame.template = template
 		frame.parent = parent
+		frame.globalName = name
 		if kind == "CheckButton" then
 			frame.Text = NewObject("FontString")
 		end
@@ -373,6 +377,19 @@ function wow.install()
 	end
 	G.GetSendMailItem = function() end
 
+	-- The restricted ("secure") handlers: what they're given is kept, for tests that run the
+	-- snippets themselves (see radial_menus_test.lua).
+	wow.secure = { wraps = {}, refs = {}, executed = {} }
+	G.SecureHandlerWrapScript = function(frame, script, header, preBody)
+		wow.secure.wraps[frame] = { script = script, header = header, body = preBody }
+	end
+	G.SecureHandlerSetFrameRef = function(frame, label, ref)
+		wow.secure.refs[frame] = wow.secure.refs[frame] or {}
+		wow.secure.refs[frame][label] = ref
+	end
+	G.SecureHandlerExecute = function(frame, body)
+		table.insert(wow.secure.executed, { frame = frame, body = body })
+	end
 	G.C_Timer = { After = function() end, NewTicker = function()
 		return { Cancel = function() end }
 	end }

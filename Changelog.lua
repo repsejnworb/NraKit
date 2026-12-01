@@ -24,6 +24,18 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
+	{ version = "Unreleased", entries = {
+		{ "new", title = "Radial Menus", module = "radialMenus", beta = true,
+			"**Rings** of your spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go.",
+			points = {
+				"Works **in combat**. Let go without moving to use the ring's **quick slice**, or keep the ring open to click.",
+				"Comes with a **Target Markers** ring: skull on top, a tap clears the marker.",
+				"The editor is the ring itself: **drop spells, items and mounts on it**, drag slices round, type a name with suggestions.",
+				"Slices can open **NraKit's windows** too, and a ring can be for everyone, one class or one character.",
+				"Using OPie? **Import from OPie** copies the rings you made there.",
+			},
+			tip = "Open the editor with /nra rings, pick Target Markers and click Set a Key." },
+	} },
 	{ version = "0.39.0", date = "2026-12-01", entries = {
 		{ "fixed", title = "Farm Goals", "Editing a gold goal keeps its target: Save works without typing the amount again." },
 		{ "improved", title = "Farm Goals", "A gold goal can **count several characters' gold together**: saving for a mount on your main and your bank alt? Tick both in the goal's form and see the total at once. Moving gold between them changes nothing; hover the goal for everyone's gold and how fresh it is." },
