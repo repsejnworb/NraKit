@@ -170,7 +170,9 @@ return {
 			t.equal(Fired(), 0, "you have it")
 			game.auras["Well Fed"] = nil
 			wow.fire("UNIT_AURA", "player")
-			t.equal(Fired(), 1, "gone: fires")
+			t.equal(Fired(), 0, "gone just now: not yet (a refresh can drop it for a moment)")
+			Wait(3)
+			t.equal(Fired(), 1, "still gone 2s later: fires")
 			t.ok(rule.fired:find("Well Fed is gone", 1, true), "says so")
 			t.equal(rawget(notify.card.Shown()[1], "icon"):GetTexture(), 136000, "with its icon (remembered)")
 
@@ -187,7 +189,7 @@ return {
 			Add({ type = "aura", on = "weapon", when = "gone" })
 			Wait(1)
 			game.lure = nil
-			Wait(1)
+			Wait(3)
 			t.equal(Fired(), 1, "the lure ran out")
 		end)
 
@@ -230,10 +232,31 @@ return {
 			Wait(10)
 			t.equal(ending.fired, nil, "cast again: a full two minutes from now")
 			wow.fire("UNIT_AURA", "player", { removedAuraInstanceIDs = { 7 } })
+			Wait(3)
 			t.ok(gone.fired and gone.fired:find("Battle Shout is gone", 1, true), "its instance removed: gone")
 			t.equal(#notify.AurasOnYou(), 0, "suggestions don't read auras by index while secret")
 			secret = false
 			C_Secrets = nil
+		end)
+
+		t.test("a loading screen (zoning, a boat): not 'gone' while the game rebuilds your auras", function()
+			Clear()
+			game.auras["Well-Rested"] = { icon = 1, expirationTime = 0 }
+			local rule = Add({ type = "aura", on = "aura", name = "Well-Rested", when = "gone" })
+			wow.fire("UNIT_AURA", "player")
+			wow.fire("PLAYER_LEAVING_WORLD")
+			game.auras["Well-Rested"] = nil -- the game hasn't put them back yet
+			wow.fire("PLAYER_ENTERING_WORLD")
+			wow.fire("UNIT_AURA", "player", { isFullUpdate = true })
+			Wait(2)
+			game.auras["Well-Rested"] = { icon = 1, expirationTime = 0 } -- back
+			Wait(3)
+			wow.fire("UNIT_AURA", "player")
+			t.equal(rule.fired, nil, "it was there all along: no alert")
+			game.auras["Well-Rested"] = nil
+			wow.fire("UNIT_AURA", "player")
+			Wait(3)
+			t.ok(rule.fired, "really gone later: it fires")
 		end)
 
 		t.test("Event: landed, entered combat, died", function()

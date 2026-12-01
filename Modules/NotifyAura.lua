@@ -43,6 +43,13 @@ end
 -- Whether you have it (nil: can't tell now), how long it has left (nil: no end), its icon.
 local tracked = {} -- rule id -> { instanceID, spellId, expiration, duration, icon, removed }
 
+-- A loading screen (zoning, a boat): while it's up, and for a moment after, the game is still
+-- rebuilding your auras, and asking for one can find nothing although you have it. Then the
+-- answer is "can't tell yet" (not "gone"), and they're looked at again once it's settled.
+local SETTLE = 3 -- seconds after entering the world
+local GONE_GRACE = 2 -- seconds an aura must be missing before "gone" (a refresh can drop it for a moment)
+local loading, settleUntil = false, 0
+
 -- Whether auras are secret now (combat, an encounter): lookups then give nothing for them.
 local function Restricted()
 	if type(C_Secrets) == "table" and C_Secrets.ShouldAurasBeSecret then
@@ -79,6 +86,9 @@ end
 
 -- Whether you have it (nil: can't tell now), how long it has left (nil: no end), its icon.
 local function Find(rule)
+	if loading or GetTime() < settleUntil then
+		return nil
+	end
 	if rule.on == "weapon" then
 		local info = C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo
 			and C_PaperDollInfo.GetTemporaryEnchantmentInfo(INVSLOT_MAINHAND or MAINHAND)
@@ -210,7 +220,17 @@ local function OnYou()
 end
 notify.AurasOnYou = OnYou
 
-watcher:SetScript("OnEvent", function(_, _, unit, info)
+watcher:SetScript("OnEvent", function(_, event, unit, info)
+	if event == "PLAYER_LEAVING_WORLD" then
+		loading = true
+		return
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		loading, settleUntil = false, GetTime() + SETTLE
+		C_Timer.After(SETTLE + 0.1, function()
+			notify.EvaluateType("aura") -- settled: what's true now
+		end)
+		return
+	end
 	if unit ~= "player" then
 		return
 	end
@@ -231,8 +251,12 @@ end)
 notify.OnToggled(function(on)
 	if on then
 		watcher:RegisterUnitEvent("UNIT_AURA", "player")
+		watcher:RegisterEvent("PLAYER_LEAVING_WORLD")
+		watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
 	else
 		watcher:UnregisterEvent("UNIT_AURA")
+		watcher:UnregisterEvent("PLAYER_LEAVING_WORLD")
+		watcher:UnregisterEvent("PLAYER_ENTERING_WORLD")
 	end
 end)
 
@@ -349,6 +373,9 @@ notify.RegisterType({
 	end,
 	Ticks = function(rule)
 		return rule.on == "weapon" or rule.when == "ending"
+	end,
+	MinHold = function(rule)
+		return rule.when == "gone" and GONE_GRACE or 0
 	end,
 	Test = function(rule)
 		local has, remaining, icon = Find(rule)

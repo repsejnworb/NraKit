@@ -31,6 +31,8 @@ local _, ns = ...
 --   only while the zone and conditions hold.
 --  A state trigger (state = true: something is true, like bags nearly full) has
 --   Test(rule) -> true | false | nil (can't tell now: secret, not loaded), what
+--   MinHold(rule) -> seconds?     at least this long true before it fires, whatever "For at
+--                                 least" says (a buff gone: not for a moment's drop)
 --   It fires when it becomes true (with the zone and conditions, and for at least rule.hold
 --   seconds), not again until it has been false; true when it starts watching (logging in,
 --   just saved) counts as already seen.
@@ -552,7 +554,9 @@ function Evaluate(rule)
 	if state.seen then
 		return
 	end
-	if GetTime() - state.since >= (rule.hold or 0) then
+	local triggerType = types[rule.type]
+	local hold = math.max(rule.hold or 0, triggerType.MinHold and triggerType.MinHold(rule) or 0)
+	if GetTime() - state.since >= hold then
 		state.seen = true
 		Fire(rule, what)
 	else
