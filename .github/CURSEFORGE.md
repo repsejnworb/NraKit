@@ -23,6 +23,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Best Quest Reward**: marks the reward that sells for the most
   - **Quest Level**: quest levels in front of their titles
   - **Quests to Turn In**: finished quests by where you hand them in
+  - **Quest Tracker Order**: the quest you just progressed on top of the tracker
 - **Bags & Items**
   - **Bag Tithe**: your least valuable slots, to sell or delete
   - **Potential Upgrades**: arrows on gear that beats what you wear
@@ -188,6 +189,14 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 
 ![questsDoneList](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/questsDoneList.png)
 ![questTurninReminderToast](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/questTurninReminderToast.png)
+
+### Quest Tracker Order
+The game's quest tracker in a **useful order**, instead of the order you picked the quests up in.
+- **The quest you just made progress on moves to the top**: loot, kill or use an item for it and it's first; the others keep their order.
+- **Finished quests stay at the top** until you hand them in.
+- Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever), or right away with **/nra questorder sort**.
+- Optionally **tracks a quest** you make progress on.
+- Works in combat, with the game's own tracker, and alongside Questie.
 
 ## Bags & Items
 

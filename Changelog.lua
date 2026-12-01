@@ -24,6 +24,17 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
+	{ version = "Unreleased", entries = {
+		{ "new", title = "Quest Tracker Order", module = "questTrackerOrder",
+			"The quest tracker in a **useful order**: the quest you just made progress on moves to the top.",
+			points = {
+				"Loot, kill or use an item for a quest and it's **first** in the tracker; the others keep their order.",
+				"**Finished quests stay at the top** until you hand them in.",
+				"Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever).",
+				"Optionally **tracks a quest** when you make progress on it.",
+			},
+			tip = "Works with the game's own tracker, alongside Questie." },
+	} },
 	{ version = "0.40.0", date = "2026-12-01", entries = {
 		{ "new", title = "Radial Menus", module = "radialMenus", beta = true,
 			"**Rings** of your spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go.",

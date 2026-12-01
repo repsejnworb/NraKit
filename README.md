@@ -29,6 +29,7 @@ Grouped as in the NraKit window.
   - [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
   - [Quest Level](#quest-level): quest levels in front of their titles
   - [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
+  - [Quest Tracker Order](#quest-tracker-order): the quest you just progressed on top of the tracker
 - **Bags & Items**
   - [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
   - [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
@@ -315,6 +316,21 @@ Fleet, ...").
 
 <img width="293" height="409" alt="questsDoneList" src=".github/screenshots/questsDoneList.png" />
 <img width="301" height="101" alt="questTurninReminderToast" src=".github/screenshots/questTurninReminderToast.png" />
+
+#### Quest Tracker Order
+
+The game's quest tracker in a **useful order**, instead of the order you picked the quests up in.
+
+- **The quest you just made progress on moves to the top**: loot a quest item, kill a quest mob or use
+  a quest item, and it's first. The others keep their order below it.
+- **Finished quests stay at the top** until you hand them in.
+- **Sort by distance when entering a zone** (off by default): nearest first, quests with no known
+  place last. The game has a sort like this, but it does nothing on Forever. **Sort by Distance Now**
+  (in its settings, or `/nra questorder sort`) does it at once.
+- **Track a quest when you progress it** (off by default): a quest you weren't tracking joins the
+  tracker, at the top.
+- It only changes which order the game's tracker lists your quests in: it works in combat, with the
+  game's own tracker, and alongside Questie.
 
 [Back to the overview](#features-at-a-glance)
 
