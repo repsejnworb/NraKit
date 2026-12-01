@@ -63,6 +63,9 @@ local function CreateSlice(view, editable)
 	slice.nested:SetPoint("BOTTOMLEFT", -2, -2)
 	slice.nested:SetText("»")
 	slice.nested:SetTextColor(UI.GOLD[1], UI.GOLD[2], UI.GOLD[3])
+	-- Its number key while the ring is open (1-9, 0).
+	slice.number = slice:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	slice.number:SetPoint("TOPLEFT", -3, 3)
 	if editable then
 		slice:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		slice:RegisterForDrag("LeftButton")
@@ -184,6 +187,8 @@ function radial.CreateRingView(parent, options)
 			slice.icon:SetTexture(icon)
 			slice.quick:SetShown(ring.quick == order[index])
 			slice.nested:SetShown(data.kind == "ring")
+			local numbered = options.numbers and index <= 10 and ns:GetValue("radialMenusNumberKeys") ~= false
+			slice.number:SetText(numbered and tostring(index % 10) or "")
 		end
 		self.highlight, self.selected = nil, nil
 		self:Refresh()
@@ -209,9 +214,17 @@ function radial.CreateRingView(parent, options)
 			end
 			local count = radial.Count(data)
 			slice.count:SetText(count and count ~= 1 and tostring(count) or "")
-			local usable = radial.Usable(data)
+			-- As action bars: red out of range of your target, blue short of mana (rage...).
+			local reach = radial.Reach(data)
+			local usable = reach == "power" or radial.Usable(data)
 			slice.icon:SetDesaturated(not usable or radial.CoolingDown(data))
-			slice.icon:SetVertexColor(usable and 1 or 0.5, usable and 1 or 0.5, usable and 1 or 0.5)
+			if reach == "range" then
+				slice.icon:SetVertexColor(0.9, 0.25, 0.25)
+			elseif reach == "power" then
+				slice.icon:SetVertexColor(0.35, 0.45, 1)
+			else
+				slice.icon:SetVertexColor(usable and 1 or 0.5, usable and 1 or 0.5, usable and 1 or 0.5)
+			end
 		end
 	end
 
@@ -298,8 +311,35 @@ end
 local OPEN_SECONDS = 0.12
 local REFRESH_SECONDS = 0.25
 
+-- The slice's tooltip, as the game shows it for a spell or item; its text for a macro.
+function radial.SetTooltip(tooltip, slice)
+	local name = radial.Describe(slice)
+	if (slice.kind == "spell" or slice.kind == "mount") and slice.id and tooltip.SetSpellByID then
+		tooltip:SetSpellByID(slice.id)
+	elseif slice.kind == "item" and tooltip.SetItemByID then
+		tooltip:SetItemByID(slice.id)
+	elseif slice.kind == "toy" and tooltip.SetToyByItemID then
+		tooltip:SetToyByItemID(slice.id)
+	elseif slice.kind == "macro" then
+		tooltip:AddLine(name, 1, 1, 1)
+		local _, _, body = GetMacroInfo(slice.name)
+		if body then
+			tooltip:AddLine(body, 0.8, 0.8, 0.8, true)
+		end
+	elseif slice.kind == "macrotext" then
+		tooltip:AddLine(name, 1, 1, 1)
+		tooltip:AddLine(slice.text, 0.8, 0.8, 0.8, true)
+	else
+		tooltip:AddLine(name, 1, 1, 1)
+		if slice.kind == "ring" then
+			tooltip:AddLine("Opens this ring", 0.8, 0.8, 0.8)
+		end
+	end
+	tooltip:Show()
+end
+
 function radial.CreateDisplay(anchor, catcher)
-	local display = radial.CreateRingView(anchor)
+	local display = radial.CreateRingView(anchor, { numbers = true })
 	display:SetPoint("CENTER")
 	radial.display = display
 	local opened, refreshed = 0, 0
@@ -330,6 +370,18 @@ function radial.CreateDisplay(anchor, catcher)
 		local index = radial.Pick(dx, dy, #self.order, radial.DeadZone(ring))
 		if index ~= self.highlight then
 			self:SetHighlight(index, dx, dy)
+			-- Its tooltip beside the ring (or none, in the middle).
+			local data = self:Data(index)
+			if data and ns:GetValue("radialMenusTooltips") ~= false then
+				GameTooltip:SetOwner(self, "ANCHOR_NONE")
+				GameTooltip:ClearAllPoints()
+				GameTooltip:SetPoint("LEFT", self, "RIGHT", 8, 0)
+				radial.SetTooltip(GameTooltip, data)
+				self.tooltip = true
+			elseif self.tooltip then
+				GameTooltip:Hide()
+				self.tooltip = false
+			end
 		elseif index > 0 then
 			self:SetHighlight(index, dx, dy) -- the pointer follows the mouse
 		end
@@ -358,6 +410,10 @@ function radial.CreateDisplay(anchor, catcher)
 	end)
 	anchor:HookScript("OnHide", function()
 		radial.previewRing = nil
+		if display.tooltip then
+			GameTooltip:Hide()
+			display.tooltip = false
+		end
 		ns:Debug("rings", "Closed")
 	end)
 	return display

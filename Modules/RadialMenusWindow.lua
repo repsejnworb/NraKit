@@ -913,6 +913,37 @@ local function CreateWindow()
 		end
 		return list
 	end)
+	-- After using a slice, on the For row's right.
+	local AFTER_USE = { { "off", "Close the Ring" }, { "on", "Keep It Open" } }
+	local keepSelect = UI.CreateChoiceSelect(right, {
+		width = 170,
+		choices = function()
+			return { { "default", Default(radial.KeepsOpen(nil) and "Keep It Open" or "Close the Ring") }, AFTER_USE[1],
+				AFTER_USE[2] }
+		end,
+		get = function()
+			local ring = Selected()
+			if not ring or ring.keepOpen == nil then
+				return "default"
+			end
+			return ring.keepOpen and "on" or "off"
+		end,
+		set = function(value)
+			local ring = Selected()
+			if ring then
+				local keep
+				if value ~= "default" then
+					keep = value == "on"
+				end
+				radial.SetRingOption(ring, "keepOpen", keep)
+			end
+		end,
+	})
+	keepSelect:SetPoint("TOPRIGHT", -PAD, -PAD - 34)
+	local keepCaption = MakeLabel(right, "After Using", "GameFontNormalSmall")
+	keepCaption:SetPoint("RIGHT", keepSelect, "LEFT", -6, 0)
+	keepCaption:SetTextColor(unpack(UI.TEXT_DIM))
+	table.insert(selects, keepSelect)
 	right.selects = selects
 
 	status:SetPoint("TOPLEFT", PAD + 2, -PAD - 92)

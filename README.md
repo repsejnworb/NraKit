@@ -242,14 +242,20 @@ mouse toward a slice and **let go** to use it. Works in combat.
 - A ring can be for **everyone**, **one class** or **one character**. Its key can have Alt, Ctrl or
   Shift, or be a mouse button (4, 5 or the middle one); NraKit says when it replaces one of the game's
   bindings.
+- **Keep it open after use:** use a slice and the ring stays for the next (mark three targets in a
+  row); Esc or right-click closes it. For every ring, or each its own.
+- **Number keys:** while a ring is open, 1 to 9 and 0 use its first ten slices (numbered on the ring),
+  instead of your action bar. Can be turned off.
+- **Tooltips** of the slice you point at show beside the ring, and slices turn **red** out of range of
+  your target and **blue** when you're short of mana or rage, as action bars do.
 - Spells cast your **highest rank**. Cooldowns sweep round each slice (in combat the game hides the
   times, so slices on cooldown are greyed out instead), and items show how many you carry.
 - **Import from OPie** (with OPie loaded) copies the rings you made there: spells, items, mounts,
   toys, macros, macro text, raid markers, rings inside rings and their show-when conditions. OPie's
   own special slices are left out (it says which). Unbind them in OPie so the keys are NraKit's.
-- Settings: open at the mouse or in the middle of the screen, keep open after a tap, size and
-  cooldown numbers. **Each ring can have its own** opening place, tap and size (in the editor, under
-  For); Default follows the settings. `/nra preview rings` shows one in the middle of the screen.
+- Settings: open at the mouse or in the middle of the screen, keep open after a tap or after use,
+  number keys, tooltips, size and cooldown numbers. **Each ring can have its own** opening place, tap,
+  after use and size (in the editor); Default follows the settings. `/nra preview rings` shows one in the middle of the screen.
 
 [Back to the overview](#features-at-a-glance)
 

@@ -77,11 +77,13 @@ return {
 			rawset(frame, "GetFrameRef", function(self, label)
 				return wow.secure.refs[self][label]
 			end)
-			rawset(frame, "SetBindingClick", function(self, _, key)
-				rawset(self, "escape", key)
+			-- Bindings the restricted code sets: key -> the button name it clicks with.
+			rawset(frame, "bound", {})
+			rawset(frame, "SetBindingClick", function(self, _, key, _, mouseButton)
+				self.bound[key] = mouseButton or "LeftButton"
 			end)
 			rawset(frame, "ClearBindings", function(self)
-				rawset(self, "escape", nil)
+				rawset(self, "bound", {})
 			end)
 		end
 		-- Macro conditionals: what's true now ("[combat]" -> "" when in combat, else nil).
@@ -99,7 +101,8 @@ return {
 		end
 		local env = { newtable = function()
 			return {}
-		end, math = math, SecureCmdOptionParse = function(condition)
+		end, math = math, tostring = tostring, tonumber = tonumber, strmatch = string.match,
+		SecureCmdOptionParse = function(condition)
 			return SecureCmdOptionParse(condition)
 		end }
 		local function Run(body, self, ...)
@@ -261,7 +264,7 @@ return {
 			ns:SetSetting("radialMenusStayOpen", true)
 			t.equal(UseRing("ALT-R", 0, 0), nil, "a tap uses nothing")
 			t.ok(catcher:IsShown() and anchor:IsShown(), "the ring stays, waiting for a click")
-			t.equal(catcher.escape, "ESCAPE", "Esc closes it")
+			t.equal(catcher.bound.ESCAPE, "RightButton", "Esc closes it")
 			local used = Click(0, 100)
 			t.equal(used and used.marker, 8, "clicked the skull")
 			t.ok(not catcher:IsShown() and not anchor:IsShown(), "closed")
@@ -298,6 +301,59 @@ return {
 			radial.SetRingOption(markers, "openAt", "center")
 			t.ok(wow.secure.executed[#wow.secure.executed].body:find("ring.center = true", 1, true), "opens in the middle")
 			radial.SetRingOption(markers, "openAt", nil)
+		end)
+
+		t.test("keep a ring open after using a slice: mark one, then the next", function()
+			radial.SetRingOption(markers, "keepOpen", true)
+			local used = UseRing("ALT-R", 0, 100)
+			t.equal(used and used.marker, 8, "the skull")
+			t.ok(anchor:IsShown() and catcher:IsShown(), "the ring stays, waiting for a click")
+			used = Click(100, 0)
+			t.equal(used and used.marker, 6, "then the square")
+			t.ok(anchor:IsShown(), "still open")
+			t.equal(Click(0, 0, "RightButton"), nil, "right-click closes it")
+			t.ok(not anchor:IsShown() and not catcher:IsShown(), "closed")
+			radial.SetRingOption(markers, "keepOpen", nil)
+			UseRing("ALT-R", 0, 100)
+			t.ok(not anchor:IsShown(), "back to the setting (off): closes after use")
+		end)
+
+		t.test("number keys use slices while a ring is open (held or waiting)", function()
+			Sync()
+			local opener = _G[bindings["ALT-R"]]
+			mouse.x, mouse.y = 500, 400
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
+			t.equal(anchor.bound["1"], "Slice1", "1 is bound while it's open")
+			t.equal(anchor.bound["9"], "Slice9", "and 9")
+			t.equal(anchor.bound["0"], nil, "0 only with ten slices")
+			local used = Run(wow.secure.wraps[catcher].body, catcher, "Slice2") and rawget(catcher, "attributes")
+			t.equal(used and used.marker, 7, "2: the second slice, the cross")
+			t.ok(not anchor:IsShown(), "used: closed")
+			t.equal(next(anchor.bound), nil, "the number keys are yours again")
+			t.equal(Run(wow.secure.wraps[opener].body, opener, "LeftButton", false), false, "letting go of the key after: nothing more")
+			ns:SetSetting("radialMenusNumberKeys", false)
+			Sync()
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", true)
+			t.equal(anchor.bound["1"], nil, "turned off: 1 stays your action bar's")
+			Run(wow.secure.wraps[opener].body, opener, "LeftButton", false)
+			ns:SetSetting("radialMenusNumberKeys", true)
+		end)
+
+		t.test("red out of range, blue short of mana, as action bars", function()
+			local exists = UnitExists
+			UnitExists = function(unit)
+				return unit == "target" or exists(unit)
+			end
+			C_Spell.IsSpellInRange = function()
+				return false
+			end
+			t.equal(radial.Reach({ kind = "spell", id = 116 }), "range", "out of range")
+			C_Spell.IsSpellUsable = function()
+				return false, true
+			end
+			t.equal(radial.Reach({ kind = "spell", id = 116 }), "power", "short of mana first")
+			C_Spell.IsSpellInRange, C_Spell.IsSpellUsable, UnitExists = nil, nil, exists
+			t.equal(radial.Reach({ kind = "spell", id = 116 }), nil, "fine")
 		end)
 
 		t.test("spells cast by name (your highest rank), mounts and toys by id, items by item:id", function()

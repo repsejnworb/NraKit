@@ -47,6 +47,24 @@ local module = {
 			default = false,
 		},
 		{
+			key = "radialMenusKeepAfterUse",
+			name = "Keep a ring open after using a slice",
+			description = "Use a slice and the ring stays, to use another (mark three targets in a row); Esc or right-click closes it. A ring can have its own (the ring editor).",
+			default = false,
+		},
+		{
+			key = "radialMenusNumberKeys",
+			name = "Number keys use slices",
+			description = "While a ring is open, 1 to 9 and 0 use its first ten slices (numbered on the ring), instead of your action bar.",
+			default = true,
+		},
+		{
+			key = "radialMenusTooltips",
+			name = "Show tooltips",
+			description = "The tooltip of the slice you point at, beside the ring.",
+			default = true,
+		},
+		{
 			key = "radialMenusScale",
 			header = "Look",
 			type = "number",
@@ -635,6 +653,35 @@ function radial.Cooldown(slice)
 	return start, duration
 end
 
+-- Why it can't be used on your target now, as action bars show it: "range" (out of range),
+-- "power" (short of mana, rage...), or nil. Items' range only out of combat (the game keeps it
+-- then); a secret answer counts as fine.
+function radial.Reach(slice)
+	local function Plain(value)
+		return not (issecretvalue and issecretvalue(value))
+	end
+	if slice.kind == "spell" and C_Spell then
+		local spell = slice.id or slice.name
+		if C_Spell.IsSpellUsable then
+			local _, noPower = C_Spell.IsSpellUsable(spell)
+			if Plain(noPower) and noPower == true then
+				return "power"
+			end
+		end
+		if C_Spell.IsSpellInRange and UnitExists("target") then
+			local inRange = C_Spell.IsSpellInRange(spell, "target")
+			if Plain(inRange) and inRange == false then
+				return "range"
+			end
+		end
+	elseif slice.kind == "item" and C_Item.IsItemInRange and UnitExists("target") and not InCombatLockdown() then
+		local inRange = C_Item.IsItemInRange(slice.id, "target")
+		if Plain(inRange) and inRange == false then
+			return "range"
+		end
+	end
+end
+
 -- How many you carry (items only).
 function radial.Count(slice)
 	if slice.kind == "item" then
@@ -734,6 +781,14 @@ function radial.StaysOpen(ring)
 	return ns:GetValue("radialMenusStayOpen") == true
 end
 
+-- After using a slice: stays open for the next (Target Markers: mark three in a row).
+function radial.KeepsOpen(ring)
+	if ring and ring.keepOpen ~= nil then
+		return ring.keepOpen
+	end
+	return ns:GetValue("radialMenusKeepAfterUse") == true
+end
+
 -- Its size in percent.
 function radial.Scale(ring)
 	return ring and ring.scale or ns:GetValue("radialMenusScale") or 100
@@ -753,10 +808,27 @@ end
 -- The restricted code.
 ------------------------------------------------------------------------------
 
+-- Closes whatever ring is open: the catcher and the number keys go too.
+local CLOSE = [[
+	STAYING = false
+	OPEN = nil
+	CATCHER:Hide()
+	CATCHER:ClearBindings()
+	ANCHOR:ClearBindings()
+	ANCHOR:Hide()
+]]
+
+-- The open ring waits for a click (the catcher takes it; Esc closes).
+local STAY_OPEN = [[
+	STAYING = true
+	CATCHER:Show()
+	CATCHER:SetBindingClick(true, "ESCAPE", CATCHER, "RightButton")
+]]
+
 -- Which slices show now: those without Show Only, and those whose conditions (macro
 -- conditionals, "[combat,nogroup]") fit. VIS: their indexes in order, VN: how many, VSET: which.
 -- The anchor gets the ring and the list ("1,3,4,") for the look, and is shown (again: a ring
--- inside a ring opens in its place).
+-- inside a ring opens in its place). With number keys on, 1-9 and 0 use the first ten shown.
 local SHOW = [[
 	do
 		local shown = RINGS[OPEN]
@@ -772,6 +844,12 @@ local SHOW = [[
 				list = list .. j .. ","
 			end
 		end
+		ANCHOR:ClearBindings()
+		if NUMBERS then
+			for k = 1, math.min(VN, 10) do
+				ANCHOR:SetBindingClick(true, k == 10 and "0" or tostring(k), CATCHER, "Slice" .. k)
+			end
+		end
 		ANCHOR:SetAttribute("nrakit-ring", OPEN)
 		ANCHOR:SetAttribute("nrakit-visible", list)
 		ANCHOR:Hide()
@@ -779,9 +857,8 @@ local SHOW = [[
 	end
 ]]
 
--- `index` from the mouse: a slice's index in the ring (0: the middle); needs OX, OY, VIS.
+-- `index` from the mouse: a slice's index in the ring (stays 0: the middle); needs OX, OY, VIS.
 local PICK = [[
-	local index = 0
 	local x, y = STAGE:GetMousePosition()
 	if x and VN > 0 then
 		local dx, dy = x * STAGE:GetWidth() - OX, y * STAGE:GetHeight() - OY
@@ -799,44 +876,47 @@ local QUICK = [[
 	end
 ]]
 
+-- After using a slice: the ring closes, or (Keep Open After Use) waits for the next click.
+local AFTER_USE = [[
+	if ring.keep and index > 0 then
+		if not STAYING then
+]] .. STAY_OPEN .. [[
+		end
+	else
+]] .. CLOSE .. [[
+	end
+]]
+
 -- The slice onto the clicked button (self): a ring inside the ring opens in its place, kept
--- open to be clicked; anything else's attributes go on the button, which then does it.
+-- open to be clicked; anything else's attributes go on the button, which then does it (as a
+-- left click: a number key's click is "Slice3").
 local APPLY = { [[
 	local slice = ring[index]
 	if slice and slice.ring then
 		OPEN = slice.ring
-		STAYING = true
-]] .. SHOW .. [[
-		CATCHER:Show()
-		CATCHER:SetBindingClick(true, "ESCAPE", CATCHER, "RightButton")
+]] .. SHOW .. STAY_OPEN .. [[
 		return false
 	end
 ]] }
 for _, name in ipairs(ATTRIBUTES) do
 	table.insert(APPLY, ("\tself:SetAttribute(%q, slice and slice[%q])\n"):format(name, name))
 end
-table.insert(APPLY, "\tif not slice then\n\t\treturn false\n\tend\n")
+table.insert(APPLY, "\tif not slice then\n\t\treturn false\n\tend\n\treturn \"LeftButton\"\n")
 APPLY = table.concat(APPLY)
-
-local CLOSE_KEPT = [[
-	if STAYING then
-		STAYING = false
-		CATCHER:Hide()
-		CATCHER:ClearBindings()
-		ANCHOR:Hide()
-		OPEN = nil
-		if ROOT == i then
-			return false
-		end
-	end
-]]
 
 -- An opener (self) was clicked: its key went down or came up.
 local OPENER = [[
 	local i = self:GetAttribute("nrakit-ring")
 	local ring = RINGS[i]
 	if down then
-]] .. CLOSE_KEPT .. [[
+		if OPEN then
+			-- Its key again while it waits for a click: closed.
+			local again = STAYING and ROOT == i
+]] .. CLOSE .. [[
+			if again then
+				return false
+			end
+		end
 		if not ring then
 			return false
 		end
@@ -859,29 +939,33 @@ local OPENER = [[
 	if OPEN ~= i or not ring or STAYING then
 		return false
 	end
+	local index = 0
 ]] .. PICK .. [[
 	if index == 0 and ring.stay then
-		STAYING = true
-		CATCHER:Show()
-		CATCHER:SetBindingClick(true, "ESCAPE", CATCHER, "RightButton")
+]] .. STAY_OPEN .. [[
 		return false
 	end
-	OPEN = nil
-	ANCHOR:Hide()
-]] .. QUICK .. APPLY
+]] .. QUICK .. AFTER_USE .. APPLY
 
--- A kept-open ring was clicked (self: the catcher): left uses, anything else closes.
+-- The catcher (self) was clicked: the mouse on a ring waiting for a click (left uses, anything
+-- else closes), or a number key on any open ring ("Slice3": the third slice shown).
 local CATCHER_CLICK = [[
-	local ring = STAYING and RINGS[OPEN]
-	STAYING = false
-	OPEN = nil
-	self:Hide()
-	self:ClearBindings()
-	ANCHOR:Hide()
-	if button ~= "LeftButton" or not ring then
+	local ring = OPEN and RINGS[OPEN]
+	local number = strmatch(button or "", "^Slice(%d+)$")
+	if not ring or (button ~= "LeftButton" and not number) or (not number and not STAYING) then
+]] .. CLOSE .. [[
 		return false
 	end
-]] .. PICK .. QUICK .. APPLY
+	local index = 0
+	if number then
+		index = VIS[tonumber(number)] or 0
+		if index == 0 then
+			return false
+		end
+	else
+]] .. PICK .. QUICK .. [[
+	end
+]] .. AFTER_USE .. APPLY
 
 local INIT = [[
 	STAGE = self:GetFrameRef("stage")
@@ -903,6 +987,7 @@ function radial.SetupSnippet(loaded)
 	local lines = {
 		"RINGS = newtable()",
 		"STAYING, OPEN = false, nil",
+		"NUMBERS = " .. Quote(ns:GetValue("radialMenusNumberKeys") ~= false),
 		"local ring, slice",
 	}
 	local place, known = {}, {}
@@ -915,8 +1000,9 @@ function radial.SetupSnippet(loaded)
 	for index, ring in ipairs(loaded) do
 		table.insert(lines, ("ring = newtable() RINGS[%d] = ring ring.n = %d ring.quick = %s"):format(index,
 			#ring.slices, ring.quick and ring.slices[ring.quick] and tostring(ring.quick) or "nil"))
-		table.insert(lines, ("ring.dead = %s ring.stay = %s ring.center = %s"):format(Quote(radial.DeadZone(ring)),
-			Quote(radial.StaysOpen(ring)), Quote(radial.OpenAt(ring) == "center")))
+		table.insert(lines, ("ring.dead = %s ring.stay = %s ring.center = %s ring.keep = %s"):format(
+			Quote(radial.DeadZone(ring)), Quote(radial.StaysOpen(ring)), Quote(radial.OpenAt(ring) == "center"),
+			Quote(radial.KeepsOpen(ring))))
 		for sliceIndex, slice in ipairs(ring.slices) do
 			local parts = { ("slice = newtable() ring[%d] = slice"):format(sliceIndex) }
 			for name, value in pairs(radial.Attributes(slice) or {}) do
