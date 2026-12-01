@@ -24,6 +24,9 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
+	{ version = "Unreleased", entries = {
+		{ "improved", title = "Farm Goals", "A gold goal can **count several characters' gold together**: saving for a mount on your main and your bank alt? Tick both in the goal's form and see the total at once. Moving gold between them changes nothing; hover the goal for everyone's gold and how fresh it is." },
+	} },
 	{ version = "0.38.0", date = "2026-12-01", entries = {
 		{ "new", title = "Notifications", module = "notify", beta = true,
 			"An alert when **something happens** that you asked about: an NPC speaks, bags nearly full, a buff runs out, you land.",
@@ -36,7 +39,6 @@ ns.changelog = {
 			},
 			tip = "Waiting for an NPC to speak? Target them and type /nra notify from." },
 		{ "improved", title = "Windows", "Only the **tabs of features you've turned on** show, on a **second row** when they don't fit." },
-		{ "improved", title = "Farm Goals", "A gold goal can **count several characters' gold together**: saving for a mount on your main and your bank alt? Tick both in the goal's form and see the total at once. Moving gold between them changes nothing; hover the goal for everyone's gold and how fresh it is." },
 		{ "fixed", title = "Reminders & To-Dos", "A zone written short works: **/todo in Stormwind:** is saved as Stormwind City and comes up there (ones you already saved short too)." },
 		{ "improved", title = "Sous Chef", "An **Ingredient List** button at the top of the cooking window lists what to buy for the recipes it shows (your filters apply). **Untick a recipe** (or Alt+click its row) to leave it out; **Print to Chat** gives one line per ingredient. Close the cooking window and it stays as a **shopping list** that ticks off what you buy." },
 		{ "new", title = "Alerts & Toasts", module = "alerts",
