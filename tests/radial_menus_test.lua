@@ -147,6 +147,40 @@ return {
 			t.equal(next(bindings), nil, "so no key in use")
 		end)
 
+		t.test("and a Trade Skills ring: only the professions this character knows show", function()
+			local trades = radial.Rings()[2]
+			t.equal(trades.name, "Trade Skills", "second")
+			t.equal(trades.key, nil, "no key yet")
+			local names = { [3273] = "First Aid", [2259] = "Alchemy", [3101] = "Alchemy" }
+			local getName = C_Spell.GetSpellName
+			C_Spell.GetSpellName = function(id)
+				return names[id] or getName(id)
+			end
+			IsPlayerSpell = function(id)
+				return id == 3273
+			end
+			-- Journeyman Alchemy in the spellbook: the ring's Apprentice id still counts (by name).
+			table.insert(SPELLS, { name = "Alchemy", spellID = 3101, iconID = 1 })
+			t.ok(radial.Knows(trades.slices[1]), "First Aid, known")
+			t.ok(radial.Knows(trades.slices[4]), "Alchemy, another rank")
+			t.ok(not radial.Knows(trades.slices[5]), "Blacksmithing, not known")
+			radial.SetKey(trades, "T")
+			Sync()
+			UseRing("T", 0, 0)
+			t.equal(anchor:GetAttribute("nrakit-visible"), "1,4,", "the live ring shows First Aid and Alchemy")
+			t.equal(UseRing("T", 0, -100).spell, "Alchemy", "two slices: Alchemy below")
+			radial.SetKey(trades, nil)
+			table.remove(SPELLS)
+			IsPlayerSpell = nil
+			C_Spell.GetSpellName = getName
+			-- Players who had rings before it came: added once, after Target Markers.
+			local data = NraKitDB.radialMenusData
+			table.remove(data.rings, 2)
+			data.seededTrades = nil
+			t.equal(radial.Rings()[2].name, "Trade Skills", "added")
+			t.equal(radial.Rings()[3], nil, "once")
+		end)
+
 		t.test("the slice under the mouse: the first at the top, then clockwise", function()
 			t.equal(radial.Pick(0, 5, 4, 10), 0, "near the middle: none")
 			t.equal(radial.Pick(0, 50, 4, 10), 1, "up")

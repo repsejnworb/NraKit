@@ -225,7 +225,10 @@ mouse toward a slice and **let go** to use it. Works in combat.
   after a tap**: tap the key and the ring stays, to be clicked (the middle is the quick slice;
   right-click or Esc closes it).
 - Comes with a **Target Markers** ring: the skull on top, the others round it, and a tap clears the
-  target's marker. Give it a key to use it.
+  target's marker. And a **Trade Skills** ring: every profession's window (Disenchant, a campfire and
+  Forever's camp skills too), each character seeing only the ones it knows. Give them a key to use them.
+- **Spells you don't know** are left out of the live ring (any rank counts), so one ring fits all your
+  characters. The editor still shows them.
 - **The editor** (`/nra rings`) shows the ring itself. **Drop** spells, items, mounts, toys and macros on
   it, **drag** a slice round to move it, click one to change it, make it the quick slice or remove it.
   Or pick a kind and type a name, with **suggestions as you type**. Raid markers and **NraKit's own

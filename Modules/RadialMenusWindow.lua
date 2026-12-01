@@ -58,25 +58,7 @@ end
 -- What you can put on a slice: suggestions as you type, and the slice a name makes.
 ------------------------------------------------------------------------------
 
-local function SpellbookSpells()
-	local spells = {}
-	if type(C_SpellBook) ~= "table" or not C_SpellBook.GetNumSpellBookSkillLines then
-		return spells
-	end
-	local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
-	for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
-		local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
-		if info and not info.shouldHide then
-			for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
-				local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
-				if item and item.name and not item.isPassive and item.spellID then
-					table.insert(spells, { name = item.name, icon = item.iconID, id = item.spellID })
-				end
-			end
-		end
-	end
-	return spells
-end
+local SpellbookSpells = radial.SpellbookSpells
 
 local function Mounts()
 	local mounts = {}
@@ -990,6 +972,9 @@ local function CreateWindow()
 			local text = (info and info.label or "") .. (ring.quick == index and ", the quick slice" or "")
 			if data.kind == "ring" then
 				text = text .. "\nLet go on it to open that ring, then click one of its slices."
+			end
+			if not radial.Knows(data) then
+				text = text .. "\nThis character doesn't know it: it's left out of the ring."
 			end
 			local only = radial.ConditionWords(data)
 			if only then

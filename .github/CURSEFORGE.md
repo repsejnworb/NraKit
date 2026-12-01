@@ -154,7 +154,7 @@ A **clean, flat look** for the game's own damage meter.
 ### Radial Menus *(beta)*
 **Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the mouse toward a slice and **let go** to use it. Works in combat.
 - Let go without moving to use the ring's **quick slice**, or keep the ring open after a tap and **click** a slice. Set it for all rings, or **per ring** (with where it opens and its size).
-- Comes with a **Target Markers** ring: the skull on top, a tap clears the marker.
+- Comes with a **Target Markers** ring (the skull on top, a tap clears the marker) and a **Trade Skills** ring: every profession's window, each character seeing the ones it knows.
 - **The editor** (`/nra rings`) shows the ring itself: **drop** spells, items, mounts and toys on it, **drag** slices round, or type a name with **suggestions as you type**. Raid markers and **NraKit's own windows** are one click each.
 - A ring can be for **everyone**, **one class** or **one character**; its key can be any key with Alt, Ctrl or Shift, or a mouse button.
 - **Rings inside rings**: let go on one and it opens in its place, to click.

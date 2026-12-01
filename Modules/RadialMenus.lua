@@ -26,7 +26,7 @@ local module = {
 	key = "radialMenus",
 	section = "Interface",
 	name = "Radial Menus",
-	description = "Your own rings of spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go to use it. Works in combat. Comes with a Target Markers ring; /nra rings to make your own.",
+	description = "Your own rings of spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go to use it. Works in combat. Comes with Target Markers and Trade Skills rings; /nra rings to make your own.",
 	default = false,
 	stage = "beta",
 	debugName = "rings",
@@ -105,6 +105,33 @@ local function TargetMarkers(id)
 	return { id = id, name = "Target Markers", slices = slices, quick = #slices }
 end
 
+-- Every profession's window (and Disenchant, a campfire): each character sees the ones it knows
+-- (radial.Knows), so one ring fits all your characters. Forever's camp skills too.
+local TRADE_SKILLS = {
+	3273, -- First Aid
+	2550, -- Cooking
+	818, -- Basic Campfire
+	2259, -- Alchemy
+	2018, -- Blacksmithing
+	7411, -- Enchanting
+	13262, -- Disenchant
+	4036, -- Engineering
+	2108, -- Leatherworking
+	3908, -- Tailoring
+	2656, -- Smelting
+	1278068, -- Tanning (camp skinning)
+	1278062, -- Gardening (camp herbalism)
+	1278067, -- Bait and Tackle (camp fishing)
+}
+
+local function TradeSkills(id)
+	local slices = {}
+	for _, spellID in ipairs(TRADE_SKILLS) do
+		table.insert(slices, { kind = "spell", id = spellID })
+	end
+	return { id = id, name = "Trade Skills", slices = slices }
+end
+
 local function Data()
 	local data = NraKitDB.radialMenusData
 	if type(data) ~= "table" then
@@ -114,6 +141,12 @@ local function Data()
 	if not data.seeded then
 		data.seeded = true
 		table.insert(data.rings, 1, TargetMarkers(data.nextID))
+		data.nextID = data.nextID + 1
+	end
+	-- Came later: added once, after Target Markers (for those who had rings already too).
+	if not data.seededTrades then
+		data.seededTrades = true
+		table.insert(data.rings, math.min(2, #data.rings + 1), TradeSkills(data.nextID))
 		data.nextID = data.nextID + 1
 	end
 	return data
@@ -481,7 +514,53 @@ function radial.ConditionWords(slice)
 end
 
 -- Whether it shows now (as the restricted code decides when the ring opens).
+-- Your spells: { name, icon, id }, not passive ones.
+function radial.SpellbookSpells()
+	local spells = {}
+	if type(C_SpellBook) ~= "table" or not C_SpellBook.GetNumSpellBookSkillLines then
+		return spells
+	end
+	local bank = Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player
+	for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+		local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+		if info and not info.shouldHide then
+			for index = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+				local item = C_SpellBook.GetSpellBookItemInfo(index, bank)
+				if item and item.name and not item.isPassive and item.spellID then
+					table.insert(spells, { name = item.name, icon = item.iconID, id = item.spellID })
+				end
+			end
+		end
+	end
+	return spells
+end
+
+-- Whether this character has it: a spell it knows (any rank: by name in its spellbook). Other
+-- kinds: yes. A spell it doesn't know is left out of the ring.
+function radial.Knows(slice, known)
+	if slice.kind ~= "spell" then
+		return true
+	end
+	if slice.id and IsPlayerSpell and IsPlayerSpell(slice.id) then
+		return true
+	end
+	local name = SpellName(slice.id) or slice.name
+	if not name then
+		return false
+	end
+	if not known then
+		known = {}
+		for _, spell in ipairs(radial.SpellbookSpells()) do
+			known[spell.name] = true
+		end
+	end
+	return known[name] == true
+end
+
 function radial.Shows(slice)
+	if not radial.Knows(slice) then
+		return false
+	end
 	local condition = radial.ConditionText(slice)
 	if not condition then
 		return true
@@ -651,7 +730,7 @@ local SHOW = [[
 		for j = 1, shown.n do
 			local condition = shown[j].show
 			local result = condition and SecureCmdOptionParse(condition)
-			if not condition or (result ~= nil and result ~= "hide") then
+			if not shown[j].off and (not condition or (result ~= nil and result ~= "hide")) then
 				VN = VN + 1
 				VIS[VN] = j
 				VSET[j] = true
@@ -791,9 +870,12 @@ function radial.SetupSnippet(loaded)
 		"STAYING, OPEN = false, nil",
 		"local ring, slice",
 	}
-	local place = {}
+	local place, known = {}, {}
 	for index, ring in ipairs(loaded) do
 		place[ring.id] = index
+	end
+	for _, spell in ipairs(radial.SpellbookSpells()) do
+		known[spell.name] = true
 	end
 	for index, ring in ipairs(loaded) do
 		table.insert(lines, ("ring = newtable() RINGS[%d] = ring ring.n = %d ring.quick = %s"):format(index,
@@ -811,6 +893,9 @@ function radial.SetupSnippet(loaded)
 			local condition = radial.ConditionText(slice)
 			if condition then
 				table.insert(parts, ("slice.show = %s"):format(Quote(condition)))
+			end
+			if not radial.Knows(slice, known) then
+				table.insert(parts, "slice.off = true")
 			end
 			table.insert(lines, table.concat(parts, " "))
 		end
