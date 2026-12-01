@@ -338,20 +338,22 @@ local function AddCard(module, x, y, width, forceOpen)
 	local hasOptions = (module.options and #module.options > 0) or ns.optionsButtons[module.key]
 	local open = hasOptions and (expanded[module.key] or forceOpen)
 
-	local check = AcquireCheck()
-	check:SetSize(26, 26)
-	check:SetPoint("TOPLEFT", content, "TOPLEFT", x + 8, y - 8)
-	check:SetChecked(enabled)
-	check:SetEnabled(true)
-	check.settingKey = module.key
-	check.tooltipTitle, check.tooltipText = nil, nil
-
 	local name = AcquireText("GameFontNormal")
 	name:SetText(module.name)
 	name:SetWordWrap(false)
 	name:SetTextColor(unpack(enabled and NAME_ON or NAME_OFF))
 	name:SetPoint("TOPLEFT", content, "TOPLEFT", x + 40, y - 14)
-	check:SetHitRectInsets(0, -(name:GetStringWidth() + 10), 0, 0)
+	-- Always on (Alerts): no switch.
+	if not module.alwaysOn then
+		local check = AcquireCheck()
+		check:SetSize(26, 26)
+		check:SetPoint("TOPLEFT", content, "TOPLEFT", x + 8, y - 8)
+		check:SetChecked(enabled)
+		check:SetEnabled(true)
+		check.settingKey = module.key
+		check.tooltipTitle, check.tooltipText = nil, nil
+		check:SetHitRectInsets(0, -(name:GetStringWidth() + 10), 0, 0)
+	end
 
 	if newModules[module.key] then
 		local badge = AcquireText("GameFontNormalSmall")
@@ -518,6 +520,12 @@ end
 
 -- A new feature's on/off switch and Settings link, at the right of its line.
 local function AddFeatureControls(module, x, y)
+	if module.alwaysOn then -- no switch: just its settings
+		local link = AcquireSettingsLink()
+		link.search, link.moduleKey = module.name, module.key
+		link:SetPoint("TOPLEFT", content, "TOPLEFT", x + 62, y + 1)
+		return
+	end
 	local check = AcquireCheck()
 	check:SetSize(22, 22)
 	check:SetPoint("TOPLEFT", content, "TOPLEFT", x, y + 3)

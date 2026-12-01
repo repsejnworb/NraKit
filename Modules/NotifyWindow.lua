@@ -633,7 +633,7 @@ function RenderForm()
 
 	-- How long its card shows: Notify's option, or its own.
 	FieldLabel("Shown For", y)
-	local times = { { 0, "Default (" .. (ns:GetValue("notifyCardDuration") or 8) .. "s)" } }
+	local times = { { 0, "Default (" .. ns.toast.DefaultDuration() .. "s)" } }
 	for _, seconds in ipairs(SHOW_FOR) do
 		table.insert(times, { seconds, seconds .. "s" })
 	end

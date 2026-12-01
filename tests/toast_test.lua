@@ -1,8 +1,10 @@
--- Toasts (Toast.lua): small ones wait their turn, big ones go in front, skipIfBusy drops.
+-- Toasts (Toast.lua) in the Original look: small ones wait their turn, big ones go in front,
+-- skipIfBusy drops. (The Cards look: alerts_test.lua.)
 
 return {
 	run = function(t, ns, wow)
 		local toast = ns.toast
+		NraKitDB.alertsStyle = "original"
 		local function Shown(text)
 			for _, frame in ipairs(wow.frames) do
 				if frame.text == text and wow.visible(frame) then

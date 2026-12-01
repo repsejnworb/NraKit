@@ -186,12 +186,20 @@ local function RegisterModuleOptions(category, module, moduleSetting, moduleInit
 		if option.disabledBy and initializer.AddEvaluateStateCVar then
 			initializer:AddEvaluateStateCVar(addonName .. "_" .. option.disabledBy)
 		end
+		local function ModuleOn()
+			return not moduleSetting or moduleSetting:GetValue()
+		end
 		local parent = option.parent and controls[option.parent]
 		if parent then
 			-- Parent is on this page, so Blizzard indents the option under it.
 			initializer:SetParentInitializer(parent.initializer, function()
-				return moduleSetting:GetValue() and parent.setting:GetValue() and RequiredOn()
+				return ModuleOn() and parent.setting:GetValue() and RequiredOn()
 			end)
+		elseif not moduleInitializer then
+			-- An always-on module: nothing to grey out under (just what the option needs).
+			if option.requires or option.disabledBy then
+				initializer:AddModifyPredicate(RequiredOn)
+			end
 		else
 			-- Parent is the module switch on the main page: greys out without indenting.
 			initializer:SetParentInitializer(moduleInitializer, function()
@@ -212,7 +220,9 @@ function ns:RegisterSettings()
 	for _, section in ipairs(self:GetSections()) do
 		AddHeader(layout, section.name)
 		for _, module in ipairs(section.modules) do
-			local moduleSetting, moduleInitializer = CreateControl(category, module, function(value)
+			local moduleSetting, moduleInitializer
+			if not module.alwaysOn then -- always on: no switch, just its page of options
+				moduleSetting, moduleInitializer = CreateControl(category, module, function(value)
 				if module.OnEnabledChanged then
 					module:OnEnabledChanged(value)
 				end
@@ -221,6 +231,7 @@ function ns:RegisterSettings()
 					callback(module.key, value)
 				end
 			end)
+			end
 
 			local subcategory, sublayout
 			if module.options and #module.options > 0 then

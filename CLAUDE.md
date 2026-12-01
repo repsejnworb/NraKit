@@ -70,10 +70,15 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   Use it for any new paged list. Forms: `UI.CreateTextBox(parent, width, hint)` (flat, the hint inside while empty)
   rather than Blizzard's InputBoxTemplate, and `UI.SetChipChecked(chip, on)` for pick-several chips (a checkmark, so
   they read differently from pick-one chips); see the Notify form.
-- `Toast.lua` – NraKit's messages in the middle of the screen (`ns.toast.Show{ style = "big"|"small", heading, text,
-  icon/atlas, detail, lines, duration, onClick, skipIfBusy }`); they stack, up to three at once (the newest at the top, pushing the others down), and more
-  wait their turn (a big one first in line). `ns.arrival.Add{...}` adds a feature's part to the one message for
-  entering a zone. Use it for any feature's on-screen message.
+- `Toast.lua` – NraKit's messages on screen (`ns.toast.Show{ heading/eyebrow, text/title, detail/body, icon/atlas,
+  lines, duration, onClick, skipIfBusy, key, mood = "neutral"|"good"|"warning", celebrate, tag, note, meters, countdown,
+  card }`). Two looks (the Alerts feature, `Modules/Alerts.lua`, always on): Cards (default: translucent cards in one
+  movable stack at the top) or Original (floating text, `style = "big"|"small"`). Give a message its mood (a goal done:
+  `mood = "good", celebrate = true`); `card = true` keeps it a card in the Original look (it has a picture, buttons or a
+  countdown). A feature's own frame can look and stack like them: `toast.Skin(frame)` then `toast.Dock(frame)` (the
+  reminders card). `ns.arrival.Add{...}` adds a feature's part to the one message for entering a zone. Use these for
+  any feature's on-screen message.
+  A module with `alwaysOn = true` (Alerts) has no on/off switch, just its options.
 - `Debug.lua` – debug logging for features (`ns:RegisterDebug(name, description)` at load, `ns:Debug(name, format, ...)`;
   cheap when off). `/nra debug <name>` turns one on (saved, so it survives /reload; a chat line after login says so),
   `/nra debug copy` shows the last 200 lines in a box to copy (chat copies badly). **Add debug lines where behaviour

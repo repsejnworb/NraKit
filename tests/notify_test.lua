@@ -213,7 +213,7 @@ return {
 		t.test("how long a card shows: Notify's option, or the notification's own", function()
 			Clear()
 			ClearCards()
-			NraKitDB.notifyCardDuration = 5
+			NraKitDB.alertsDuration = 5
 			local rule = notify.New("chat")
 			rule.text, rule.once, rule.cooldown = "hey", false, 0
 			notify.Add(rule)
@@ -231,7 +231,7 @@ return {
 			end
 			t.ok(card:IsShown(), "its own 15s: still up after 10")
 			ClearCards()
-			NraKitDB.notifyCardDuration = 8
+			NraKitDB.alertsDuration = 8
 		end)
 
 		t.test("cards: three at once, more wait their turn", function()
@@ -300,11 +300,11 @@ return {
 		t.test("Move: drag the alerts somewhere else", function()
 			notify.card.Move()
 			local mover = wow.findAll(function(frame)
-				return frame.scripts.OnDragStop ~= nil and wow.visible(frame) and rawget(frame, "parent") == NraKitNotifyCardAnchor
+				return frame.scripts.OnDragStop ~= nil and wow.visible(frame) and rawget(frame, "parent") == NraKitAlertsAnchor
 			end)[1]
 			t.ok(mover, "shown")
 			mover.scripts.OnDragStop(mover)
-			t.ok(NraKitDB.notifyCardPosition, "saved")
+			t.ok(NraKitDB.alertsPosition, "saved")
 			t.ok(wow.click("Done"), "Done")
 		end)
 

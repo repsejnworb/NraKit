@@ -619,6 +619,8 @@ local function ShowToast(goal, detail, count)
 		style = "big",
 		heading = count and count > 1 and (count .. " GOALS COMPLETE") or "GOAL COMPLETE",
 		headingColor = DONE_COLOR,
+		mood = "good",
+		celebrate = true,
 		text = name,
 		icon = icon,
 		detail = detail or ("in " .. FormatDuration(goal.active or 0)),

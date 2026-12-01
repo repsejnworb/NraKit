@@ -7,6 +7,7 @@
 Grouped as in the NraKit window. Full details for every feature are on [GitHub](https://github.com/repsejnworb/NraKit#features-at-a-glance).
 
 - **Interface**
+  - **Alerts**: how NraKit's messages look: cards at the top of the screen, or the original text
   - **Class-Colored Health Bars**: players' health bars in their class colour
   - **Engaged-Only Nameplates**: full nameplates only for what's fighting you
   - **Cooldown Manager Fade**: cooldown bars fade out after combat
@@ -104,6 +105,12 @@ Type **/nrakit** (or **/nra**) to open NraKit's own window.
 Alert **sounds are yours to choose** (Campfire Timer, Unit Scanner, Notify, Farm Goals, Player Notes, Reminders & To-Dos): a short list of good ones (hover to hear them), or **More sounds...** to search every game sound and any sounds other addons share through LibSharedMedia.
 
 ## Interface
+
+### Alerts
+How NraKit's messages on screen look, for every feature: goals done, arriving in a zone, Notify, reminders.
+- **Cards** (the default): translucent cards in one stack at the top of the screen, with a picture and a line showing how long each stays. Right-click (or its x) to dismiss.
+- **Original:** the floating text in the middle of the screen.
+- **Move** the stack anywhere; set how see-through, how big, how long and how many at once. **Preview Alerts** shows one of each.
 
 ### Class-Colored Health Bars
 Your player, target, target-of-target, focus and party frames show **class-colored health bars** for players. NPCs keep their normal colors.

@@ -258,6 +258,7 @@ end
 local function ShowLost(lost)
 	ns.toast.Show({
 		style = "big",
+		mood = "warning",
 		heading = "Not learned anymore",
 		text = string.format("%d on your bars: %s", #lost, NameList(lost)),
 		detail = "Click to take them off your bars (you'll be asked first)",

@@ -35,7 +35,7 @@ local _, ns = ...
 --   just saved) counts as already seen.
 --  what = { who (the card's title), heading? (the chat line's, else who), message? (said:
 --   quoted), body? (what happened), color? (the message's), mood?, tag?, npcID?, icon?,
---   iconCoords?, whoColor?, meters?, countdown? (see NotifyCard.lua) }
+--   iconCoords?, whoColor?, meters?, countdown? (see Toast.lua) }
 -- Only the events the armed rules need are registered, so a type with no rules costs nothing.
 -- While the module is off, /nra notify opens a window that says so (with a button to turn it
 -- on); quick adds still add, and open it.
@@ -65,16 +65,8 @@ local module = {
 		{
 			key = "notifyScreen",
 			name = "Show a card on screen",
-			description = "Show a card at the top of the screen with who said what (an NPC's face, talking). Move it with the Move Alerts button.",
+			description = "Show a card at the top of the screen with who said what (an NPC's face, talking). How cards look, how long they stay and where they go: Alerts' options.",
 			default = true,
-		},
-		{
-			key = "notifyCardDuration",
-			parent = "notifyScreen",
-			type = "number",
-			name = "Show cards for",
-			description = "How long a card stays on screen (the mouse on it keeps it up). A notification can have its own time instead, in its form.",
-			default = 8, min = 3, max = 30, step = 1, format = "%ds",
 		},
 		{
 			key = "notifyChat",
@@ -311,10 +303,24 @@ local function PlaySoundFor(rule)
 	end
 end
 
--- How long a notification's card shows: its own time, else Notify's option.
+-- How long a notification's card shows: its own time, else Alerts'.
 function notify.ShowFor(rule)
-	return rule.showFor or ns:GetValue("notifyCardDuration") or 8
+	return rule.showFor or ns.toast.DefaultDuration()
 end
+
+-- Notify's cards are NraKit's alert cards (Toast.lua), always cards.
+notify.card = {
+	Show = function(spec)
+		spec.card = true
+		ns.toast.Show(spec)
+	end,
+	Shown = function()
+		return ns.toast.Cards()
+	end,
+	Move = function()
+		ns.toast.Move()
+	end,
+}
 
 local function CardSpec(rule, what)
 	return {
@@ -763,10 +769,6 @@ end
 ns:RegisterPreview("notify", "Notify: the alert when a notification fires (message and sound)", function()
 	Alert({ note = "Your own note shows here" }, { who = "Hogger", heading = "Hogger yells", tag = "NPC · Yell", npcID = 448,
 		message = "More bones to gnaw on...", color = { 1, 0.25, 0.25 } })
-end)
-
-ns:AddOptionsButton("notify", "Move Alerts", "Drag where Notify's alert cards show (/nra notify move).", function()
-	notify.card.Move()
 end)
 
 function module:OnInitialize()

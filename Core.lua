@@ -13,6 +13,8 @@ ns.moduleOrder = {}
 --   description tooltip shown in the settings panel
 --   default     whether the module is enabled on a fresh install (always false: every
 --               feature is opt-in)
+--   alwaysOn    optional; a part of NraKit everything uses (Alerts): always on, no on/off
+--               switch, just its options
 --   options     optional list of sub-options, shown indented under the module's checkbox:
 --               { key, name, description, default }                 checkbox
 --               { key, name, description, default = "kit:READY_CHECK",
@@ -103,6 +105,9 @@ local function InitializeDB()
 		end
 	end
 	for _, module in ipairs(ns.moduleOrder) do
+		if module.alwaysOn then
+			NraKitDB[module.key] = true
+		end
 		SetDefault(module.key, module.default)
 		for _, option in ipairs(module.options or {}) do
 			SetDefault(option.key, option.default, option.type)

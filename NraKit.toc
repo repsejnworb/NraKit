@@ -25,6 +25,7 @@ WhatsNew.lua
 VersionCheck.lua
 Options.lua
 
+Modules\Alerts.lua
 Modules\ClassColorHealthBars.lua
 Modules\EngagedNameplates.lua
 Modules\QuestRewardValue.lua
@@ -51,7 +52,6 @@ Modules\FarmGoals.lua
 Modules\FarmGoalsWindow.lua
 Modules\UnitScanner.lua
 Modules\Notify.lua
-Modules\NotifyCard.lua
 Modules\NotifyChat.lua
 Modules\NotifyValue.lua
 Modules\NotifyAura.lua

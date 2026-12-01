@@ -245,6 +245,8 @@ local function ShowGot(entry)
 	ns.toast.Show({
 		style = "big",
 		heading = "Wishlist",
+		mood = "good",
+		celebrate = true,
 		text = (color and color.hex or "") .. (name or "An item") .. (color and "|r" or "") .. " is yours!",
 		detail = ns:GetOption("wishlistRemoveGot") and "Taken off your wishlist" or "Ticked off your wishlist. Click to open it",
 		icon = icon,

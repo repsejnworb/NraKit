@@ -1235,7 +1235,7 @@ end
 -- The card: what came due, until you close it
 ------------------------------------------------------------------------------
 
-local CARD_WIDTH = 440
+local CARD_WIDTH = 400 -- like NraKit's alert cards: it sits in their stack
 local FRESH_ROW = 54
 local OLDER_ROW = 22
 local MAX_FRESH = 5
@@ -1280,39 +1280,29 @@ local function AcquireLabel(font)
 end
 
 local function CreateCard()
+	-- An alert card (Toast.lua's look), first in their stack at the top of the screen (Alerts'
+	-- Move puts it elsewhere) until you close it.
 	card = CreateFrame("Frame", "NraKitRemindersCard", UIParent)
 	card:SetSize(CARD_WIDTH, 200)
-	card:SetPoint("TOP", UIParent, "TOP", 0, -140)
 	card:SetFrameStrata("DIALOG")
 	card:SetToplevel(true)
 	card:SetClampedToScreen(true)
-	card:SetMovable(true)
 	card:EnableMouse(true)
-	card:RegisterForDrag("LeftButton")
-	card:SetScript("OnDragStart", card.StartMoving)
-	card:SetScript("OnDragStop", card.StopMovingOrSizing)
 	card:Hide()
 	-- Not in UISpecialFrames: Escape doesn't close it, you do.
 	card.pool = UI.CreatePool()
 	card.fresh, card.older = {}, {}
-
-	local bg = card:CreateTexture(nil, "BACKGROUND")
-	bg:SetAllPoints()
-	bg:SetColorTexture(unpack(UI.BG))
-	UI.AddBorder(card)
-	local accent = card:CreateTexture(nil, "BORDER")
-	accent:SetColorTexture(unpack(UI.ACCENT))
-	accent:SetPoint("TOPLEFT")
-	accent:SetPoint("TOPRIGHT")
-	accent:SetHeight(2)
+	ns.toast.Skin(card)
+	ns.toast.Dock(card)
 
 	card.icon = card:CreateTexture(nil, "ARTWORK")
-	card.icon:SetSize(22, 22)
-	card.icon:SetPoint("TOPLEFT", UI.PAD, -12)
+	card.icon:SetSize(16, 16)
+	card.icon:SetPoint("TOPLEFT", UI.PAD + 6, -12)
 	card.icon:SetTexture("Interface\\Icons\\INV_Misc_Note_01")
 	card.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-	card.title = card:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
-	card.title:SetPoint("LEFT", card.icon, "RIGHT", 8, 0)
+	-- Its eyebrow: REMINDER in small capitals, like the cards' (the reminder is the headline).
+	card.title = card:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	card.title:SetPoint("LEFT", card.icon, "RIGHT", 6, 0)
 	card.title:SetTextColor(unpack(UI.ACCENT))
 
 	-- Several reminders: Later (or Close once all are ticked). One: Done and Later.
@@ -1354,8 +1344,8 @@ local function CreateCard()
 		local fresh, older = self.fresh, self.older
 		local listOlder = self.atLogin or #fresh == 0
 		local single = #fresh == 1 and (#older == 0 or not listOlder)
-		self.title:SetText(#fresh == 1 and "Reminder" or "Reminders")
-		local y = -44
+		self.title:SetText(#fresh == 1 and "REMINDER" or "REMINDERS")
+		local y = -36
 		for index, reminder in ipairs(fresh) do
 			if index > MAX_FRESH then
 				break
@@ -1365,7 +1355,7 @@ local function CreateCard()
 			FillRow(row, reminder, true)
 			row.check:SetShown(not single)
 			row.note:SetPoint("TOPLEFT", row.check, single and "TOPLEFT" or "TOPRIGHT", single and 0 or 8, 2)
-			row:SetPoint("TOPLEFT", UI.PAD, y)
+			row:SetPoint("TOPLEFT", UI.PAD + 6, y)
 			row:SetPoint("RIGHT", -UI.PAD, 0)
 			y = y - FRESH_ROW
 		end
@@ -1450,6 +1440,7 @@ local function CreateCard()
 			self.close.text:SetText("Later")
 		end
 		self:SetHeight(-y + 52)
+		ns.toast.Restack() -- the cards under it move with its height
 	end
 
 	card:HookScript("OnHide", function(self)
