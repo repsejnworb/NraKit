@@ -844,22 +844,9 @@ function reminders.CheckLeaving()
 	end
 end
 
--- Zone reminders and to-dos that just came due join the message for entering the zone: a
--- section headed REMINDERS (1) & TO-DO (2) (or just the one there is), reminders first.
-local function AnnounceArrival(fresh)
-	if not ns:GetOption("remindersArrivalToast") then
-		return
-	end
-	local loud, quiet, zone = {}, {}, nil
-	for _, reminder in ipairs(fresh) do
-		if reminder.kind == "zone" and reminder.zone then
-			zone = zone or ZoneHere(reminder.zone:lower()) or reminder.zone
-			table.insert(reminder.quiet and quiet or loud, reminder.text)
-		end
-	end
-	if #loud + #quiet == 0 then
-		return
-	end
+-- The section for the message on entering a zone: headed REMINDERS (1) & TO-DO (2) (or just the
+-- one there is), reminders first. loud: reminders' texts, quiet: to-dos'.
+local function AddArrivalPart(zone, loud, quiet)
 	local titles, names = {}, {}
 	if #loud > 0 then
 		table.insert(titles, reminders.Coloured("reminder", string.format("REMINDERS (%d)", #loud)))
@@ -884,6 +871,28 @@ local function AnnounceArrival(fresh)
 			reminders.ShowTracker()
 		end,
 	})
+end
+
+-- Zone reminders and to-dos that just came due join the message for entering the zone.
+local function AnnounceArrival(fresh)
+	if not ns:GetOption("remindersArrivalToast") then
+		return
+	end
+	local loud, quiet, zone = {}, {}, nil
+	for _, reminder in ipairs(fresh) do
+		if reminder.kind == "zone" and reminder.zone then
+			zone = zone or ZoneHere(reminder.zone:lower()) or reminder.zone
+			table.insert(reminder.quiet and quiet or loud, reminder.text)
+		end
+	end
+	if #loud + #quiet > 0 then
+		AddArrivalPart(zone, loud, quiet)
+	end
+end
+
+-- Made-up ones, for previews of the zone message (/nra preview turnin, Alerts' preview).
+function reminders.PreviewArrival(zone)
+	AddArrivalPart(zone, { "Hand in the turtle quests at Auberdine" }, { "Buy Rumsey Rum" })
 end
 
 -- Shows the card for reminders that just came due (after combat), with the sound. At login it

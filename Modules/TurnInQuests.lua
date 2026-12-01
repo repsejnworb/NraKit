@@ -416,7 +416,12 @@ ns:RegisterPreview("turnin", "Quests to Turn In: the message when you enter a zo
 	if #titles == 0 then
 		titles = { "The Doomed Fleet", "Seeking Caitlin", "Unrequited Love" }
 	end
-	ShowReminderToast(zone and zone.zone or "Wetlands", titles)
+	local zoneName = zone and zone.zone or "Wetlands"
+	ShowReminderToast(zoneName, titles)
+	-- With a made-up reminder and to-do, to see the whole message.
+	if ns.reminders and ns.reminders.PreviewArrival then
+		ns.reminders.PreviewArrival(zoneName)
+	end
 	ns.arrival.Flush()
 end)
 

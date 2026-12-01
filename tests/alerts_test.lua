@@ -71,6 +71,19 @@ return {
 			t.ok(not card:IsShown(), "and the card goes")
 		end)
 
+		t.test("the previews show the zone message whole: quests, a reminder and a to-do", function()
+			for _, name in ipairs({ "alerts", "turnin" }) do
+				toast.ClearCards()
+				ns:RunSlashCommand("preview " .. name)
+				local card = toast.Cards()[1]
+				local columns = rawget(card, "columns")
+				t.ok(columns[2] and columns[2]:IsShown(), name .. ": two columns")
+				t.ok(ColumnLines(columns[2]):find("Buy Rumsey Rum", 1, true)
+					and ColumnLines(columns[2]):find("turtle quests", 1, true), name .. ": a reminder and a to-do")
+			end
+			toast.ClearCards()
+		end)
+
 		t.test("exactly one over shows it, rather than 'and 1 more'; one section stays narrow", function()
 			toast.ClearCards()
 			ns.arrival.Add({ zone = "Duskwood", title = "QUESTS (7)", names = { "a", "b", "c", "d", "e", "f", "g" } })

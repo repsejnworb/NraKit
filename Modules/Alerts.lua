@@ -59,16 +59,20 @@ local module = {
 
 -- One of each kind, to see what they look like (Preview Alerts, /nra preview alerts).
 local function Preview()
-	toast.Show({
-		eyebrow = "Arrived",
-		text = "Stranglethorn Vale",
-		lines = {
-			{ text = "|cffffd100QUESTS (3)|r", header = true, atlas = "UI-QuestIcon-TurnIn-Normal" },
-			{ text = "Tiger Mastery" },
-			{ text = "Water Elementals" },
-			{ text = "|cff999999and 1 more|r" },
-		},
+	-- Entering a zone, built like the real one: quests, then a reminder and a to-do.
+	ns.arrival.Add({
+		zone = "Stranglethorn Vale",
+		title = "|cffffd100QUESTS (7)|r",
+		atlas = "UI-QuestIcon-TurnIn-Normal",
+		names = { "Anything of Value", "Bloodscalp Ears", "Zimmix's Great Escape", "Water Elementals", "Excelsior",
+			"Tiger Mastery", "Raptor Mastery" },
+		order = 1,
+		onClick = function() end,
 	})
+	if ns.reminders and ns.reminders.PreviewArrival then
+		ns.reminders.PreviewArrival("Stranglethorn Vale")
+	end
+	ns.arrival.Flush()
 	toast.Show({
 		eyebrow = "Goal complete",
 		text = "4,000 Silk Cloth",
