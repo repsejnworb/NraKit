@@ -24,7 +24,7 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
-	{ version = "Unreleased", entries = {
+	{ version = "0.39.0", date = "2026-12-01", entries = {
 		{ "fixed", title = "Farm Goals", "Editing a gold goal keeps its target: Save works without typing the amount again." },
 		{ "improved", title = "Farm Goals", "A gold goal can **count several characters' gold together**: saving for a mount on your main and your bank alt? Tick both in the goal's form and see the total at once. Moving gold between them changes nothing; hover the goal for everyone's gold and how fresh it is." },
 	} },
