@@ -153,12 +153,31 @@ function radial.NewRing(name)
 	return ring
 end
 
+-- Takes a slice out (the quick slice stays the same slice, or none).
+local function DropSlice(ring, index)
+	table.remove(ring.slices, index)
+	if ring.quick == index then
+		ring.quick = nil
+	elseif ring.quick and ring.quick > index then
+		ring.quick = ring.quick - 1
+	end
+end
+
+-- The ring goes, and so do the slices in other rings that opened it.
 function radial.DeleteRing(id)
 	local _, index = radial.Find(id)
-	if index then
-		table.remove(radial.Rings(), index)
-		Changed()
+	if not index then
+		return
 	end
+	table.remove(radial.Rings(), index)
+	for _, ring in ipairs(radial.Rings()) do
+		for slice = #ring.slices, 1, -1 do
+			if ring.slices[slice].kind == "ring" and ring.slices[slice].id == id then
+				DropSlice(ring, slice)
+			end
+		end
+	end
+	Changed()
 end
 
 function radial.AddSlice(ring, slice)
@@ -171,12 +190,7 @@ function radial.AddSlice(ring, slice)
 end
 
 function radial.RemoveSlice(ring, index)
-	table.remove(ring.slices, index)
-	if ring.quick == index then
-		ring.quick = nil
-	elseif ring.quick and ring.quick > index then
-		ring.quick = ring.quick - 1
-	end
+	DropSlice(ring, index)
 	Changed()
 end
 
@@ -370,6 +384,26 @@ local KINDS = {
 			return { type = "raidtarget", action = "toggle", marker = slice.id }
 		end,
 	},
+	-- Another of your rings: letting go on it opens that ring in its place, to click.
+	ring = {
+		label = "Ring",
+		Name = function(slice)
+			local ring = radial.Find(slice.id)
+			return ring and ring.name or "Deleted ring"
+		end,
+		Icon = function(slice)
+			local ring = radial.Find(slice.id)
+			local first = ring and ring.slices[1]
+			if first and first.kind ~= "ring" then
+				local _, icon = radial.Describe(first)
+				return icon
+			end
+			return QUESTION
+		end,
+		Attributes = function()
+			return {} -- the ring it opens is set up with the rings (SetupSnippet)
+		end,
+	},
 	nrakit = {
 		label = "NraKit",
 		Name = function(slice)
@@ -399,6 +433,72 @@ end
 function radial.Attributes(slice)
 	local kind = KINDS[slice.kind]
 	return kind and kind.Attributes(slice)
+end
+
+------------------------------------------------------------------------------
+-- Show Only: a slice can show only in combat, in a group, mounted... (slice.show = { [group key]
+-- = condition }), or for an OPie ring, with OPie's own condition text (slice.showText). Both are
+-- macro conditionals, checked each time the ring opens.
+------------------------------------------------------------------------------
+
+radial.CONDITIONS = {
+	{ key = "combat", { "combat", "In Combat" }, { "nocombat", "Out of Combat" } },
+	{ key = "group", { "group", "In a Group" }, { "nogroup", "Solo" } },
+	{ key = "mounted", { "mounted", "Mounted" }, { "nomounted", "Not Mounted" } },
+	{ key = "place", { "indoors", "Indoors" }, { "outdoors", "Outdoors" } },
+}
+
+-- "[combat,nogroup]", or nil: always shows.
+function radial.ConditionText(slice)
+	if type(slice.showText) == "string" and slice.showText ~= "" then
+		return slice.showText
+	end
+	local parts = {}
+	for _, group in ipairs(radial.CONDITIONS) do
+		local value = type(slice.show) == "table" and slice.show[group.key]
+		if value then
+			table.insert(parts, value)
+		end
+	end
+	return #parts > 0 and "[" .. table.concat(parts, ",") .. "]" or nil
+end
+
+-- "in combat, solo" (nil: always).
+function radial.ConditionWords(slice)
+	if type(slice.showText) == "string" and slice.showText ~= "" then
+		return slice.showText
+	end
+	local words = {}
+	for _, group in ipairs(radial.CONDITIONS) do
+		local value = type(slice.show) == "table" and slice.show[group.key]
+		for _, choice in ipairs(group) do
+			if choice[1] == value then
+				table.insert(words, choice[2]:lower())
+			end
+		end
+	end
+	return #words > 0 and table.concat(words, ", ") or nil
+end
+
+-- Whether it shows now (as the restricted code decides when the ring opens).
+function radial.Shows(slice)
+	local condition = radial.ConditionText(slice)
+	if not condition then
+		return true
+	end
+	local result = SecureCmdOptionParse(condition)
+	return result ~= nil and result ~= "hide"
+end
+
+-- The slices of `ring` that show now, by index.
+function radial.VisibleOrder(ring)
+	local order = {}
+	for index, slice in ipairs(ring.slices) do
+		if radial.Shows(slice) then
+			table.insert(order, index)
+		end
+	end
+	return order
 end
 
 -- Seconds left on its cooldown: start, duration (nil: none, or the game keeps it secret).
@@ -512,21 +612,65 @@ end
 -- The restricted code.
 ------------------------------------------------------------------------------
 
--- `index` from the mouse (0: the middle); needs ring, OX, OY.
+-- Which slices show now: those without Show Only, and those whose conditions (macro
+-- conditionals, "[combat,nogroup]") fit. VIS: their indexes in order, VN: how many, VSET: which.
+-- The anchor gets the ring and the list ("1,3,4,") for the look, and is shown (again: a ring
+-- inside a ring opens in its place).
+local SHOW = [[
+	do
+		local shown = RINGS[OPEN]
+		VIS, VSET, VN = newtable(), newtable(), 0
+		local list = ""
+		for j = 1, shown.n do
+			local condition = shown[j].show
+			local result = condition and SecureCmdOptionParse(condition)
+			if not condition or (result ~= nil and result ~= "hide") then
+				VN = VN + 1
+				VIS[VN] = j
+				VSET[j] = true
+				list = list .. j .. ","
+			end
+		end
+		ANCHOR:SetAttribute("nrakit-ring", OPEN)
+		ANCHOR:SetAttribute("nrakit-visible", list)
+		ANCHOR:Hide()
+		ANCHOR:Show()
+	end
+]]
+
+-- `index` from the mouse: a slice's index in the ring (0: the middle); needs OX, OY, VIS.
 local PICK = [[
 	local index = 0
 	local x, y = STAGE:GetMousePosition()
-	if x and ring.n > 0 then
+	if x and VN > 0 then
 		local dx, dy = x * STAGE:GetWidth() - OX, y * STAGE:GetHeight() - OY
 		if dx * dx + dy * dy >= DEAD * DEAD then
 			local angle = (90 - math.deg(math.atan2(dy, dx))) % 360
-			index = math.floor(angle * ring.n / 360 + 0.5) % ring.n + 1
+			index = VIS[math.floor(angle * VN / 360 + 0.5) % VN + 1]
 		end
 	end
 ]]
 
--- The slice's attributes onto the clicked button (self); none: nothing happens.
-local APPLY = { "\tlocal slice = ring[index]\n" }
+-- The middle: the quick slice, if it shows now.
+local QUICK = [[
+	if index == 0 and ring.quick and VSET[ring.quick] then
+		index = ring.quick
+	end
+]]
+
+-- The slice onto the clicked button (self): a ring inside the ring opens in its place, kept
+-- open to be clicked; anything else's attributes go on the button, which then does it.
+local APPLY = { [[
+	local slice = ring[index]
+	if slice and slice.ring then
+		OPEN = slice.ring
+		STAYING = true
+]] .. SHOW .. [[
+		CATCHER:Show()
+		CATCHER:SetBindingClick(true, "ESCAPE", CATCHER, "RightButton")
+		return false
+	end
+]] }
 for _, name in ipairs(ATTRIBUTES) do
 	table.insert(APPLY, ("\tself:SetAttribute(%q, slice and slice[%q])\n"):format(name, name))
 end
@@ -539,9 +683,8 @@ local CLOSE_KEPT = [[
 		CATCHER:Hide()
 		CATCHER:ClearBindings()
 		ANCHOR:Hide()
-		local was = OPEN
 		OPEN = nil
-		if was == i then
+		if ROOT == i then
 			return false
 		end
 	end
@@ -560,8 +703,7 @@ local OPENER = [[
 		if not x then
 			return false
 		end
-		OX, OY, OPEN = x * STAGE:GetWidth(), y * STAGE:GetHeight(), i
-		ANCHOR:SetAttribute("nrakit-ring", i)
+		OX, OY, OPEN, ROOT = x * STAGE:GetWidth(), y * STAGE:GetHeight(), i, i
 		ANCHOR:SetAttribute("nrakit-x", OX)
 		ANCHOR:SetAttribute("nrakit-y", OY)
 		ANCHOR:ClearAllPoints()
@@ -570,10 +712,10 @@ local OPENER = [[
 		else
 			ANCHOR:SetPoint("CENTER", STAGE, "BOTTOMLEFT", OX, OY)
 		end
-		ANCHOR:Show()
+]] .. SHOW .. [[
 		return false
 	end
-	if OPEN ~= i or not ring then
+	if OPEN ~= i or not ring or STAYING then
 		return false
 	end
 ]] .. PICK .. [[
@@ -585,10 +727,7 @@ local OPENER = [[
 	end
 	OPEN = nil
 	ANCHOR:Hide()
-	if index == 0 then
-		index = ring.quick or 0
-	end
-]] .. APPLY
+]] .. QUICK .. APPLY
 
 -- A kept-open ring was clicked (self: the catcher): left uses, anything else closes.
 local CATCHER_CLICK = [[
@@ -601,11 +740,7 @@ local CATCHER_CLICK = [[
 	if button ~= "LeftButton" or not ring then
 		return false
 	end
-]] .. PICK .. [[
-	if index == 0 then
-		index = ring.quick or 0
-	end
-]] .. APPLY
+]] .. PICK .. QUICK .. APPLY
 
 local INIT = [[
 	STAGE = self:GetFrameRef("stage")
@@ -613,6 +748,7 @@ local INIT = [[
 	CATCHER = self:GetFrameRef("catcher")
 	RINGS = newtable()
 	DEAD = 22
+	VN = 0
 ]]
 
 local function Quote(value)
@@ -622,8 +758,8 @@ local function Quote(value)
 	return tostring(value)
 end
 
--- The rings (`active`, in opener order) as restricted code to run on the header.
-function radial.SetupSnippet(active)
+-- The rings (`loaded`, in RINGS order) as restricted code to run on the header.
+function radial.SetupSnippet(loaded)
 	local lines = {
 		"RINGS = newtable()",
 		"STAYING, OPEN = false, nil",
@@ -632,13 +768,24 @@ function radial.SetupSnippet(active)
 		"CENTER = " .. Quote(ns:GetValue("radialMenusOpenAt") == "center"),
 		"local ring, slice",
 	}
-	for index, ring in ipairs(active) do
+	local place = {}
+	for index, ring in ipairs(loaded) do
+		place[ring.id] = index
+	end
+	for index, ring in ipairs(loaded) do
 		table.insert(lines, ("ring = newtable() RINGS[%d] = ring ring.n = %d ring.quick = %s"):format(index,
 			#ring.slices, ring.quick and ring.slices[ring.quick] and tostring(ring.quick) or "nil"))
 		for sliceIndex, slice in ipairs(ring.slices) do
 			local parts = { ("slice = newtable() ring[%d] = slice"):format(sliceIndex) }
 			for name, value in pairs(radial.Attributes(slice) or {}) do
 				table.insert(parts, ("slice[%q] = %s"):format(name, Quote(value)))
+			end
+			if slice.kind == "ring" and place[slice.id] then
+				table.insert(parts, ("slice.ring = %d"):format(place[slice.id]))
+			end
+			local condition = radial.ConditionText(slice)
+			if condition then
+				table.insert(parts, ("slice.show = %s"):format(Quote(condition)))
 			end
 			table.insert(lines, table.concat(parts, " "))
 		end
@@ -654,7 +801,7 @@ radial.snippets = { INIT = INIT, OPENER = OPENER, CATCHER = CATCHER_CLICK }
 
 local header, stage, anchor, catcher
 local openers = {}
-radial.active = {} -- the rings with an opener, in its order (what RINGS holds)
+radial.active = {} -- the rings set up, in RINGS order (with a key or not: rings open rings)
 local pending -- a rebuild waiting for combat to end
 
 local function CreateSecureFrames()
@@ -692,7 +839,6 @@ local function Opener(index)
 		opener:RegisterForClicks("AnyDown", "AnyUp")
 		-- The action happens when the key comes up (the slice is picked then).
 		opener:SetAttribute("useOnKeyDown", false)
-		opener:SetAttribute("nrakit-ring", index)
 		opener.nrakit = RunAction
 		SecureHandlerWrapScript(opener, "OnClick", header, OPENER)
 		openers[index] = opener
@@ -714,22 +860,27 @@ local function Rebuild()
 	local active = {}
 	if ns:IsModuleEnabled(module.key) then
 		for _, ring in ipairs(radial.Rings()) do
-			if ring.key and #ring.slices > 0 and radial.ForMe(ring) then
+			if #ring.slices > 0 and radial.ForMe(ring) then
 				table.insert(active, ring)
 			end
 		end
 	end
 	radial.active = active
-	for index, opener in ipairs(openers) do
+	for _, opener in ipairs(openers) do
 		ClearOverrideBindings(opener)
-		if not active[index] then
-			opener:SetAttribute("type", nil)
-		end
+		opener:SetAttribute("type", nil)
+		opener:SetAttribute("nrakit-ring", nil)
 	end
+	-- An opener for each ring with a key.
+	local count = 0
 	for index, ring in ipairs(active) do
-		local opener = Opener(index)
-		SetOverrideBindingClick(opener, false, ring.key, opener:GetName(), "LeftButton")
-		ns:Debug("rings", "Ring %d %s on %s, %d slices", index, ring.name, ring.key, #ring.slices)
+		if ring.key then
+			count = count + 1
+			local opener = Opener(count)
+			opener:SetAttribute("nrakit-ring", index)
+			SetOverrideBindingClick(opener, false, ring.key, opener:GetName(), "LeftButton")
+			ns:Debug("rings", "Ring %d %s on %s, %d slices", index, ring.name, ring.key, #ring.slices)
+		end
 	end
 	SecureHandlerExecute(header, radial.SetupSnippet(active))
 	if radial.onRebuilt then
@@ -831,7 +982,7 @@ local function OPieText(text)
 	return not unknown and text or nil
 end
 
--- An OPie slice as ours, or nil (a kind we don't have yet: a ring in a ring, OPie's own).
+-- An OPie slice as ours, or nil (OPie's own kinds: quest items, extra buttons...).
 local function FromOPie(slice)
 	local kind, value = slice[1], slice[2]
 	if type(kind) ~= "string" then
@@ -854,8 +1005,13 @@ local function FromOPie(slice)
 	elseif (kind == "imptext" or kind == "macrotext") and type(value) == "string" then
 		local text = OPieText(value)
 		ours = text and text ~= "" and { kind = "macrotext", text = text }
+	elseif kind == "ring" and type(value) == "string" then
+		ours = { kind = "ring", opie = value } -- which of ours, once they're all in
 	end
 	if ours then
+		if type(slice.show) == "string" and slice.show ~= "" then
+			ours.showText = slice.show
+		end
 		if type(slice.caption) == "string" and slice.caption ~= "" then
 			ours.label = slice.caption
 		end
@@ -866,18 +1022,18 @@ local function FromOPie(slice)
 	return ours
 end
 
--- Copies your OPie rings in (not ones already copied). Returns a report:
--- { rings = { names }, skipped = { "Ring: 2" (slices left out) }, conditions = n (slices that lost
--- OPie's show-when condition), noKey = { names } (OPie's key wasn't a plain one, or is taken) }.
+-- Copies your OPie rings in (not ones already copied), with rings in rings and their slices'
+-- show-when conditions. Returns a report: { rings = { names }, skipped = { "Ring: 2" (slices left
+-- out) }, noKey = { names } (OPie's key wasn't a plain one, or is taken) }.
 function radial.ImportOPie()
 	local store = OPieStore()
-	local report = { rings = {}, skipped = {}, conditions = 0, noKey = {} }
+	local report = { rings = {}, skipped = {}, noKey = {} }
 	if not store then
 		return report
 	end
 	local data = Data()
 	data.importedOPie = data.importedOPie or {}
-	local keys = {}
+	local keys, added = {}, {}
 	for key in pairs(store) do
 		table.insert(keys, key)
 	end
@@ -892,9 +1048,6 @@ function radial.ImportOPie()
 				local ours = type(slice) == "table" and FromOPie(slice)
 				if ours and #ring.slices < MAX_SLICES then
 					table.insert(ring.slices, ours)
-					if slice.show then
-						report.conditions = report.conditions + 1
-					end
 				else
 					skipped = skipped + 1
 				end
@@ -915,15 +1068,33 @@ function radial.ImportOPie()
 			end
 			if #ring.slices > 0 then
 				data.nextID = data.nextID + 1
-				data.importedOPie[key] = true
+				data.importedOPie[key] = ring.id
 				table.insert(data.rings, ring)
-				table.insert(report.rings, ring.name)
-				if skipped > 0 then
-					table.insert(report.skipped, ("%s: %d"):format(ring.name, skipped))
-				end
-				ns:Debug("rings", "Imported OPie ring %s (%d slices, %d skipped)", ring.name, #ring.slices, skipped)
+				table.insert(added, { ring = ring, skipped = skipped })
 			end
 		end
+	end
+	-- Rings in rings: the ring of ours each OPie ring became (now or before). One that wasn't
+	-- copied (OPie's own) is left out.
+	for _, each in ipairs(added) do
+		local ring = each.ring
+		for index = #ring.slices, 1, -1 do
+			local slice = ring.slices[index]
+			if slice.opie then
+				local id = data.importedOPie[slice.opie]
+				if type(id) == "number" and radial.Find(id) then
+					slice.id, slice.opie = id, nil
+				else
+					DropSlice(ring, index)
+					each.skipped = each.skipped + 1
+				end
+			end
+		end
+		table.insert(report.rings, ring.name)
+		if each.skipped > 0 then
+			table.insert(report.skipped, ("%s: %d"):format(ring.name, each.skipped))
+		end
+		ns:Debug("rings", "Imported OPie ring %s (%d slices, %d left out)", ring.name, #ring.slices, each.skipped)
 	end
 	Changed()
 	return report

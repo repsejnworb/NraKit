@@ -79,6 +79,7 @@ Modules\CooldownManagerFade.lua
 Modules\RadialMenus.lua
 Modules\RadialMenusRing.lua
 Modules\RadialMenusWindow.lua
+Modules\RadialMenusShare.lua
 Modules\Warrior.lua
 Modules\Shortcuts.lua
 Modules\UnlearnedAbilities.lua

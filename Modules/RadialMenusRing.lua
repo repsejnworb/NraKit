@@ -58,6 +58,11 @@ local function CreateSlice(view, editable)
 	-- The quick slice: a gold dot (what letting go in the middle uses).
 	slice.quick = Circle(slice, "OVERLAY", 9, UI.GOLD[1], UI.GOLD[2], UI.GOLD[3], 1)
 	slice.quick:SetPoint("CENTER", slice, "TOPRIGHT", -3, -3)
+	-- A ring inside the ring: a small mark that it opens one.
+	slice.nested = slice:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	slice.nested:SetPoint("BOTTOMLEFT", -2, -2)
+	slice.nested:SetText("»")
+	slice.nested:SetTextColor(UI.GOLD[1], UI.GOLD[2], UI.GOLD[3])
 	if editable then
 		slice:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 		slice:RegisterForDrag("LeftButton")
@@ -71,7 +76,9 @@ local function SetSliceSize(slice, size)
 end
 
 -- options: { editable, onClick(index, mouseButton), onDragStart(index), onDragStop(index),
--- onEnter(index), onLeave() }
+-- onReceiveDrag(index), onEnter(index, frame), onLeave() }; index: the slice's place in the ring.
+-- The view's own places (highlight, selected) count the slices it shows: all of them, or the
+-- ones in `order` (SetRing; the live ring leaves out slices whose Show Only doesn't fit now).
 function radial.CreateRingView(parent, options)
 	options = options or {}
 	local view = CreateFrame("Frame", nil, parent)
@@ -100,31 +107,34 @@ function radial.CreateRingView(parent, options)
 		local slice = self.slices[index]
 		if not slice then
 			slice = CreateSlice(self, options.editable)
-			slice.index = index
+			slice.place = index
+			local function Index(each)
+				return self.order[each.place]
+			end
 			if options.editable then
 				slice:SetScript("OnClick", function(each, mouseButton)
 					if options.onClick then
-						options.onClick(each.index, mouseButton)
+						options.onClick(Index(each), mouseButton)
 					end
 				end)
 				slice:SetScript("OnDragStart", function(each)
 					if options.onDragStart then
-						options.onDragStart(each.index)
+						options.onDragStart(Index(each))
 					end
 				end)
 				slice:SetScript("OnDragStop", function(each)
 					if options.onDragStop then
-						options.onDragStop(each.index)
+						options.onDragStop(Index(each))
 					end
 				end)
 				slice:SetScript("OnReceiveDrag", function(each)
 					if options.onReceiveDrag then
-						options.onReceiveDrag(each.index)
+						options.onReceiveDrag(Index(each))
 					end
 				end)
 				slice:SetScript("OnEnter", function(each)
 					if options.onEnter then
-						options.onEnter(each.index, each)
+						options.onEnter(Index(each), each)
 					end
 				end)
 				slice:SetScript("OnLeave", function()
@@ -138,10 +148,22 @@ function radial.CreateRingView(parent, options)
 		return slice
 	end
 
-	-- Lays out `ring` (nil: empty).
-	function view:SetRing(ring)
+	-- The slice at a place (nil: none).
+	function view:Data(place)
+		return self.ring and place and self.order[place] and self.ring.slices[self.order[place]]
+	end
+
+	-- Lays out `ring` (nil: empty), all its slices or those in `order` (their indexes).
+	function view:SetRing(ring, order)
 		self.ring = ring
-		local count = ring and #ring.slices or 0
+		if not order then
+			order = {}
+			for index = 1, ring and #ring.slices or 0 do
+				order[index] = index
+			end
+		end
+		self.order = order
+		local count = #order
 		local radius = radial.Radius(count)
 		local size = radial.ViewSize(count)
 		self:SetSize(size, size)
@@ -157,9 +179,11 @@ function radial.CreateRingView(parent, options)
 			local angle = radial.Angle(index, count)
 			slice:ClearAllPoints()
 			slice:SetPoint("CENTER", self, "CENTER", radius * math.cos(angle), radius * math.sin(angle))
-			local _, icon = radial.Describe(ring.slices[index])
+			local data = self:Data(index)
+			local _, icon = radial.Describe(data)
 			slice.icon:SetTexture(icon)
-			slice.quick:SetShown(ring.quick == index)
+			slice.quick:SetShown(ring.quick == order[index])
+			slice.nested:SetShown(data.kind == "ring")
 		end
 		self.highlight, self.selected = nil, nil
 		self:Refresh()
@@ -173,7 +197,8 @@ function radial.CreateRingView(parent, options)
 			return
 		end
 		local numbers = ns:GetValue("radialMenusCooldownNumbers") ~= false
-		for index, data in ipairs(ring.slices) do
+		for index in ipairs(self.order) do
+			local data = self:Data(index)
 			local slice = self:Slice(index)
 			local start, duration = radial.Cooldown(data)
 			if start then
@@ -219,7 +244,14 @@ function radial.CreateRingView(parent, options)
 		else
 			self.pointer:Hide()
 		end
-		local shown = ring and ring.slices[index > 0 and index or (ring.quick or 0)]
+		local shown = self:Data(index)
+		if index == 0 and ring and ring.quick then
+			for place, each in ipairs(self.order) do
+				if each == ring.quick then
+					shown = self:Data(place)
+				end
+			end
+		end
 		if shown then
 			local name = radial.Describe(shown)
 			self.name:SetText(name)
@@ -295,7 +327,7 @@ function radial.CreateDisplay(anchor, catcher)
 		local uiScale = UIParent:GetEffectiveScale()
 		local ox, oy = Origin()
 		local dx, dy = x / uiScale - ox, y / uiScale - oy
-		local index = radial.Pick(dx, dy, #ring.slices, radial.DeadZone())
+		local index = radial.Pick(dx, dy, #self.order, radial.DeadZone())
 		if index ~= self.highlight then
 			self:SetHighlight(index, dx, dy)
 		elseif index > 0 then
@@ -306,11 +338,22 @@ function radial.CreateDisplay(anchor, catcher)
 		end
 	end)
 
+	-- Opened (or a ring inside it opened in its place): the slices the restricted code says
+	-- show now ("1,3,4,").
 	anchor:HookScript("OnShow", function()
-		local ring = radial.previewRing or radial.active[anchor:GetAttribute("nrakit-ring") or 0]
-		ns:Debug("rings", "Open %s", ring and ring.name or "?")
+		local ring, order = radial.previewRing, nil
+		if ring then
+			order = radial.VisibleOrder(ring)
+		else
+			ring = radial.active[anchor:GetAttribute("nrakit-ring") or 0]
+			order = {}
+			for index in tostring(anchor:GetAttribute("nrakit-visible") or ""):gmatch("%d+") do
+				table.insert(order, tonumber(index))
+			end
+		end
+		ns:Debug("rings", "Open %s, showing %d of %d", ring and ring.name or "?", #order, ring and #ring.slices or 0)
 		opened, refreshed = GetTime(), GetTime()
-		display:SetRing(ring)
+		display:SetRing(ring, order)
 		display:SetAlpha(0)
 	end)
 	anchor:HookScript("OnHide", function()

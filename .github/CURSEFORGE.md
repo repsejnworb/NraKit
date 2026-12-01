@@ -157,7 +157,10 @@ A **clean, flat look** for the game's own damage meter.
 - Comes with a **Target Markers** ring: the skull on top, a tap clears the marker.
 - **The editor** (`/nra rings`) shows the ring itself: **drop** spells, items, mounts and toys on it, **drag** slices round, or type a name with **suggestions as you type**. Raid markers and **NraKit's own windows** are one click each.
 - A ring can be for **everyone**, **one class** or **one character**; its key can be any key with Alt, Ctrl or Shift, or a mouse button.
-- **Import from OPie** copies the rings you made in OPie.
+- **Rings inside rings**: let go on one and it opens in its place, to click.
+- **Show Only**: a slice can show only in or out of combat, in a group or solo, mounted or not, indoors or outdoors.
+- **Share in Chat**: others with NraKit click your link to see the ring, every slice and macro, and add it.
+- **Import from OPie** copies the rings you made in OPie, with rings inside rings and their conditions.
 
 ## Classes
 

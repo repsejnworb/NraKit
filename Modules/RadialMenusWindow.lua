@@ -12,12 +12,13 @@ local WIDTH, HEIGHT = UI.WINDOW_WIDTH, UI.WINDOW_HEIGHT
 local PAD = UI.PAD
 local LEFT_WIDTH = 232
 local CARD_HEIGHT = 52
-local PREVIEW_HEIGHT = 250
+local PREVIEW_HEIGHT = 220
 local RIGHT_WIDTH = WIDTH - LEFT_WIDTH - 1
 
 local frame, list, right, empty, preview, view, nameBox, keyButton, deleteButton, status
 local limitChips, kindChips = {}, {}
-local sliceBar, addArea
+local sliceBar, showRow, addArea, shareButton
+local showChips = {}
 local cardPool = UI.CreatePool()
 local choicePool = UI.CreatePool()
 local selectedID, selectedSlice
@@ -26,7 +27,7 @@ local capturing, dragging, deleteArmed
 local notice -- { text, r, g, b }: something to say until another ring is picked
 local Render
 
-local KIND_ORDER = { "spell", "item", "mount", "toy", "macro", "macrotext", "marker", "nrakit" }
+local KIND_ORDER = { "spell", "item", "mount", "toy", "macro", "macrotext", "marker", "ring", "nrakit" }
 local TEXT_HINTS = {
 	spell = "A spell you know",
 	item = "An item",
@@ -268,7 +269,7 @@ radial.FromCursor = FromCursor
 -- A slice from the form or the cursor: it takes the selected slice's place, or goes on the end.
 local function Put(slice)
 	local ring = Selected()
-	if not ring or not slice then
+	if not ring or not slice or (slice.kind == "ring" and slice.id == ring.id) then
 		return
 	end
 	if selectedSlice and ring.slices[selectedSlice] then
@@ -520,8 +521,9 @@ local function RenderAddArea(ring)
 	addArea.button:SetPoint("LEFT", kind == "macrotext" and addArea.label or addArea.box, "RIGHT", 6, 0)
 	addArea.button:SetEnabled(#ring.slices < radial.MAX_SLICES or slice ~= nil)
 	addArea.suggestions:Hide()
-	-- Markers and NraKit's windows: one click each.
+	-- Markers, rings and NraKit's windows: one click each.
 	choicePool:ReleaseAll()
+	addArea.none:Hide()
 	if typed then
 		return
 	end
@@ -530,6 +532,13 @@ local function RenderAddArea(ring)
 		for _, id in ipairs({ 8, 7, 6, 5, 4, 3, 2, 1, 0 }) do
 			table.insert(choices, { kind = "marker", id = id })
 		end
+	elseif kind == "ring" then
+		for _, other in ipairs(radial.Rings()) do
+			if other ~= ring then
+				table.insert(choices, { kind = "ring", id = other.id })
+			end
+		end
+		addArea.none:SetShown(#choices == 0)
 	else
 		for _, action in ipairs(radial.Actions()) do
 			table.insert(choices, { kind = "nrakit", id = action.key })
@@ -573,6 +582,27 @@ local function RenderSliceBar(ring)
 	local info = radial.KINDS[slice.kind]
 	sliceBar.kind:SetText(info and info.label or "")
 	UI.SetChipChecked(sliceBar.quick, ring.quick == selectedSlice)
+end
+
+-- Show Only for the picked slice: chips (one of each pair), or OPie's own condition.
+local function RenderShowRow(ring)
+	local slice = selectedSlice and ring.slices[selectedSlice]
+	showRow:SetShown(slice ~= nil)
+	if not slice then
+		return
+	end
+	local opie = type(slice.showText) == "string" and slice.showText ~= ""
+	showRow.opie:SetShown(opie)
+	showRow.clear:SetShown(opie)
+	for _, chip in ipairs(showChips) do
+		chip:SetShown(not opie)
+		if not opie then
+			UI.SetChipChecked(chip, type(slice.show) == "table" and slice.show[chip.group] == chip.value)
+		end
+	end
+	if opie then
+		showRow.opie:SetText("OPie's condition: " .. slice.showText)
+	end
 end
 
 local function RenderRing()
@@ -620,6 +650,7 @@ local function RenderRing()
 	view:SetSelected(selectedSlice)
 	preview.emptyText:SetShown(#ring.slices == 0)
 	RenderSliceBar(ring)
+	RenderShowRow(ring)
 	RenderAddArea(ring)
 end
 
@@ -705,10 +736,7 @@ local function CreateWindow()
 		else
 			local text = ("Copied %d |4ring:rings; from OPie: %s."):format(#report.rings, table.concat(report.rings, ", "))
 			if #report.skipped > 0 then
-				text = text .. " Left out (rings in rings and OPie's own kinds): " .. table.concat(report.skipped, ", ") .. "."
-			end
-			if report.conditions > 0 then
-				text = text .. (" %d |4slice:slices; lost OPie's show-when condition."):format(report.conditions)
+				text = text .. " Left out (OPie's own kinds, and rings OPie made): " .. table.concat(report.skipped, ", ") .. "."
 			end
 			text = text .. " Unbind them in OPie (or turn it off) so the keys are NraKit's."
 			print("|cffff9933NraKit|r " .. text)
@@ -803,6 +831,19 @@ local function CreateWindow()
 		radial.DeleteRing(ring.id)
 	end)
 
+	shareButton = UI.CreateFlatButton(right, "Share in Chat", 24)
+	shareButton:SetPoint("RIGHT", deleteButton, "LEFT", -6, 0)
+	shareButton:SetScript("OnClick", function()
+		local ring = Selected()
+		if ring and ns.radialShare then
+			ns.radialShare.Link(ring)
+		end
+	end)
+	shareButton:SetScript("OnEnter", function(self)
+		UI.ShowTooltip(self, "Share in Chat", "Puts a link to this ring in your chat box. Others with NraKit click it to see the ring and add it (the rings inside it come too). Its key and who gets it stay yours.")
+	end)
+	shareButton:SetScript("OnLeave", GameTooltip_Hide)
+
 	right.forLabel = MakeLabel(right, "For", "GameFontNormalSmall")
 	right.forLabel:SetPoint("TOPLEFT", PAD + 2, -PAD - 40)
 	right.forLabel:SetTextColor(unpack(UI.TEXT_DIM))
@@ -873,7 +914,14 @@ local function CreateWindow()
 			local name = radial.Describe(data)
 			local info = radial.KINDS[data.kind]
 			local text = (info and info.label or "") .. (ring.quick == index and ", the quick slice" or "")
-				.. "\nClick to change it, drag it round to move it."
+			if data.kind == "ring" then
+				text = text .. "\nLet go on it to open that ring, then click one of its slices."
+			end
+			local only = radial.ConditionWords(data)
+			if only then
+				text = text .. "\nShows only: " .. only
+			end
+			text = text .. "\nClick to change it, drag it round to move it."
 			UI.ShowTooltip(slice, name, text)
 		end,
 		onLeave = GameTooltip_Hide,
@@ -939,9 +987,60 @@ local function CreateWindow()
 	end)
 	sliceBar.quick:SetScript("OnLeave", GameTooltip_Hide)
 
+	-- Show Only: two rows of chips, one of each pair (click it again for either).
+	showRow = CreateFrame("Frame", nil, right)
+	showRow:SetPoint("TOPLEFT", sliceBar, "BOTTOMLEFT", 0, -6)
+	showRow:SetPoint("RIGHT", -PAD, 0)
+	showRow:SetHeight(50)
+	local showLabel = MakeLabel(showRow, "Show Only", "GameFontNormalSmall")
+	showLabel:SetPoint("TOPLEFT", 2, -5)
+	showLabel:SetTextColor(unpack(UI.TEXT_DIM))
+	showLabel:SetWidth(70)
+	local column, rowAnchor = 0, nil
+	for groupIndex, group in ipairs(radial.CONDITIONS) do
+		for _, choice in ipairs({ group[1], group[2] }) do
+			local chip = UI.CreateFlatButton(showRow, choice[2], 22)
+			chip.group, chip.value = group.key, choice[1]
+			chip:SetScript("OnClick", function(self)
+				local ring = Selected()
+				local slice = ring and selectedSlice and ring.slices[selectedSlice]
+				if not slice then
+					return
+				end
+				slice.show = type(slice.show) == "table" and slice.show or {}
+				slice.show[self.group] = slice.show[self.group] ~= self.value and self.value or nil
+				if not next(slice.show) then
+					slice.show = nil
+				end
+				radial.Changed()
+			end)
+			UI.SetChipChecked(chip, false)
+			if column == 0 then
+				chip:SetPoint("TOPLEFT", 74, groupIndex <= 2 and 0 or -26)
+			else
+				chip:SetPoint("LEFT", rowAnchor, "RIGHT", 4, 0)
+			end
+			rowAnchor = chip
+			column = (column + 1) % 4
+			table.insert(showChips, chip)
+		end
+	end
+	showRow.opie = MakeLabel(showRow, "", "GameFontHighlightSmall")
+	showRow.opie:SetPoint("TOPLEFT", 74, -5)
+	showRow.clear = UI.CreateFlatButton(showRow, "Remove Condition", 22)
+	showRow.clear:SetPoint("LEFT", showRow.opie, "RIGHT", 8, 0)
+	showRow.clear:SetScript("OnClick", function()
+		local ring = Selected()
+		local slice = ring and selectedSlice and ring.slices[selectedSlice]
+		if slice then
+			slice.showText = nil
+			radial.Changed()
+		end
+	end)
+
 	-- Add a Slice (Change This Slice while one is picked).
 	addArea = CreateFrame("Frame", nil, right)
-	addArea:SetPoint("TOPLEFT", sliceBar, "BOTTOMLEFT", 0, -10)
+	addArea:SetPoint("TOPLEFT", showRow, "BOTTOMLEFT", 0, -6)
 	addArea:SetPoint("BOTTOMRIGHT", -PAD, PAD)
 	addArea.title = MakeLabel(addArea, "Add a Slice", "GameFontNormal")
 	addArea.title:SetPoint("TOPLEFT", 2, 0)
@@ -983,6 +1082,8 @@ local function CreateWindow()
 	addArea.button:SetWidth(80)
 	addArea.button:SetSelected(true)
 	addArea.button:SetScript("OnClick", AddFromForm)
+	addArea.none = MakeLabel(addArea, "Make another ring first: then it can go on this one.", "GameFontDisableSmall")
+	addArea.none:SetPoint("TOPLEFT", addArea.kindRow, "BOTTOMLEFT", 2, -12)
 	addArea.error = MakeLabel(addArea, "", "GameFontNormalSmall")
 	addArea.error:SetTextColor(1, 0.3, 0.3)
 	addArea.error:SetPoint("TOPLEFT", addArea.box, "BOTTOMLEFT", 2, -6)

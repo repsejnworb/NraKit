@@ -84,9 +84,24 @@ return {
 				rawset(self, "escape", nil)
 			end)
 		end
+		-- Macro conditionals: what's true now ("[combat]" -> "" when in combat, else nil).
+		local now = {}
+		SecureCmdOptionParse = function(condition)
+			for clause in condition:gmatch("%[([^%]]*)%]") do
+				local all = true
+				for part in clause:gmatch("[^,]+") do
+					all = all and now[part] == true
+				end
+				if all then
+					return ""
+				end
+			end
+		end
 		local env = { newtable = function()
 			return {}
-		end, math = math }
+		end, math = math, SecureCmdOptionParse = function(condition)
+			return SecureCmdOptionParse(condition)
+		end }
 		local function Run(body, self, ...)
 			local chunk = assert(loadstring("local self, button, down = ...\n" .. body))
 			setfenv(chunk, env)
@@ -129,7 +144,7 @@ return {
 			t.equal(ring.quick, 9, "Clear Marker is the quick slice")
 			t.equal(radial.Describe(ring.slices[9]), "Clear Marker", "named")
 			t.equal(ring.key, nil, "no key: nothing taken from your bindings")
-			t.equal(#radial.active, 0, "so not in use")
+			t.equal(next(bindings), nil, "so no key in use")
 		end)
 
 		t.test("the slice under the mouse: the first at the top, then clockwise", function()
@@ -145,7 +160,6 @@ return {
 		t.test("with a key, its key opens it: flick and let go to use a slice", function()
 			radial.SetKey(markers, "ALT-R")
 			t.equal(bindings["ALT-R"], "NraKitRing1", "Alt-R clicks the ring's button")
-			t.equal(#radial.active, 1, "in use")
 			local used = UseRing("ALT-R", 0, 100)
 			t.equal(used and used.type, "raidtarget", "a marker")
 			t.equal(used.marker, 8, "up: the skull")
@@ -261,6 +275,58 @@ return {
 			t.ok(opened, "opens the window")
 			tab.open = realOpen
 			radial.DeleteRing(ring.id)
+		end)
+
+		t.test("a ring inside a ring: let go on it and that ring opens in its place, to click", function()
+			local inner = radial.NewRing("Portals")
+			radial.AddSlice(inner, { kind = "spell", id = 1953 })
+			radial.AddSlice(inner, { kind = "spell", id = 122 })
+			local outer = radial.NewRing("Travel")
+			radial.AddSlice(outer, { kind = "ring", id = inner.id })
+			radial.AddSlice(outer, { kind = "spell", id = 116 })
+			radial.SetKey(outer, "J")
+			t.equal(radial.Describe(outer.slices[1]), "Portals", "named after the ring")
+			t.equal(UseRing("J", 0, 100), nil, "letting go on it uses nothing")
+			t.ok(anchor:IsShown() and catcher:IsShown(), "the ring stays open, to click")
+			t.equal(radial.active[anchor:GetAttribute("nrakit-ring")], inner, "now showing Portals")
+			t.equal(radial.display.ring, inner, "and so does the look")
+			t.equal(UseRing("J", 0, 100), nil, "Travel's key again closes it")
+			t.ok(not anchor:IsShown() and not catcher:IsShown(), "closed")
+			UseRing("J", 0, 100)
+			local used = Click(100, 0)
+			t.equal(used and used.spell, "Frost Nova", "its second slice, to the right")
+			t.ok(not anchor:IsShown(), "closed")
+			t.equal(UseRing("J", 0, -100).spell, "Frostbolt", "the outer ring's own slices still work")
+			radial.DeleteRing(inner.id)
+			t.equal(#outer.slices, 1, "deleting Portals takes its slice out of Travel")
+			t.equal(outer.slices[1].id, 116, "Frostbolt left")
+			radial.DeleteRing(outer.id)
+		end)
+
+		t.test("Show Only: a slice shows only when its conditions fit, checked as the ring opens", function()
+			local ring = radial.NewRing("Fight")
+			radial.AddSlice(ring, { kind = "spell", id = 116, show = { combat = "combat" } })
+			radial.AddSlice(ring, { kind = "spell", id = 1953 })
+			radial.AddSlice(ring, { kind = "spell", id = 122, show = { combat = "nocombat", group = "nogroup" } })
+			radial.SetQuick(ring, 1)
+			radial.SetKey(ring, "K")
+			t.equal(radial.ConditionText(ring.slices[3]), "[nocombat,nogroup]", "as a macro conditional")
+			t.equal(radial.ConditionWords(ring.slices[3]), "out of combat, solo", "in words")
+			now = { nocombat = true, nogroup = true }
+			t.equal(UseRing("K", 0, 100).spell, "Blink", "out of combat: Blink and Frost Nova, Blink on top")
+			t.equal(UseRing("K", 0, -100).spell, "Frost Nova", "Frost Nova below")
+			t.equal(anchor:GetAttribute("nrakit-visible"), "2,3,", "the look is told which show")
+			t.equal(#radial.display.order, 2, "and draws two")
+			t.equal(UseRing("K", 0, 0), nil, "the quick slice (Frostbolt) doesn't show: nothing")
+			now = { combat = true, nogroup = true }
+			t.equal(UseRing("K", 0, 100).spell, "Frostbolt", "in combat: Frostbolt on top")
+			t.equal(UseRing("K", 0, 0).spell, "Frostbolt", "and it's the quick slice")
+			ring.slices[2].showText = "[group]"
+			radial.Changed()
+			t.equal(UseRing("K", 0, -100).spell, "Frostbolt", "an OPie condition counts too: only Frostbolt, every way")
+			t.equal(anchor:GetAttribute("nrakit-visible"), "1,", "alone")
+			radial.DeleteRing(ring.id)
+			now = {}
 		end)
 
 		t.test("turned off: no ring keys", function()
@@ -403,7 +469,7 @@ return {
 			t.equal(mine.slices[3].text, "/cast [mod] Frost Nova; Frostbolt", "OPie's spell tokens written out")
 			t.equal(mine.slices[3].label, "Nova", "its caption")
 			t.equal(report.skipped[1], "My Spells: 1", "says what was left out")
-			t.equal(report.conditions, 1, "and which lost a condition")
+			t.equal(mine.slices[4].showText, "[combat]", "its show-when condition kept")
 			local taken = radial.Rings()[count + 2]
 			t.equal(taken.key, nil, "Alt-R is Target Markers': no key")
 			t.equal(report.noKey[1], "Taken Key", "said")

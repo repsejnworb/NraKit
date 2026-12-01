@@ -230,14 +230,20 @@ mouse toward a slice and **let go** to use it. Works in combat.
   it, **drag** a slice round to move it, click one to change it, make it the quick slice or remove it.
   Or pick a kind and type a name, with **suggestions as you type**. Raid markers and **NraKit's own
   windows** (Farm Goals, Notifications...) are one click each, and **Macro Text** takes any macro line.
+- **Rings inside rings:** put one of your rings on another. Let go on it and that ring opens in its
+  place, to click one of its slices.
+- **Show Only:** a slice can show only in or out of combat, in a group or solo, mounted or not,
+  indoors or outdoors. It's checked each time the ring opens; the others close up round the gap.
+- **Share in Chat** puts a link to the ring in your chat box. Others with NraKit click it to see the
+  ring (and every slice, macros in full) and add it, with the rings inside it. Your key stays yours.
 - A ring can be for **everyone**, **one class** or **one character**. Its key can have Alt, Ctrl or
   Shift, or be a mouse button (4, 5 or the middle one); NraKit says when it replaces one of the game's
   bindings.
 - Spells cast your **highest rank**. Cooldowns sweep round each slice (in combat the game hides the
   times, so slices on cooldown are greyed out instead), and items show how many you carry.
 - **Import from OPie** (with OPie loaded) copies the rings you made there: spells, items, mounts,
-  toys, macros, macro text and raid markers. Rings inside rings and OPie's own special slices are left
-  out (it says which). Unbind them in OPie so the keys are NraKit's.
+  toys, macros, macro text, raid markers, rings inside rings and their show-when conditions. OPie's
+  own special slices are left out (it says which). Unbind them in OPie so the keys are NraKit's.
 - Settings: open at the mouse or in the middle of the screen, keep open after a tap, size and
   cooldown numbers. `/nra preview rings` shows one in the middle of the screen.
 
