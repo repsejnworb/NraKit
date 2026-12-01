@@ -28,7 +28,8 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   click through windows (`wow.click("Create goal")`, `wow.type`, `wow.tick`, `wow.fire(event, ...)`) and assert on
   saved data. Add tests for new logic and windows, and a regression test for each bug found. The stand-in only
   catches Lua errors and logic; looks and real API behaviour still need the user in game (they paste
-  errors/screenshots). Unknown WoW functions do nothing there: give the stand-in real data where a test depends on it.
+  errors/screenshots). Unknown WoW functions do nothing there: give the stand-in real data where a test depends on it. That
+  also hides a local used above its `local` line (a nil global in game); `tests/locals_before_use_test.lua` catches those.
   Ask them to run `/console scriptErrors 1` when testing. Chat `/run` lines are cut off at 255 characters, so split long diagnostics.
 
 ## Target client

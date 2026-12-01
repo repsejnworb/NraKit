@@ -22,6 +22,10 @@ local CHANNELS = {
 	{ key = "channels", label = "Channels", tip = "Trade, General, LookingForGroup and the other numbered channels.", events = { "CHANNEL" } },
 	{ key = "system", label = "System", tip = "The game's own yellow lines, like a friend coming online. They have no sender.", events = { "SYSTEM" } },
 }
+local function IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value)
+end
+
 -- How the heading says it: "Private Thorsen says", "Bob in Guild". Emotes already name who.
 local HOW = {
 	SAY = "says", MONSTER_SAY = "says", YELL = "yells", MONSTER_YELL = "yells",
@@ -71,10 +75,6 @@ local function ChatColor(chatType, channelNumber)
 	if info and info.r then
 		return { info.r, info.g, info.b }
 	end
-end
-
-local function IsSecret(value)
-	return issecretvalue ~= nil and issecretvalue(value)
 end
 
 -- The message as it reads: colour codes and link markup taken out, spaces squeezed.
