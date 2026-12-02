@@ -322,9 +322,9 @@ Fleet, ...").
 The game's quest tracker in a **useful order**, instead of the order you picked the quests up in,
 from the top:
 
-1. **What you're doing now:** loot a quest item, kill a quest mob, use a quest item or finish a quest,
-   and it's first. Quests you progressed in the last **10 minutes** stay up there, the latest first
-   (**Stay on top for**: up to 30 minutes, or only the latest).
+1. **What you're doing now:** accept a quest, loot a quest item, kill a quest mob, use a quest item or
+   finish a quest, and it's first. Quests you accepted or progressed in the last **10 minutes** stay up
+   there, the latest first (**Stay on top for**: up to 30 minutes, or only the latest).
 2. **What you can hand in here:** finished quests whose turn-in is in the zone you're in, the nearest
    first.
 3. **The rest you're working on**, in their order.

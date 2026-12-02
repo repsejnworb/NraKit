@@ -181,6 +181,28 @@ return {
 			t.equal(Order(), "1,2,3,4,6", "later: down with the other hand-ins for elsewhere")
 		end)
 
+		t.test("a quest you accept goes to the top, above the hand-ins and what you were doing", function()
+			finished[2], turnIn[2] = true, 1429 -- a hand-in here
+			Settle()
+			Progress(3, 5)
+			t.equal(Order(), "3,2,1,4,6", "doing 3, then the hand-in here")
+			wow.advance(5)
+			watched = { 7, 3, 2, 1, 4, 6 } -- the game tracks it, at the top
+			table.insert(log, 7)
+			objectives[7] = { 0 }
+			wow.fire("QUEST_ACCEPTED", 7)
+			wow.fire("QUEST_LOG_UPDATE")
+			RunTimers()
+			t.equal(Order(), "7,3,2,1,4,6", "stays on top")
+			Forget()
+			t.equal(Order(), "2,7,3,1,4,6", "later: among the rest, under the hand-in here")
+			finished[2] = nil
+			C_QuestLog.RemoveQuestWatch(7)
+			table.remove(log)
+			Settle()
+			watched = { 1, 2, 3, 4, 6 }
+		end)
+
 		t.test("a quest not tracked: left alone, or tracked (on top) with Track a Quest When You Progress It", function()
 			Progress(5, 1)
 			t.equal(Order(), "1,2,3,4,6", "not tracked: nothing")

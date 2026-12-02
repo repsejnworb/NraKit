@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- Quest Tracker Order: the default quest tracker in a useful order, in four tiers:
---   1. Doing now: quests you made progress on recently (looted, killed, used; the setting's
---      minutes, or only the latest), latest first.
+--   1. Doing now: quests you accepted or made progress on recently (looted, killed, used; the
+--      setting's minutes, or only the latest), latest first.
 --   2. Hand in here: finished quests whose turn-in is in the zone you're in, nearest first.
 --   3. The rest you're working on, as they were (or by distance, when entering a zone).
 --   4. Finished elsewhere, at the bottom: still tracked (a reminder to go there), out of the
@@ -35,8 +35,8 @@ local module = {
 	options = {
 		{
 			key = "questOrderLatestFirst",
-			name = "Quests you progress go to the top",
-			description = "Loot an item, kill a mob or use an item for a quest (or finish one), and it's first in the tracker, above everything else.",
+			name = "Quests you accept or progress go to the top",
+			description = "Accept a quest, or loot an item, kill a mob or use an item for one (or finish it), and it's first in the tracker, above everything else.",
 			default = true,
 		},
 		{
@@ -44,7 +44,7 @@ local module = {
 			parent = "questOrderLatestFirst",
 			type = "number",
 			name = "Stay on top for",
-			description = "How long a quest you progressed stays in the top group; after that it takes its place among the others. Only the latest: just the one you progressed last.",
+			description = "How long a quest you accepted or progressed stays in the top group; after that it takes its place among the others. Only the latest: just the last one.",
 			default = 10, min = 0, max = 30, step = 1,
 			format = function(value)
 				return value == 0 and "Only the latest" or ("%d min"):format(value)
@@ -356,7 +356,16 @@ local function Soon(delay)
 end
 
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event)
+events:SetScript("OnEvent", function(_, event, questID)
+	if event == "QUEST_ACCEPTED" then
+		-- Just accepted: what you're about to do (if it's tracked, at the next look).
+		if questID then
+			recent[questID] = GetTime()
+			ns:Debug("questorder", "accepted: %s", Title(questID))
+		end
+		Soon()
+		return
+	end
 	if event == "ZONE_CHANGED_NEW_AREA" then
 		-- Another zone: its hand-ins come up, the last zone's go down (and by distance, if on).
 		sortByDistance = true
@@ -368,7 +377,7 @@ events:SetScript("OnEvent", function(_, event)
 end)
 
 local function Toggled(on)
-	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "ZONE_CHANGED_NEW_AREA" }) do
+	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED", "ZONE_CHANGED_NEW_AREA" }) do
 		if on then
 			events:RegisterEvent(event)
 		else
