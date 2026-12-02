@@ -67,8 +67,8 @@ return {
 			wow.fire("QUEST_LOG_UPDATE")
 			RunTimers()
 		end
-		local function Now()
-			local doing = progress.Tiers(log, { minutes = 10 })
+		local function Now(order)
+			local doing = progress.Tiers(log, { minutes = 10, order = order })
 			return table.concat(doing, ",")
 		end
 		local function Forget()
@@ -92,6 +92,39 @@ return {
 			t.equal(Now(), "4,2", "a look without progress changes nothing")
 			Forget()
 			t.equal(Now(), "", "later: no longer")
+		end)
+
+		t.test("As They Joined: two quests done together keep their places; one that left Now joins on top", function()
+			objectives[2][1] = objectives[2][1] + 1
+			Update()
+			wow.advance(5)
+			objectives[4][1] = objectives[4][1] + 1
+			Update()
+			t.equal(Now(), "4,2", "4 joined last: on top")
+			for round = 1, 3 do
+				wow.advance(5)
+				objectives[2][1] = objectives[2][1] + 1
+				Update()
+				t.equal(Now(), "4,2", "2 progressed (" .. round .. "): no swap")
+				t.equal(Now("latest"), "2,4", "(Latest First: 2 on top)")
+				wow.advance(5)
+				objectives[4][1] = objectives[4][1] + 1
+				Update()
+				t.equal(Now(), "4,2", "4 progressed: no swap")
+			end
+			-- Over a reload: kept, joining times too.
+			local joined = NraKitDB.questOrderJoined[ns:PlayerName()]
+			t.ok(joined[2] and joined[4] and joined[4] >= joined[2], "joining times kept")
+			-- 2 gone from Now for a while, then back: on top.
+			wow.advance(11 * 60)
+			objectives[2][1] = objectives[2][1] + 1
+			Update()
+			t.equal(Now(), "2", "4 timed out; 2 back")
+			wow.advance(5)
+			objectives[4][1] = objectives[4][1] + 1
+			Update()
+			t.equal(Now(), "4,2", "4 back: it joins on top")
+			Forget()
 		end)
 
 		t.test("a quest with nothing to count (talk to, explore) finishing counts as progress", function()
@@ -154,7 +187,8 @@ return {
 			wow.advance(5)
 			wow.fire("PARTY_KILL", "Player-1-1", target.guid)
 			RunTimers()
-			t.equal(Now(), "3,1", "killing it (no drop): up again")
+			t.equal(Now("latest"), "3,1", "killing it (no drop): up again (Latest First)")
+			t.equal(Now(), "1,3", "As They Joined: each keeps its place")
 			-- A finished quest doesn't come up for its mobs; a secret GUID is skipped.
 			Forget()
 			finished[3] = true

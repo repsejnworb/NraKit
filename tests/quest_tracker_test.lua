@@ -990,6 +990,53 @@ return {
 			Update()
 		end)
 
+		t.test("Now: two quests done together keep their places; the one that progressed flashes", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			objectives[3] = { { 0, 2, "Thing" } }
+			wow.advance(31 * 60)
+			Update()
+			local list = tracker.frame
+			list.presence = 0
+			local saved1, saved2 = objectives[1][1][1], objectives[2][1][1]
+			local function Progress(questID)
+				wow.advance(5)
+				objectives[questID][1][1] = objectives[questID][1][1] + 1
+				Update()
+			end
+			Progress(1)
+			Progress(2)
+			t.ok(Titles():find("^Now,2,1,"), "2 joined last: on top: " .. Titles())
+			Progress(1)
+			t.ok(Titles():find("^Now,2,1,"), "1 progressed: it stays where it is: " .. Titles())
+			list.scripts.OnUpdate(list, 0.01)
+			local row = Row(1)
+			t.ok(row.flash:GetAlpha() > 0, "and flashes")
+			t.equal(Row(2).flash:GetAlpha(), 0, "the other doesn't")
+			wow.advance(1.5)
+			list.scripts.OnUpdate(list, 0.01)
+			t.equal(Row(1).flash:GetAlpha(), 0, "a moment later: done")
+			-- Latest First: as before.
+			ns:SetSetting("questTrackerNowOrder", "latest")
+			t.ok(Titles():find("^Now,1,2,"), "Latest First: " .. Titles())
+			ns:SetSetting("questTrackerNowOrder", "joined")
+			-- The mouse over the list: Now stays as it is; a quest joins when it leaves.
+			rawset(list, "IsMouseNear", function()
+				return true
+			end)
+			list.scripts.OnUpdate(list, 0.2)
+			Progress(3)
+			t.ok(Titles():find("^Now,2,1,"), "pointing at the list: nothing moves: " .. Titles())
+			rawset(list, "IsMouseNear", nil)
+			wow.advance(2)
+			list.scripts.OnUpdate(list, 1)
+			Update()
+			t.ok(Titles():find("^Now,3,2,1"), "after: 3 joins on top: " .. Titles())
+			objectives[1][1][1], objectives[2][1][1] = saved1, saved2
+			objectives[3] = {}
+			wow.advance(31 * 60)
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

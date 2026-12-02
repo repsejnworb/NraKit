@@ -336,6 +336,10 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   you hand in here), **Done** (finished quests for other zones), **Quests**, each with a small title
   you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
   (by zone, always on top, or where they are) and the This Zone part are settings.
+- **Now stays steady**: a quest keeps its place in Now while you work on it, so two quests done
+  together don't swap at every kill; the one that just progressed **flashes** gold instead. A quest
+  that joins Now (or comes back after a while) goes on top. Nothing moves while the mouse is over the
+  list. **Order in Now** can be Latest First instead (the latest progress on top).
 - **Your order of sections**: drag them into place in the settings (or use their arrows; Reset
   Order puts them back), or right-click a section's title for Move Up / Move Down.
 - **Section sizes**: in the settings, a slider per section, **1 to 20 rows or All**, and one choice

@@ -20,38 +20,59 @@ local SETTLE = 0.3 -- a burst of quest log updates (a kill that counts twice) is
 local ZONE_DELAY = 1 -- after entering a zone (the map and distances are known by then)
 
 local recent = {} -- [questID] = GetTime() of its last progress
+local joined = {} -- [questID] = GetTime() it joined Now (more progress keeps it there, in its place)
+local window = 10 * 60 -- how long a quest stays in Now after its last progress (progress.Tiers)
 
 -- Kept over a reload or logout, per character: as real time (the game's clock, GetTime, starts
--- again with the client). NraKitDB.questOrderRecent[character][questID] = time().
+-- again with the client). NraKitDB.questOrderRecent[character][questID] = time() of its last
+-- progress, NraKitDB.questOrderJoined[character][questID] = time() it joined Now.
 local KEEP_SAVED = 24 * 60 * 60
 
-local function Saved()
-	NraKitDB.questOrderRecent = NraKitDB.questOrderRecent or {}
+local function Saved(key)
+	key = key or "questOrderRecent"
+	NraKitDB[key] = NraKitDB[key] or {}
 	local name = ns:PlayerName()
-	NraKitDB.questOrderRecent[name] = NraKitDB.questOrderRecent[name] or {}
-	return NraKitDB.questOrderRecent[name]
+	NraKitDB[key][name] = NraKitDB[key][name] or {}
+	return NraKitDB[key][name]
 end
 
--- A quest you're doing now (accepted, progressed, fought for): its time, kept.
+local function RealTime(at)
+	return math.floor(time() - (GetTime() - at) + 0.5)
+end
+
+-- A quest you're doing now (accepted, progressed, fought for): its time, kept. One not in Now
+-- (or gone from it) joins it now.
 local function Mark(questID, at)
 	at = at or GetTime()
+	if not recent[questID] or not joined[questID] or at - recent[questID] > window then
+		joined[questID] = at
+		Saved("questOrderJoined")[questID] = RealTime(at)
+	end
 	recent[questID] = at
-	Saved()[questID] = math.floor(time() - (GetTime() - at) + 0.5)
+	Saved()[questID] = RealTime(at)
 end
 
 local function Forget(questID)
-	recent[questID] = nil
+	recent[questID], joined[questID] = nil, nil
 	Saved()[questID] = nil
+	Saved("questOrderJoined")[questID] = nil
 end
 
--- What was kept, back into the game's clock (once, when following starts).
+-- What was kept, back into the game's clock (once, when following starts). Kept from before
+-- there was a joining time: joined at its last progress.
 local function LoadSaved()
-	local saved, now = Saved(), time()
+	local saved, savedJoined, now = Saved(), Saved("questOrderJoined"), time()
 	for questID, at in pairs(saved) do
 		if now - at > KEEP_SAVED then
-			saved[questID] = nil
+			saved[questID], savedJoined[questID] = nil, nil
 		else
 			recent[questID] = math.max(recent[questID] or -math.huge, GetTime() - (now - at))
+			joined[questID] = joined[questID] or GetTime() - (now - (savedJoined[questID] or at))
+		end
+	end
+	for questID in pairs(savedJoined) do
+		if not saved[questID] then
+			savedJoined[questID] = nil
 		end
 	end
 end
@@ -116,17 +137,23 @@ end
 -- The tiers
 ------------------------------------------------------------------------------
 
--- The quests in the top group: accepted or progressed within `minutes` (0: only the latest),
--- latest first.
-local function DoingNow(minutes)
+-- The quests in the top group: accepted or progressed within `minutes` (0: only the latest).
+-- order "joined": the last to join first, each keeping its place while you work on it (two
+-- quests done together don't swap at every kill); "latest": the latest progress first.
+local function DoingNow(minutes, order)
 	local list = {}
 	for questID, at in pairs(recent) do
 		if minutes == 0 or GetTime() - at <= minutes * 60 then
 			table.insert(list, questID)
 		end
 	end
+	local by = (order == "latest" or minutes == 0) and recent or joined
 	table.sort(list, function(a, b)
-		return recent[a] > recent[b]
+		local atA, atB = by[a] or recent[a], by[b] or recent[b]
+		if atA ~= atB then
+			return atA > atB
+		end
+		return a < b
 	end)
 	if minutes == 0 then
 		list = { list[1] }
@@ -134,9 +161,10 @@ local function DoingNow(minutes)
 	return list
 end
 
--- `quests` in tiers: doing (now, latest first), here (finished, handed in here, nearest
--- first), rest, elsewhere (finished, handed in elsewhere), with opts = { minutes, finished
--- ("here", "always": all finished ones in here, "none": left in the rest) }.
+-- `quests` in tiers: doing (now), here (finished, handed in here, nearest first), rest,
+-- elsewhere (finished, handed in elsewhere), with opts = { minutes, order (DoingNow), finished
+-- ("here", "always": all finished ones in here, "none": left in the rest), now (a list: Now
+-- as it was, kept while the mouse is over the tracker) }.
 function progress.Tiers(quests, opts)
 	local list, position, distance = {}, {}, {}
 	for index, questID in ipairs(quests) do
@@ -152,7 +180,10 @@ function progress.Tiers(quests, opts)
 	end
 	local finished = opts.finished or "here"
 	local doing, here, rest, elsewhere, placed = {}, {}, {}, {}, {}
-	for _, questID in ipairs(DoingNow(opts.minutes or 10)) do
+	if opts.minutes and opts.minutes > 0 then
+		window = opts.minutes * 60
+	end
+	for _, questID in ipairs(opts.now or DoingNow(opts.minutes or 10, opts.order)) do
 		if position[questID] then
 			table.insert(doing, questID)
 			placed[questID] = true

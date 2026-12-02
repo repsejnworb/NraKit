@@ -67,6 +67,14 @@ local module = {
 			end,
 		},
 		{
+			key = "questTrackerNowOrder",
+			type = "choice",
+			name = "Order in Now",
+			description = "As They Joined: a quest keeps its place in Now while you work on it (two quests done together don't swap at every kill); the one that just progressed flashes instead. Latest First: the latest progress on top.",
+			default = "joined",
+			choices = { { "joined", "As They Joined" }, { "latest", "Latest First" } },
+		},
+		{
 			key = "questTrackerFinished",
 			type = "choice",
 			name = "Finished quests",
@@ -337,6 +345,9 @@ end
 local EXPANDED = { now = { now = true, zone = true, all = true }, zone = { zone = true, all = true } }
 local NEAR = { now = true, zone = true, ready = true }
 local routeNumbers = {} -- [questID] = its number on the route through this zone (Number the Route)
+local lastNow -- Now as it was shown: kept while the mouse is over the list (nothing moves as you aim)
+local flashAt = {} -- [questID] = when it progressed: its row flashes (Order in Now: it doesn't move)
+local FLASH = 1.2
 
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
 -- sub-zone, when its map is one), else nothing (its "?" says it's done).
@@ -590,10 +601,14 @@ local function SectionLists()
 		routeNumbers = {}
 	else
 		-- Finished quests (nearest first), apart unless they stay where they are.
+		local frozen = frame ~= nil and (frame.presence or 0) > 0
 		local doing, finished, rest = progress.Tiers(watched, {
 			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
+			order = ns:GetValue("questTrackerNowOrder") or "joined",
 			finished = mode == "where" and "none" or "always",
+			now = frozen and lastNow or nil,
 		})
+		lastNow = doing
 		-- By Zone: the ones handed in here (or under this zone in the quest log) are ready to hand
 		-- in; the others are Done.
 		local ready, done = {}, finished
@@ -964,6 +979,11 @@ function CREATE.quest()
 	row.progress = MakeText(row, "GameFontHighlightSmall")
 	row.progress:SetJustifyH("RIGHT")
 	row.progress:SetWidth(PROGRESS_WIDTH)
+	-- Just progressed: a gold glow fading out (tracker.FlashStep).
+	row.flash = row:CreateTexture(nil, "BACKGROUND")
+	row.flash:SetAllPoints()
+	row.flash:SetColorTexture(1, 0.82, 0, 1)
+	row.flash:SetAlpha(0)
 	row.progress:SetPoint("RIGHT", row.distance, "LEFT", 0, 0)
 	row.title = MakeText(row, "GameFontNormal")
 	row.title:SetPoint("LEFT", INDENT, 0)
@@ -1108,6 +1128,8 @@ local function Fill(row, entry)
 		end
 		row.progress:SetText(progress)
 		row.progress:SetWidth(math.max(progressWidth, 0.1))
+		row.flash:SetAlpha(0)
+		row.progress:SetTextColor(1, 1, 1)
 		local room = line - progressWidth
 		tracker.measure:SetText(distance)
 		local distanceWidth = distance ~= "" and math.ceil(tracker.measure:GetStringWidth()) + 6 or 0
@@ -1283,6 +1305,9 @@ local function CreateFrameOnce()
 			SlideStep()
 		end
 		UpdateFocus()
+		if next(flashAt) then
+			tracker.FlashStep()
+		end
 		-- A section's scroll marker: while the mouse is over it.
 		for _, clip in pairs(clips) do
 			local over = clip:IsMouseOver()
@@ -2082,9 +2107,30 @@ end
 -- the list redraws.
 local MAX_WATCHES = type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table"
 	and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25
+-- Rows that just progressed: gold, fading back over FLASH (in combat too: only colours).
+function tracker.FlashStep()
+	local now = GetTime()
+	for _, item in ipairs(rows) do
+		local at = item.entry.kind == "quest" and flashAt[item.entry.id]
+		if at then
+			local mix = math.max(0, 1 - (now - at) / FLASH)
+			item.row.flash:SetAlpha(0.22 * mix)
+			item.row.progress:SetTextColor(1, 1 - 0.18 * mix, 1 - mix)
+		end
+	end
+	for questID, at in pairs(flashAt) do
+		if now - at >= FLASH then
+			flashAt[questID] = nil
+		end
+	end
+end
+
 progress.OnLook(function(progressed)
 	if not Enabled() then
 		return
+	end
+	for _, questID in ipairs(progressed or {}) do
+		flashAt[questID] = GetTime()
 	end
 	if ns:GetOption("questTrackerAutoTrack") then
 		local watched = {}
