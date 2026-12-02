@@ -194,8 +194,8 @@ return {
 			wow.advance(11 * 60)
 			Update()
 			t.equal(titles, "This Zone,Ready to Hand In,1,Done,3,Quests,2", "by zone")
-			t.equal(elsewhere.summary, "|A:common-icon-forwardarrow:10:10|a|cff33dd33Westfall|r", "where it's handed in")
-			t.equal(here.summary, "|cff33dd33Done|r", "here: just done")
+			t.equal(elsewhere.summary, "|A:common-icon-forwardarrow:10:10|a|cffbfbfbfWestfall|r", "where it's handed in")
+			t.equal(here.summary, "", "here: nothing (its ? says it's done)")
 			t.equal(always, "Done,1,3,Quests,2", "always on top")
 			t.equal(where, "This Zone,1,Quests,2,3", "where they are")
 		end)
@@ -214,12 +214,13 @@ return {
 				return #log + 1
 			end
 			finished[2] = true -- no map known
+			finished[3], turnIn[3] = true, 1436 -- under this heading too, but handed in in Westfall
 			Update()
 			wow.advance(11 * 60)
 			Update()
 			Update()
 			local titles = Titles()
-			finished = {}
+			finished, turnIn = {}, {}
 			C_QuestLog.GetInfo = function(index)
 				return { questID = log[index], isHeader = false, level = 10 }
 			end
@@ -230,6 +231,48 @@ return {
 			wow.advance(11 * 60)
 			Update()
 			t.ok(titles:find("Ready to Hand In,2", 1, true), "ready here: " .. titles)
+			t.ok(titles:find("Done,3", 1, true), "a known turn-in elsewhere wins over the heading: " .. titles)
+		end)
+
+		t.test("Done: together by the zone they're handed in, nearest zone first", function()
+			local distances = { [1] = 100, [2] = 200, [3] = 300 }
+			C_QuestLog.GetDistanceSqToQuest = function(questID)
+				return distances[questID] ^ 2
+			end
+			-- 1 and 3 in Westfall, 2 in Duskwood: Westfall's nearest, so 3 joins 1 before 2.
+			finished[1], turnIn[1] = true, 1436
+			finished[2], turnIn[2] = true, 1431
+			finished[3], turnIn[3] = true, 1436
+			Update()
+			wow.advance(11 * 60)
+			Update()
+			Update()
+			local titles = Titles()
+			local _, entry = Row(1)
+			local lines = 0
+			for _, item in ipairs(tracker.rows) do
+				lines = lines + (item.entry.kind == "line" and 1 or 0)
+			end
+			finished, turnIn = {}, {}
+			C_QuestLog.GetDistanceSqToQuest = function()
+				return 400
+			end
+			Update()
+			wow.advance(11 * 60)
+			Update()
+			t.equal(titles, "Done,1,3,2", "by zone")
+			t.equal(lines, 0, "no \"Ready to hand in\" lines: the ? says it")
+			t.ok(entry.summary:find("Westfall", 1, true), "each says where")
+		end)
+
+		t.test("one objective to do once: no \"0/1\" (hover for it)", function()
+			local old = objectives[3]
+			objectives[3] = { { 0, 1, "Speak to the Marshal" } }
+			Update()
+			local _, entry = Row(3)
+			objectives[3] = old
+			Update()
+			t.equal(entry.summary, "", "nothing in its column")
 		end)
 
 		t.test("the round icon makes a quest your waypoint; clicks and the menu", function()
@@ -578,6 +621,15 @@ return {
 			tracker.SetLimit("quests", 3)
 			t.ok(Section("quests").text.text:find("+7", 1, true), "up to 3 rows: the 7 more in its title")
 			t.ok(Clipped(1) and Clipped(10), "its quests scroll on their own")
+			local function Alpha(questID)
+				for _, item in ipairs(tracker.rows) do
+					if item.entry.kind == "quest" and item.entry.id == questID then
+						return item.row:GetAlpha()
+					end
+				end
+			end
+			t.equal(Alpha(1), 1, "the first: as it is")
+			t.ok(Alpha(3) < 1 and Alpha(4) < Alpha(3), "the last in view fades, the cut-off one more: it goes on")
 			t.equal(#tracker.rows, 11, "every quest is still there, to scroll to")
 			-- Fill the rest: as tall as the list's height leaves (120: 3 rows and a bit).
 			tracker.SetLimit("quests", "fill")

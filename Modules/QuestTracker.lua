@@ -119,7 +119,7 @@ ns.questTracker = tracker
 
 local QUEST_HEIGHT = 18
 local LINE_HEIGHT = 14
-local SECTION_HEIGHT = 18
+local SECTION_HEIGHT = 23 -- its title (18) with some room above it
 local HEADER_HEIGHT = 24
 local DIVIDER_HEIGHT = 9
 local INDENT = 24 -- objectives under their quest
@@ -133,6 +133,7 @@ local PROGRESS_WIDTH = 44 -- "13/15+", "Done"
 local DISTANCE_WIDTH = 40 -- "2314y"
 local ITEM_WIDTH = 22 -- the quest item button's column (on a quest that has one)
 local TURN_IN_WIDTH = 110 -- the most a finished quest's turn-in place ("Thousand Needles") takes
+local TURN_IN_MIN = 64 -- and the least, when the title wants the room
 local RIGHT_PAD = 2 -- the rows' right end: in line with the header's arrow (the list's 6 plus this)
 
 local frame -- the list (ListFrame)
@@ -203,6 +204,7 @@ local function Objectives(questID)
 end
 
 -- A quest's progress in a few characters: "3/8" (its first open objective), "Done", "Failed".
+-- More objectives show on hover.
 local function Summary(questID, objectives)
 	if C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID) then
 		return "|cffff4444Failed|r"
@@ -215,11 +217,12 @@ local function Summary(questID, objectives)
 		if not objective.done then
 			open = open + 1
 			if open == 1 and objective.need and objective.need > 1 then
-				return ("%d/%d"):format(objective.have or 0, objective.need) .. (total > 1 and "+" or "")
+				return ("%d/%d"):format(objective.have or 0, objective.need)
 			end
 		end
 	end
-	return total > 0 and ("%d/%d"):format(total - open, total) or ""
+	-- (one objective to do once: "0/1" says nothing; hover for it)
+	return total > 1 and ("%d/%d"):format(total - open, total) or ""
 end
 
 -- The quest item a quest has (its button): { itemID, link, icon }.
@@ -249,8 +252,9 @@ local function QuestsHere()
 		if info and info.isHeader then
 			heading = info.title
 		elseif info and info.questID and info.questID > 0 then
-			underHere[info.questID] = heading ~= nil and heading == zoneName
 			local map = order.QuestMap(info.questID)
+			-- (the log's heading only counts when the game has no map for it)
+			underHere[info.questID] = map == nil and heading ~= nil and heading == zoneName
 			if map then
 				inZone[info.questID] = here ~= nil and order.ZoneOf(map) == here
 			else
@@ -275,16 +279,16 @@ local EXPANDED = { now = { now = true, zone = true, all = true }, zone = { zone 
 local NEAR = { now = true, zone = true, ready = true }
 
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
--- sub-zone, when its map is one), else "Done".
+-- sub-zone, when its map is one), else nothing (its "?" says it's done).
 local function TurnIn(questID, here)
 	local map = order.QuestMap(questID)
 	local zone = map and order.ZoneOf(map)
 	local where = zone ~= here and zone or map ~= zone and map
 	local info = where and C_Map.GetMapInfo(where)
 	if info and type(info.name) == "string" and info.name ~= "" then
-		return TO .. "|cff33dd33" .. info.name .. "|r"
+		return TO .. "|cffbfbfbf" .. info.name .. "|r"
 	end
-	return "|cff33dd33Done|r"
+	return ""
 end
 
 -- A section's title (sub: under another, as Ready to Hand In under This Zone). False when it's
@@ -324,12 +328,35 @@ local function AddRows(entries, key, quests, inZone, here)
 				table.insert(entries, { kind = "line", id = questID .. ":" .. index, text = objective.text, done = objective.done })
 			end
 		end
-		if expanded and finished then
+		-- (a finished quest's "?" says it's done: its completion text only when you expand it)
+		if expanded and finished and DB().expanded[questID] == true then
 			local text = logIndex and GetQuestLogCompletionText and GetQuestLogCompletionText(logIndex)
 			table.insert(entries, { kind = "line", id = questID .. ":done", done = true,
 				text = type(text) == "string" and text ~= "" and text or "Ready to hand in" })
 		end
 	end
+end
+
+-- Finished quests (nearest first) together by the zone they're handed in, the nearest zone
+-- first: a route.
+local function ByTurnInZone(quests)
+	local groups, zones = {}, {}
+	for _, questID in ipairs(quests) do
+		local map = order.QuestMap(questID)
+		local zone = map and order.ZoneOf(map) or 0
+		if not groups[zone] then
+			groups[zone] = {}
+			table.insert(zones, zone)
+		end
+		table.insert(groups[zone], questID)
+	end
+	local list = {}
+	for _, zone in ipairs(zones) do
+		for _, questID in ipairs(groups[zone]) do
+			table.insert(list, questID)
+		end
+	end
+	return list
 end
 
 local function AddQuests(entries, key, quests, inZone, here)
@@ -441,6 +468,7 @@ function tracker.Entries()
 				table.insert((inZone[questID] or underHere[questID]) and ready or done, questID)
 			end
 		end
+		done = ByTurnInZone(done)
 		-- This Zone: the quests whose objectives are where you are.
 		local zone, others = {}, rest
 		if ns:GetOption("questTrackerThisZone") then
@@ -714,6 +742,8 @@ local function MakePOI(parent)
 		-- A finished quest's icon has the turn-in "?" in it.
 		self.icon:SetAtlas("UI-QuestIcon-TurnIn-Normal")
 		self.icon:SetShown(finished == true)
+		-- An empty circle stays in the background: the "?" and your waypoint stand out.
+		self:SetAlpha((finished or selected) and 1 or 0.5)
 	end
 	poi:SetScript("OnClick", function(self)
 		ToggleWaypoint(self.questID)
@@ -730,15 +760,27 @@ local CREATE = {}
 function CREATE.section()
 	local row = CreateFrame("Button", nil, frame.scroll.content)
 	row:SetHeight(SECTION_HEIGHT)
+	-- A dark band fading to the right behind its title: readable on any ground, with or without
+	-- the list's background.
+	row.band = row:CreateTexture(nil, "BACKGROUND")
+	row.band:SetPoint("BOTTOMLEFT")
+	row.band:SetPoint("RIGHT")
+	row.band:SetHeight(SECTION_HEIGHT - 5)
+	row.band:SetColorTexture(1, 1, 1, 1)
+	if CreateColor then
+		row.band:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
+	end
 	row.text = MakeText(row, "GameFontNormalSmall")
-	row.text:SetPoint("LEFT", 6, 0)
-	row.text:SetTextColor(unpack(UI.TEXT_DIM))
+	row.text:SetPoint("LEFT", 6, -2)
+	row.text:SetTextColor(0.9, 0.86, 0.76)
+	row.text:SetShadowColor(0, 0, 0, 1)
+	row.text:SetShadowOffset(1, -1)
 	row.arrow = row:CreateTexture(nil, "ARTWORK")
 	row.arrow:SetSize(10, 10)
 	row.arrow:SetPoint("LEFT", row.text, "RIGHT", 4, 0)
 	row.arrow:SetAtlas("common-icon-forwardarrow")
 	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
-	highlight:SetAllPoints()
+	highlight:SetAllPoints(row.band)
 	highlight:SetColorTexture(1, 1, 1, 0.04)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	row:SetScript("OnClick", function(self, mouseButton)
@@ -863,9 +905,10 @@ local function Fill(row, entry)
 	row.entry = entry
 	local kind = entry.kind
 	if kind == "section" then
-		local more = (beyond[entry.id] or 0) > 0 and ("  |cff999999+%d|r"):format(beyond[entry.id]) or ""
-		row.text:SetText(("%s  |cff666666%d|r%s"):format(entry.label:upper(), entry.count, more))
-		row.text:SetPoint("LEFT", entry.sub and 16 or 6, 0)
+		local more = (beyond[entry.id] or 0) > 0 and ("  |cffd9b866+%d more|r"):format(beyond[entry.id]) or ""
+		row.text:SetText(("%s  |cff8c8c8c%d|r%s"):format(entry.label:upper(), entry.count, more))
+		row.text:SetPoint("LEFT", entry.sub and 16 or 6, -2)
+		row.band:SetPoint("BOTTOMLEFT", entry.sub and 10 or 0, 0)
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
 		local title = entry.title
@@ -875,7 +918,10 @@ local function Fill(row, entry)
 		row.title:SetText(title)
 		local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
 		if color then
-			row.title:SetTextColor(color.r, color.g, color.b)
+			-- (the game's grey for trivial quests, a little lighter: readable on a bright ground)
+			local grey = color.r == color.g and color.g == color.b
+			local lift = grey and math.max(color.r, 0.66) or nil
+			row.title:SetTextColor(lift or color.r, lift or color.g, lift or color.b)
 		else
 			row.title:SetTextColor(unpack(UI.GOLD))
 		end
@@ -885,21 +931,26 @@ local function Fill(row, entry)
 		-- A finished quest's turn-in place is as wide as it is (up to TURN_IN_WIDTH; the arrow 10).
 		local progress = entry.expanded and not entry.finished and "" or entry.summary
 		local progressWidth = progress ~= "" and PROGRESS_WIDTH or 0
-		if entry.finished and progress ~= "" then
-			local arrow = progress:find(TO, 1, true) and 10 or 0
-			tracker.measure:SetText((progress:gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
-			progressWidth = math.min(TURN_IN_WIDTH,
-				math.max(PROGRESS_WIDTH, math.ceil(tracker.measure:GetStringWidth()) + arrow + 2))
-		end
-		row.progress:SetText(progress)
-		row.progress:SetWidth(math.max(progressWidth, 0.1))
 		local mode = ns:GetValue("questTrackerDistances") or "zone"
 		local distance = (mode == "all" or (mode == "zone" and entry.near)) and entry.distance
 			and ("%dy"):format(entry.distance) or ""
 		-- The item button's room only on a quest with one.
 		local itemSpace = entry.item and ITEM_WIDTH + 2 or 0
 		local contentWidth = frame.contentWidth or (ns:GetValue("questTrackerListWidth") or 260) - 6
-		local room = contentWidth - INDENT - itemSpace - (progressWidth > 0 and progressWidth or 0) - 4 - RIGHT_PAD
+		local line = contentWidth - INDENT - itemSpace - 4 - RIGHT_PAD
+		if entry.finished and progress ~= "" then
+			-- Where it's handed in: as wide as it is, but the title comes first (the place is cut
+			-- short before the title is, down to TURN_IN_MIN).
+			local arrow = progress:find(TO, 1, true) and 10 or 0
+			tracker.measure:SetText((progress:gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+			local wanted = math.min(TURN_IN_WIDTH, math.ceil(tracker.measure:GetStringWidth()) + arrow + 2)
+			tracker.measure:SetText(title)
+			local left = line - math.ceil(tracker.measure:GetStringWidth())
+			progressWidth = math.max(math.min(wanted, TURN_IN_MIN), math.min(wanted, left))
+		end
+		row.progress:SetText(progress)
+		row.progress:SetWidth(math.max(progressWidth, 0.1))
+		local room = line - progressWidth
 		tracker.measure:SetText(distance)
 		local distanceWidth = distance ~= "" and math.ceil(tracker.measure:GetStringWidth()) + 6 or 0
 		tracker.measure:SetText(title)
@@ -1085,6 +1136,7 @@ end
 -- itself then doesn't scroll: what you want in view stays in view.
 ------------------------------------------------------------------------------
 
+local PEEK = 8
 local LIMIT_DEFAULTS = { zone = 8, done = 4, quests = "fill" }
 local LIMIT_CHOICES = { { "all", "Show All" }, { 3, "Up to 3 Rows" }, { 5, "Up to 5 Rows" }, { 8, "Up to 8 Rows" },
 	{ 12, "Up to 12 Rows" }, { "fill", "Fill the Rest" } }
@@ -1171,7 +1223,8 @@ local function Budget(blocks, list)
 		if limit == "fill" and not fill then
 			fill = block
 		else
-			block.shown = type(limit) == "number" and math.min(block.height, limit * QUEST_HEIGHT) or block.height
+			-- (past its rows: a sliver of the next one peeks in, so it plainly goes on)
+			block.shown = type(limit) == "number" and math.min(block.height, limit * QUEST_HEIGHT + PEEK) or block.height
 			used = used + block.shown
 		end
 	end
@@ -1187,7 +1240,9 @@ local function Budget(blocks, list)
 	return used
 end
 
--- The quests of a scrolled section out of view, in its title.
+-- A section scrolling on its own, at a glance: the quests out of view in its title ("+7 more"),
+-- and the rows at a cut edge faded (the one cut off faint, the one before it half), so the list
+-- visibly goes on; that works on any ground, unlike a dark fade.
 local function CountBeyond(clip)
 	local block, offset = clip.block, clip:GetVerticalScroll() or 0
 	local count = 0
@@ -1197,6 +1252,20 @@ local function CountBeyond(clip)
 		end
 	end
 	beyond[block.key] = count
+	local above, below = offset > 1, offset < block.height - block.shown - 1
+	for _, item in ipairs(rows) do
+		if item.clip == clip then
+			local top = item.offset - offset
+			local bottom = top + HEIGHTS[item.entry.kind]
+			local alpha = 1
+			if (below and bottom > block.shown + 1) or (above and top < -1) then
+				alpha = 0.3
+			elseif (below and bottom > block.shown - QUEST_HEIGHT) or (above and top < QUEST_HEIGHT) then
+				alpha = 0.65
+			end
+			item.row:SetAlpha(alpha)
+		end
+	end
 	for _, item in ipairs(rows) do
 		if item.entry == block.section then
 			Fill(item.row, item.entry)
@@ -1209,8 +1278,16 @@ local function NewClip()
 	local clip = UI.CreateScrollArea(holder)
 	clip:SetAllPoints(holder)
 	clip.markerOffset = 1 -- in the list's margin, so the rows keep their width
+	-- Its marker always shows (brighter with the mouse over it), on a faint track: this part
+	-- scrolls.
+	local track = holder:CreateTexture(nil, "ARTWORK")
+	track:SetColorTexture(1, 1, 1, 0.1)
+	track:SetWidth(1)
+	track:SetPoint("TOPLEFT", holder, "TOPRIGHT", 2, -4)
+	track:SetPoint("BOTTOMLEFT", holder, "BOTTOMRIGHT", 2, 4)
 	function clip:ShowMarker()
-		return self.over == true
+		self.thumb:SetColorTexture(1, 1, 1, self.over and 0.6 or 0.35)
+		return true
 	end
 	clip:HookScript("OnMouseWheel", function(self)
 		scrolled[self.block.key] = self:GetVerticalScroll()
@@ -1381,10 +1458,11 @@ function tracker.Refresh()
 		local function Place(entry, parent, y, clip)
 			local row = pool:Acquire(entry.kind, CREATE[entry.kind])
 			row:SetParent(parent)
+			row:SetAlpha(1)
 			row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
 			row:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
 			Fill(row, entry)
-			table.insert(rows, { row = row, entry = entry, clip = clip })
+			table.insert(rows, { row = row, entry = entry, clip = clip, offset = y })
 		end
 		local y, index = 2, 1
 		while index <= #list do

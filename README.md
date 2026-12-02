@@ -367,16 +367,21 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
   (by zone, always on top, or where they are) and the This Zone part are settings.
 - **Section sizes**: right-click a section's title (or the cog → Section Sizes) to show all of it,
-  **up to 3, 5, 8 or 12 rows** (past that it scrolls on its own, with "+7" in its title for what's
-  out of view), or **fill the rest** of the list. By default This Zone shows up to 8, Done up to 4,
+  **up to 3, 5, 8 or 12 rows**, or **fill the rest** of the list. Past that it scrolls on its own,
+  and shows it: "+7 more" in its title, the next row peeking in and fading out at the edge, and a
+  scroll marker beside it. By default This Zone shows up to 8, Done up to 4,
   and Quests fills the rest, so Now and your hand-ins always stay in view. A thin line sets this
   zone's parts apart from the rest.
-- **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress.
+- **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress;
+  Done keeps those for the same zone together, the nearest zone first. A known turn-in place wins
+  over the quest log's zone heading.
+- **Readable on any ground**: section titles sit on a soft dark band, and the round icon of a quest
+  that isn't finished stays in the background so the "?" of finished ones stands out.
 - **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.
 - **The quests that matter get two lines**: the full title, then the objectives (with the game's tick
   for done ones). **Objectives**: for Now and This Zone (default), only Now, every quest, or none.
   The others are **one line** each: the title (level-coloured, with its level when Quest Level is on)
-  and progress ("3/8"), in columns that line up, up to the list's right edge. Point at any quest to see everything, or show
+  and progress ("3/8"; nothing for a single "talk to" kind of objective), in columns that line up, up to the list's right edge. Point at any quest to see everything, or show
   its objectives from its menu.
 - **Distances**: for quests in this zone (and Now; the default), every quest, or off.
   Far-off quests keep the room for their title.
