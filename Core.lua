@@ -39,7 +39,9 @@ ns.moduleOrder = {}
 --               { r, g, b }` colours it in the NraKit window), and
 --               `requires = <module key>` greys it out while that other module is off, and
 --               `disabledBy = <option key>` greys it out while that other option is on (it
---               takes this one's place).
+--               takes this one's place), `disabledWhen = function() -> bool` while that's true
+--               (`watches = <option key>`: the option it depends on, to re-check on Blizzard's
+--               page).
 --               { key, type = "custom", Create(parent) -> frame (made once; frame:Refresh()
 --                 redraws it), height }                     the NraKit window shows the frame
 --                                                           there (Alerts' live preview); it

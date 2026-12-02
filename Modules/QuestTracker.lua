@@ -1136,50 +1136,63 @@ end
 ------------------------------------------------------------------------------
 
 local PEEK = 8
-local LIMIT_DEFAULTS = { zone = 8, done = 4, quests = "fill" }
-local LIMIT_CHOICES = { { "all", "Show All" }, { 3, "Up to 3 Rows" }, { 5, "Up to 5 Rows" }, { 8, "Up to 8 Rows" },
-	{ 12, "Up to 12 Rows" }, { "fill", "Fill the Rest" } }
+local ALL_ROWS = 21 -- a size slider's far end: no limit
+local SIZE_DEFAULTS = { zone = 8, done = 4 } -- the others: all
+local PRESETS = { 3, 5, 8, 12 } -- on the menus (the settings' sliders take any number)
 local SECTION_ORDER = { "now", "zone", "ready", "done", "quests", "hidden", "recipes", "achievements" }
 
--- Each section's size is an option (questTrackerSizeZone...: "all", "3"... or "fill"), in the
--- settings under Section Sizes as well as on the titles' and the cog's menus.
+-- Each section's size is a slider (questTrackerSizeZone...: 1 to 20 rows, or All at its end);
+-- which one fills the rest is one choice (questTrackerFill), so only one can. In the settings
+-- under Section Sizes, and as presets on the titles' and the cog's menus.
 local SIZE_KEYS = {}
 for _, key in ipairs(SECTION_ORDER) do
 	SIZE_KEYS[key] = "questTrackerSize" .. key:gsub("^%l", string.upper)
 end
 
+-- "fill", "all" or a number of rows.
 local function Limit(key)
-	local limit = ns:GetValue(SIZE_KEYS[key])
-	if limit == nil then
-		limit = LIMIT_DEFAULTS[key] or "all"
+	if (ns:GetValue("questTrackerFill") or "quests") == key then
+		return "fill"
 	end
-	return tonumber(limit) or limit
+	local rows = tonumber(ns:GetValue(SIZE_KEYS[key])) or SIZE_DEFAULTS[key] or ALL_ROWS
+	return rows >= ALL_ROWS and "all" or rows
 end
 tracker.Limit = Limit
 
 function tracker.SetLimit(key, limit)
-	ns:SetSetting(SIZE_KEYS[key], tostring(limit))
-end
-
--- One section fills the rest: choosing another, the one that did shows all.
-local function SizeChanged(optionKey, value)
-	for _, key in ipairs(SECTION_ORDER) do
-		if SIZE_KEYS[key] == optionKey then
-			scrolled[key] = nil
-		elseif value == "fill" and Limit(key) == "fill" then
-			ns:SetSetting(SIZE_KEYS[key], "all")
-		end
+	if limit == "fill" then
+		ns:SetSetting("questTrackerFill", key)
+		return
 	end
+	if Limit(key) == "fill" then
+		ns:SetSetting("questTrackerFill", "none")
+	end
+	ns:SetSetting(SIZE_KEYS[key], limit == "all" and ALL_ROWS or limit)
 end
 
 local function AddLimitChoices(menu, key)
-	for _, choice in ipairs(LIMIT_CHOICES) do
-		menu:CreateRadio(choice[2], function()
-			return Limit(key) == choice[1]
+	local function Radio(label, limit)
+		menu:CreateRadio(label, function()
+			return Limit(key) == limit
 		end, function()
-			tracker.SetLimit(key, choice[1])
+			tracker.SetLimit(key, limit)
 		end)
 	end
+	Radio("Show All", "all")
+	-- (a size set with the slider shows in its place among them)
+	local rows, current, listed = {}, Limit(key), false
+	for _, each in ipairs(PRESETS) do
+		table.insert(rows, each)
+		listed = listed or each == current
+	end
+	if type(current) == "number" and not listed then
+		table.insert(rows, current)
+		table.sort(rows)
+	end
+	for _, each in ipairs(rows) do
+		Radio(("Up to %d Rows"):format(each), each)
+	end
+	Radio("Fill the Rest", "fill")
 end
 
 -- A section title's right-click menu.
@@ -1658,16 +1671,36 @@ end
 -- Show distances was a checkbox (now: which quests), and Objectives' default is now Now and This
 -- Zone (it came before it existed).
 function module:Migrate(db)
-	-- Section sizes were kept with the tracker's data; now they're options.
+	-- Section sizes were kept with the tracker's data, then were choices ("all", "8", "fill");
+	-- now rows on a slider, and which one fills the rest apart.
+	local sizes, any = {}, false
 	local data = db.questTrackerData
-	if data and data.limits then
-		for key, limit in pairs(data.limits) do
-			local optionKey = "questTrackerSize" .. key:gsub("^%l", string.upper)
-			if db[optionKey] == nil then
-				db[optionKey] = tostring(limit)
+	for key, limit in pairs(data and data.limits or {}) do
+		sizes[key], any = tostring(limit), true
+	end
+	if data then
+		data.limits = nil
+	end
+	for _, key in ipairs(SECTION_ORDER) do
+		local value = db[SIZE_KEYS[key]]
+		if type(value) == "string" then
+			sizes[key], any = value, true
+		end
+	end
+	if any then
+		for _, key in ipairs(SECTION_ORDER) do
+			local size = sizes[key]
+			if size == "fill" then
+				db.questTrackerFill = key
+				db[SIZE_KEYS[key]] = nil
+			elseif size then
+				db[SIZE_KEYS[key]] = size == "all" and ALL_ROWS or tonumber(size)
 			end
 		end
-		data.limits = nil
+		-- (Quests filled unless set to something else)
+		if db.questTrackerFill == nil and sizes.quests and sizes.quests ~= "fill" then
+			db.questTrackerFill = "none"
+		end
 	end
 	-- Finished quests: "here" (on top where you hand them in) is now By Zone; "none" Where They Are.
 	if db.questTrackerFinished == "here" then
@@ -1701,28 +1734,47 @@ function module:OnEnabledChanged(on)
 end
 
 function module:OnOptionChanged(key, value)
-	if type(key) == "string" and key:find("^questTrackerSize") then
-		SizeChanged(key, value)
+	if type(key) == "string" and (key:find("^questTrackerSize") or key == "questTrackerFill") then
+		wipe(scrolled)
 	end
 	tracker.ApplyGameTracker()
 	shape = nil
 	tracker.Refresh()
 end
 
--- Section Sizes: one choice per section.
-for index, key in ipairs(SECTION_ORDER) do
-	local choices = {}
-	for _, choice in ipairs(LIMIT_CHOICES) do
-		table.insert(choices, { tostring(choice[1]), choice[2] })
-	end
+-- Section Sizes: which section fills the rest, then a slider per section.
+local fillChoices = { { "none", "None" } }
+for _, key in ipairs(SECTION_ORDER) do
+	table.insert(fillChoices, { key, SECTION_LABELS[key] })
+end
+table.insert(module.options, {
+	key = "questTrackerFill",
+	type = "choice",
+	header = "Section Sizes",
+	name = "Fills the rest",
+	description = "The section that takes the room the others leave (scrolling on its own past that). Its own size doesn't apply.",
+	default = "quests",
+	choices = fillChoices,
+})
+for _, key in ipairs(SECTION_ORDER) do
 	table.insert(module.options, {
 		key = SIZE_KEYS[key],
-		type = "choice",
-		header = index == 1 and "Section Sizes" or nil,
+		type = "number",
 		name = SECTION_LABELS[key],
-		description = "Show all of it, up to a number of rows (past that it scrolls on its own), or fill the room the others leave (one section). Also on the menu of its title (right-click).",
-		default = tostring(LIMIT_DEFAULTS[key] or "all"),
-		choices = choices,
+		description = "How many rows it shows; past that it scrolls on its own. All at the end. Also on the menu of its title (right-click).",
+		default = SIZE_DEFAULTS[key] or ALL_ROWS,
+		min = 1, max = ALL_ROWS, step = 1,
+		format = function(value)
+			if (ns:GetValue("questTrackerFill") or "quests") == key then
+				return "Fills the rest"
+			end
+			return value >= ALL_ROWS and "All" or ("%d rows"):format(value)
+		end,
+		-- (greyed out while it's the one filling the rest)
+		disabledWhen = function()
+			return (ns:GetValue("questTrackerFill") or "quests") == key
+		end,
+		watches = "questTrackerFill",
 	})
 end
 

@@ -205,10 +205,13 @@ local function RegisterModuleOptions(category, module, moduleSetting, moduleInit
 			local function RequiredOn()
 				return (not option.requires or NraKitDB[option.requires] == true)
 					and not (option.disabledBy and NraKitDB[option.disabledBy] == true)
+					and not (option.disabledWhen and option.disabledWhen())
 			end
-			-- Re-check (grey out or not) when the option that takes its place changes.
-			if option.disabledBy and initializer.AddEvaluateStateCVar then
-				initializer:AddEvaluateStateCVar(addonName .. "_" .. option.disabledBy)
+			-- Re-check (grey out or not) when the option that takes its place (or that it
+			-- watches) changes.
+			local watched = option.disabledBy or option.watches
+			if watched and initializer.AddEvaluateStateCVar then
+				initializer:AddEvaluateStateCVar(addonName .. "_" .. watched)
 			end
 			local function ModuleOn()
 				return not moduleSetting or moduleSetting:GetValue()
@@ -221,7 +224,7 @@ local function RegisterModuleOptions(category, module, moduleSetting, moduleInit
 				end)
 			elseif not moduleInitializer then
 				-- An always-on module: nothing to grey out under (just what the option needs).
-				if option.requires or option.disabledBy then
+				if option.requires or option.disabledBy or option.disabledWhen then
 					initializer:AddModifyPredicate(RequiredOn)
 				end
 			else

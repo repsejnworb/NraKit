@@ -675,24 +675,47 @@ return {
 			ns:SetSetting("questTrackerListHeight", 420)
 			tracker.SetLimit("quests", "fill")
 			tracker.SetLimit("zone", 8)
-			-- The same sizes in the settings, under Section Sizes.
+			-- The same sizes in the settings, under Section Sizes: which fills the rest, then a
+			-- slider per section (All at its end).
 			local found = {}
 			for _, option in ipairs(ns.modules.questTracker.options) do
-				if option.key:find("^questTrackerSize") then
-					table.insert(found, (option.header and option.header .. ": " or "") .. option.name)
+				if option.key:find("^questTrackerSize") or option.key == "questTrackerFill" then
+					table.insert(found, (option.header and option.header .. ": " or "") .. option.name
+						.. (option.type == "number" and "~" or ""))
 				end
 			end
-			t.equal(table.concat(found, ", "), "Section Sizes: Now, This Zone, Ready to Hand In, Done, Quests, Hidden, "
-				.. "Professions, Achievements", "every section in the settings")
-			ns:SetSetting("questTrackerSizeDone", "fill")
-			t.equal(tracker.Limit("done"), "fill", "set there: the same size")
-			t.equal(tracker.Limit("quests"), "all", "still one section filling the rest")
-			ns:SetSetting("questTrackerSizeDone", "4")
-			ns:SetSetting("questTrackerSizeQuests", "fill")
-			local db = { questTrackerData = { limits = { done = 12, zone = "fill" } } }
+			t.equal(table.concat(found, ", "), "Section Sizes: Fills the rest, Now~, This Zone~, Ready to Hand In~, "
+				.. "Done~, Quests~, Hidden~, Professions~, Achievements~", "a choice, then sliders")
+			local done
+			for _, option in ipairs(ns.modules.questTracker.options) do
+				done = option.key == "questTrackerSizeDone" and option or done
+			end
+			t.equal(done.format(21), "All", "the far end: all")
+			t.equal(done.format(6), "6 rows", "rows")
+			ns:SetSetting("questTrackerSizeDone", 6)
+			t.equal(tracker.Limit("done"), 6, "any number of rows")
+			local menu = wow.newMenu()
+			tracker.SectionMenu(menu, { id = "done", label = "Done" })
+			t.ok(wow.menuEntry(menu.entries, "Up to 6 Rows"), "the menu shows it among its presets")
+			ns:SetSetting("questTrackerFill", "done")
+			t.equal(tracker.Limit("done"), "fill", "filling the rest")
+			t.equal(tracker.Limit("quests"), "all", "only one can")
+			t.ok(done.disabledWhen(), "its slider greyed out")
+			t.equal(done.format(6), "Fills the rest", "and says why")
+			tracker.SetLimit("done", 4)
+			t.equal(ns:GetValue("questTrackerFill"), "none", "a size from the menu: no longer filling")
+			ns:SetSetting("questTrackerFill", "quests")
+			ns:SetSetting("questTrackerSizeQuests", 21)
+			-- Sizes from before carry over: rows to the sliders, the one filling to the choice.
+			local db = { questTrackerData = { limits = { done = 12 } }, questTrackerSizeZone = "fill",
+				questTrackerSizeQuests = "all", questTrackerSizeNow = "5" }
 			ns.modules.questTracker:Migrate(db)
-			t.equal(db.questTrackerSizeDone, "12", "sizes kept with the tracker's data carry over")
-			t.equal(db.questTrackerData.limits, nil, "and are gone from there")
+			t.equal(db.questTrackerSizeDone, 12, "kept with the tracker's data: rows")
+			t.equal(db.questTrackerSizeNow, 5, "a choice: rows")
+			t.equal(db.questTrackerSizeQuests, 21, "all: the end")
+			t.equal(db.questTrackerFill, "zone", "the one filling")
+			t.equal(db.questTrackerSizeZone, nil, "its size back to the default")
+			t.equal(db.questTrackerData.limits, nil, "gone from the tracker's data")
 			watched, log = oldWatched, oldLog
 			Update()
 		end)

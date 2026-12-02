@@ -366,8 +366,10 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   you hand in here), **Done** (finished quests for other zones), **Quests**, each with a small title
   you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
   (by zone, always on top, or where they are) and the This Zone part are settings.
-- **Section sizes**: right-click a section's title (or the cog → Section Sizes, or the settings) to show all of it,
-  **up to 3, 5, 8 or 12 rows**, or **fill the rest** of the list. Past that it scrolls on its own,
+- **Section sizes**: in the settings, a slider per section, **1 to 20 rows or All**, and one choice
+  for the section that **fills the rest** of the list. Right-click a section's title (or the cog →
+  Section Sizes) for the same as presets (all, 3, 5, 8, 12 rows, fill the rest). Past its rows a
+  section scrolls on its own,
   and shows it: "+7 more" in its title, the next row peeking in and fading out at the edge, and a
   scroll marker beside it. By default This Zone shows up to 8, Done up to 4,
   and Quests fills the rest, so Now and your hand-ins always stay in view. A thin line sets this

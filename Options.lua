@@ -51,7 +51,7 @@ end
 -- the module it needs (option.requires) is on.
 local function IsOptionActive(module, option, byKey)
 	if not IsOn(module.key) or (option.requires and not IsOn(option.requires))
-		or (option.disabledBy and IsOn(option.disabledBy)) then
+		or (option.disabledBy and IsOn(option.disabledBy)) or (option.disabledWhen and option.disabledWhen()) then
 		return false
 	end
 	local parent = option.parent and byKey[option.parent]
