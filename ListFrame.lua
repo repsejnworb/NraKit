@@ -1,0 +1,414 @@
+local _, ns = ...
+
+-- A list on screen (the Reminders & To-Dos list, the Farm Goals tracker): one frame and one set
+-- of options, so they behave, look and are set up the same way.
+--
+--   local list = UI.CreateListFrame({
+--       name = "NraKitRemindersTracker",       -- its global name
+--       prefix = "remindersList",              -- its options' keys (ns.ListOptions, below)
+--       positionKey = "remindersTrackerPosition",
+--       defaultPoint = { "TOPRIGHT", "TOPRIGHT", -260, -420 },
+--       headerHeight = 28,
+--       oldPosition = function(frame) ... end, -- optional: places it from an older saved place
+--   })
+--   list.header    the header (a Button: put the title and buttons on it; drags the list)
+--   list.scroll    the items' scroll area: fill list.scroll.content
+--   list:Layout({ width, contentHeight, folded, alwaysHideHeader, headerWidth, minItemsHeight,
+--                 contentWidth, gutter })
+--                  after drawing the items: size, header, backgrounds, height (past which the
+--                  items scroll)
+--   list:ShowFaded(alpha)   show (fading in after combat); UI.FadeOut(list) hides it for combat
+--
+-- Its options (prefix .. suffix): HideHeader (the header shows while the mouse is near), Lock,
+-- HideInCombat, Scale, Background, BackgroundSplit with HeaderBackground and ItemsBackground,
+-- HoverBackground (backgrounds come up while the mouse is over it), Alpha, Height, Grow ("down":
+-- header on top; "up": header at the bottom, the list growing upwards).
+--
+-- It's held by the corner on the header's side (top-left, or bottom-left growing up), so folding
+-- it or a shorter list leaves the header where it is. Its place is saved in screen units, so a
+-- new size keeps that corner where it is.
+
+local UI = ns.UI
+
+local HEADER_LINGER, HEADER_FADE = 2.5, 0.4 -- a hidden header, after the mouse leaves
+local HOVER_MARGIN = 12 -- the mouse this near counts as over it (reaching for the header)
+local HOVER_SECONDS = 0.15 -- the hover background comes in and goes out this quickly
+
+local function Percent(value)
+	return math.floor(value * 100 + 0.5) .. "%"
+end
+
+-- The options for a list, in this order, the same words for every list. spec: { noun ("list",
+-- "tracker"), header (before the first), defaults = { [suffix] = value }, after = { options after
+-- Overall opacity (its widths) } }.
+function ns.ListOptions(prefix, spec)
+	local noun = spec.noun or "list"
+	local defaults = spec.defaults or {}
+	local function Default(suffix, value)
+		if defaults[suffix] ~= nil then
+			return defaults[suffix]
+		end
+		return value
+	end
+	local options = {
+		{
+			key = prefix .. "HideHeader",
+			header = spec.header,
+			name = "Hide the header",
+			description = ("Just the items. The header shows while the mouse is over the %s, to move, fold or use it. A folded %s keeps its header."):format(noun, noun),
+			default = Default("HideHeader", false),
+		},
+		{
+			key = prefix .. "Lock",
+			name = "Lock in place",
+			description = ("Stop the %s being dragged by accident."):format(noun),
+			default = Default("Lock", false),
+		},
+		{
+			key = prefix .. "HideInCombat",
+			name = "Hide in combat",
+			description = ("Hide the %s while you're fighting."):format(noun),
+			default = Default("HideInCombat", false),
+		},
+		{
+			key = prefix .. "Scale",
+			type = "number",
+			name = "Size",
+			description = ("How big the %s is."):format(noun),
+			default = Default("Scale", 1), min = 0.6, max = 1.6, step = 0.05, format = Percent,
+		},
+		{
+			key = prefix .. "Background",
+			type = "number",
+			name = "Background opacity",
+			disabledBy = prefix .. "BackgroundSplit",
+			description = ("Only the box behind the %s (and its border); the text stays clear. 0%% leaves just the text. Unless the header and items are set separately below."):format(noun),
+			default = Default("Background", 0.95), min = 0, max = 1, step = 0.05, format = Percent,
+		},
+		{
+			key = prefix .. "BackgroundSplit",
+			name = "Header and items separately",
+			description = "Set the background opacity of the header and of the items on their own, instead of one for both.",
+			default = Default("BackgroundSplit", false),
+		},
+		{
+			key = prefix .. "HeaderBackground",
+			parent = prefix .. "BackgroundSplit",
+			type = "number",
+			name = "Header background opacity",
+			description = "Only the box behind the header (and its border).",
+			default = Default("HeaderBackground", 0.95), min = 0, max = 1, step = 0.05, format = Percent,
+		},
+		{
+			key = prefix .. "ItemsBackground",
+			parent = prefix .. "BackgroundSplit",
+			type = "number",
+			name = "Items background opacity",
+			description = "Only the box behind the items (and its border).",
+			default = Default("ItemsBackground", 0.95), min = 0, max = 1, step = 0.05, format = Percent,
+		},
+		{
+			key = prefix .. "HoverBackground",
+			type = "number",
+			name = "On hover: background opacity",
+			description = ("While the mouse is over the %s, its backgrounds (header and items) come up to at least this, so see-through items get a box while you work with them. Off: they stay as they are."):format(noun),
+			default = Default("HoverBackground", 0.6), min = 0, max = 1, step = 0.05,
+			format = function(value)
+				return value == 0 and "Off" or Percent(value)
+			end,
+		},
+		{
+			key = prefix .. "Alpha",
+			type = "number",
+			name = "Overall opacity",
+			description = ("Fades the whole %s: text, icons and background together."):format(noun),
+			default = Default("Alpha", 1), min = 0.2, max = 1, step = 0.05, format = Percent,
+		},
+	}
+	for _, option in ipairs(spec.after or {}) do
+		table.insert(options, option)
+	end
+	table.insert(options, {
+		key = prefix .. "Height",
+		type = "number",
+		name = "Height",
+		description = ("The most the %s grows to. With fewer items it's smaller; with more, scroll it with the mouse wheel."):format(noun),
+		default = Default("Height", 300), min = 80, max = 800, step = 10,
+	})
+	table.insert(options, {
+		key = prefix .. "Grow",
+		type = "choice",
+		name = "Grow",
+		description = ("Which way the %s grows as it gets longer. The header stays where it is (also when you fold it)."):format(noun),
+		default = Default("Grow", "down"),
+		choices = {
+			{ "down", "Down (header on top)" },
+			{ "up", "Up (header at the bottom)" },
+		},
+	})
+	return options
+end
+
+function UI.CreateListFrame(spec)
+	local prefix, headerHeight = spec.prefix, spec.headerHeight or 28
+	local function Value(suffix)
+		return ns:GetValue(prefix .. suffix)
+	end
+	local function Option(suffix)
+		return ns:GetOption(prefix .. suffix)
+	end
+	local function GrowsUp()
+		return Value("Grow") == "up"
+	end
+
+	local frame = CreateFrame("Frame", spec.name, UIParent)
+	frame:SetSize(200, 60)
+	frame:SetFrameStrata("MEDIUM")
+	frame:SetClampedToScreen(true)
+	frame:SetMovable(true)
+	frame:EnableMouse(true)
+	frame:RegisterForDrag("LeftButton")
+	frame:SetScript("OnDragStart", function(self)
+		if not Option("Lock") then
+			self:StartMoving()
+		end
+	end)
+	-- Held by the corner on the header's side; dragging can leave it held by another point: put
+	-- it back. Saved in screen units (not the list's own, which change with its size).
+	function frame:Pin()
+		local up = GrowsUp()
+		local left, edge = self:GetLeft(), up and self:GetBottom() or self:GetTop()
+		if left and edge then
+			local scale = self:GetScale()
+			NraKitDB[spec.positionKey] = { up and "BOTTOMLEFT" or "TOPLEFT", "BOTTOMLEFT", left * scale, edge * scale, screen = true }
+			self:Place()
+		end
+	end
+	function frame:Place()
+		local position = NraKitDB[spec.positionKey]
+		if not position then
+			return
+		end
+		local scale = position.screen and self:GetScale() or 1
+		self:ClearAllPoints()
+		self:SetPoint(position[1], UIParent, position[2], position[3] / scale, position[4] / scale)
+	end
+	frame:SetScript("OnDragStop", function(self)
+		self:StopMovingOrSizing()
+		self:Pin()
+	end)
+	local position = NraKitDB[spec.positionKey]
+	if position then
+		frame:SetPoint(position[1], UIParent, position[2], position[3], position[4])
+	elseif spec.oldPosition and spec.oldPosition(frame) then
+		-- placed from where an older version kept it
+	else
+		local point = spec.defaultPoint or { "CENTER", "CENTER", 0, 0 }
+		frame:SetPoint(point[1], UIParent, point[2], point[3], point[4])
+	end
+	frame:Pin() -- older saved places (and the default) by that corner too
+	frame:Hide()
+
+	-- Two backgrounds, behind the header and behind the items (set together or apart), each
+	-- with a border fading with it. The edge where they meet is drawn once, by the more solid one.
+	frame.headerBg = frame:CreateTexture(nil, "BACKGROUND")
+	frame.headerBg:SetColorTexture(unpack(UI.BG))
+	frame.itemsBg = frame:CreateTexture(nil, "BACKGROUND")
+	frame.itemsBg:SetColorTexture(unpack(UI.BG))
+	for _, key in ipairs({ "headerBorder", "itemsBorder" }) do
+		local border = CreateFrame("Frame", nil, frame)
+		border.sides = {}
+		for _, side in ipairs({ "LEFT", "RIGHT", "TOP", "BOTTOM" }) do
+			border.sides[side] = UI.AddLine(border, side)
+		end
+		frame[key] = border
+	end
+
+	-- The header (placed by Layout: top, bottom growing up, or just outside when hidden).
+	local header = CreateFrame("Button", nil, frame)
+	header:SetHeight(headerHeight)
+	header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	header:RegisterForDrag("LeftButton")
+	header:SetScript("OnDragStart", function()
+		frame:GetScript("OnDragStart")(frame)
+	end)
+	header:SetScript("OnDragStop", function()
+		frame:GetScript("OnDragStop")(frame)
+	end)
+	local highlight = header:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.04)
+	frame.header = header
+	frame.headerBg:SetParent(header)
+	frame.headerBorder:SetParent(header)
+
+	-- The items scroll (mouse wheel) when there are more than the list's height holds. Its
+	-- marker: with see-through items, only while the mouse is over the list.
+	frame.scroll = UI.CreateScrollArea(frame)
+	function frame.scroll:ShowMarker()
+		return (frame.itemsAlphaNow or 1) > 0.05 or (frame.hoverMix or 0) > 0
+	end
+
+	-- The mouse over the list, or near it where a hidden header shows.
+	function frame:IsMouseNear()
+		local up, margin = GrowsUp(), HOVER_MARGIN
+		local top = up and margin or headerHeight + margin
+		local bottom = up and -(headerHeight + margin) or -margin
+		return self:IsMouseOver(top, bottom, -margin, margin)
+			or (self.header:IsShown() and self.header:IsMouseOver(margin, -margin, -margin, margin))
+	end
+
+	frame:SetScript("OnUpdate", function(self, elapsed)
+		local over = self:IsMouseNear()
+		-- A hidden header: shown while the mouse is near, then it lingers and fades (so it can
+		-- still be reached past a tooltip).
+		if self.headerHidden then
+			local now = GetTime()
+			if over then
+				self.headerHoverAt = now
+			end
+			local since = now - (self.headerHoverAt or -math.huge)
+			if since < HEADER_LINGER then
+				self.header:SetAlpha(1)
+				self.header:Show()
+			elseif since < HEADER_LINGER + HEADER_FADE then
+				self.header:SetAlpha(1 - (since - HEADER_LINGER) / HEADER_FADE)
+			else
+				self.header:Hide()
+			end
+		end
+		-- The hover background comes in and goes out quickly.
+		local mix = self.hoverMix or 0
+		local target = over and 1 or 0
+		if mix ~= target then
+			local step = (elapsed or 0) / HOVER_SECONDS
+			self.hoverMix = target > mix and math.min(1, mix + step) or math.max(0, mix - step)
+			self:ApplyBackgrounds()
+		end
+	end)
+
+	-- The backgrounds (together or apart), brought up to the hover opacity while the mouse is
+	-- over the list.
+	function frame:ApplyBackgrounds()
+		local headerAlpha = Value("Background") or 0.95
+		local itemsAlpha = headerAlpha
+		if Option("BackgroundSplit") then
+			headerAlpha = Value("HeaderBackground") or 0.95
+			itemsAlpha = Value("ItemsBackground") or 0.95
+		end
+		local hover, mix = Value("HoverBackground") or 0, self.hoverMix or 0
+		if hover > 0 and mix > 0 then
+			headerAlpha = headerAlpha + (math.max(headerAlpha, hover) - headerAlpha) * mix
+			itemsAlpha = itemsAlpha + (math.max(itemsAlpha, hover) - itemsAlpha) * mix
+		end
+		self.headerBg:SetAlpha(headerAlpha / UI.BG[4])
+		self.itemsBg:SetAlpha(itemsAlpha / UI.BG[4])
+		self.itemsAlphaNow = itemsAlpha
+		self.scroll:UpdateThumb()
+		self.headerBorder:SetAlpha(math.min(1, headerAlpha * 2))
+		self.itemsBorder:SetAlpha(math.min(1, itemsAlpha * 2))
+		local up = GrowsUp()
+		local headerSeam, itemsSeam = up and "TOP" or "BOTTOM", up and "BOTTOM" or "TOP"
+		local headerDraws = self.folded or headerAlpha >= itemsAlpha
+		for _, side in ipairs({ "TOP", "BOTTOM" }) do
+			self.headerBorder.sides[side]:SetShown(side ~= headerSeam or headerDraws or self.headerHidden)
+			self.itemsBorder.sides[side]:SetShown(side ~= itemsSeam or not headerDraws or self.headerHidden)
+		end
+	end
+
+	-- Size, header, backgrounds and height, after the items are drawn (state.contentHeight: how
+	-- tall they are). state.alwaysHideHeader: hidden whatever the setting (Farm Goals' Icons);
+	-- state.headerWidth: at least this wide (a narrow list's header keeps room for its buttons).
+	function frame:Layout(state)
+		local width = state.width or 200
+		self:SetWidth(width)
+		local scale = Value("Scale") or 1
+		if scale ~= self:GetScale() then
+			self:SetScale(scale)
+			self:Place() -- the same corner, at the new size
+		end
+		if not UI.IsFading(self) then
+			self:SetAlpha(Value("Alpha") or 1)
+		end
+		local folded = state.folded == true
+		local headerHidden = (Option("HideHeader") or state.alwaysHideHeader == true) and not folded
+		self.folded = folded
+		self.itemsBorder:SetShown(not folded)
+		local up = GrowsUp()
+		-- The items' scroll area, with room on the right for its scroll marker (none: Icons).
+		local gutter = state.gutter or 9
+		if gutter ~= self.gutter then
+			self.gutter = gutter
+			self.scroll:ClearAllPoints()
+			self.scroll:SetPoint("TOPLEFT", self.itemsBg, "TOPLEFT", 0, -2)
+			self.scroll:SetPoint("BOTTOMRIGHT", self.itemsBg, "BOTTOMRIGHT", -gutter, 2)
+		end
+		local layout = (up and "up" or "down") .. (headerHidden and " hidden" or "")
+		if layout ~= self.layout then
+			local growChanged = self.layout == nil or (self.layout:find("^up") ~= nil) ~= up
+			local wasHidden = self.layout ~= nil and self.layout:find("hidden") ~= nil
+			self.layout = layout
+			-- The header moves between just outside the list (hidden) and inside it (shown, also
+			-- when folded): shift the list by its height so neither the header nor the items move.
+			local saved = NraKitDB[spec.positionKey]
+			if not growChanged and wasHidden ~= headerHidden and saved and saved.screen then
+				local shift = headerHeight * self:GetScale() * (headerHidden and -1 or 1)
+				saved[4] = saved[4] + (up and -shift or shift)
+				self:Place()
+			end
+			self.header:ClearAllPoints()
+			if headerHidden then
+				self.header:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT", self, up and "BOTTOMLEFT" or "TOPLEFT")
+			else
+				self.header:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT")
+			end
+			self.itemsBg:ClearAllPoints()
+			local inset = headerHidden and 0 or headerHeight
+			self.itemsBg:SetPoint("TOPLEFT", 0, up and 0 or -inset)
+			self.itemsBg:SetPoint("BOTTOMRIGHT", 0, up and inset or 0)
+			self.headerBg:ClearAllPoints()
+			self.headerBg:SetAllPoints(self.header)
+			self.headerBorder:ClearAllPoints()
+			self.headerBorder:SetAllPoints(self.header)
+			self.itemsBorder:ClearAllPoints()
+			self.itemsBorder:SetAllPoints(self.itemsBg)
+			if growChanged then
+				self:Pin() -- by the corner on the header's side
+			end
+		end
+		self.header:SetWidth(math.max(width, state.headerWidth or 0))
+		self.headerHidden = headerHidden
+		if not headerHidden then
+			self.header:SetAlpha(1)
+			self.header:Show()
+		elseif not self.headerHoverAt then
+			self.header:Hide()
+		end
+		self:ApplyBackgrounds()
+		self.scroll:SetShown(not folded)
+		if folded then
+			self:SetHeight(headerHeight)
+			return
+		end
+		-- As tall as the items, up to the list's height; past that they scroll.
+		local itemsHeight = state.contentHeight or 0
+		self.scroll.content:SetWidth(state.contentWidth or (width - 12))
+		self.scroll.content:SetHeight(math.max(itemsHeight, 1))
+		local top = headerHidden and 0 or headerHeight
+		local maxHeight = math.max(Value("Height") or 300, top + (state.minItemsHeight or 24))
+		self:SetHeight(math.min(top + itemsHeight + 4, maxHeight))
+		self.scroll:SetScroll(self.scroll:GetVerticalScroll())
+	end
+
+	-- Coming back after combat (or while fading out for it): fade in. Otherwise just show.
+	function frame:ShowFaded(alpha)
+		if self.fadeIn or UI.IsFadingOut(self) then
+			self.fadeIn = nil
+			UI.FadeIn(self, alpha or Value("Alpha") or 1)
+		else
+			self:Show()
+		end
+	end
+
+	return frame
+end

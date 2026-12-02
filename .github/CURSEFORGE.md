@@ -383,6 +383,7 @@ Just want to farm something? Set a goal and a small **movable tracker** shows th
 **The tracker**
 - Three views: **Full**, **Compact** (one line per goal) and **Icons** (a tile per goal with a bar and the amount, as small as one icon, growing sideways up to 3 per row; the buttons appear on hover).
 - Pick a view from the arrow menu in the tracker's header (which can also lock it in place).
+- The **same settings as the Reminders & To-Dos list**: size, background opacity (header and items together or apart, and on hover), overall opacity, height (it scrolls past that), which way it grows (**header on top or at the bottom**), **hide the header** until the mouse is near, lock it or hide it in combat.
 - Right-click a goal to pause, **edit**, **shelve** (hide it from the tracker, paused, until you bring it back), reset or remove it. Edit fixes the target, item, starting count or sounds without starting over.
 - Each goal can have **its own sounds** for milestones and for finishing.
 - **Icons** follow what a goal tracks (an axe for Axes, a pick for Mining, coins for gold), or **pick your own** like a macro icon: click the icon in the goal form and choose one, or drop an item or spell on it.

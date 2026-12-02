@@ -713,6 +713,10 @@ level or gain an amount).
   - **Compact**: one line per goal;
   - **Icons**: a tile per goal with a bar and the amount. The box is just the tiles, growing sideways
     up to 3 per row, with the buttons appearing above it on hover.
+- Set up like the Reminders & To-Dos list, with the same settings: size, background opacity (header
+  and items together or apart, and on hover), overall opacity, height (it scrolls past that), which
+  way it grows (down, or up with the header at the bottom, in every view), hide the header (it shows
+  while the mouse is near), lock in place, hide in combat (it fades out and back).
 - Right-click a goal to pause, edit, **shelve** (hide it from the tracker, paused, until you bring it
   back from the goals window), reset or remove it.
 - **Edit** fixes a goal's target, item, starting count or sounds without starting over.

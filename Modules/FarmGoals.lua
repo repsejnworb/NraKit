@@ -118,19 +118,16 @@ local module = {
 			description = "Move a finished goal to the history a few seconds after it's done, instead of keeping it in the tracker until you clear it.",
 			default = false,
 		},
-		{
-			key = "farmGoalsHideInCombat",
-			header = "Tracker",
-			name = "Hide in combat",
-			description = "Hide the tracker while you're in combat.",
-			default = false,
-		},
-		{
-			key = "farmGoalsLocked",
-			name = "Lock position",
-			description = "Stop the tracker from being dragged.",
-			default = false,
-		},
+	},
+}
+
+-- The tracker on screen: the same options as every list (ListFrame.lua), with its views' sizes.
+-- Its defaults are its old look: one see-through box (75%), no hover background.
+for _, option in ipairs(ns.ListOptions("farmGoalsList", {
+	noun = "tracker",
+	header = "On Screen",
+	defaults = { Background = 0.75, HeaderBackground = 0.85, ItemsBackground = 0.75, HoverBackground = 0, Height = 320 },
+	after = {
 		{
 			key = "farmGoalsWidth",
 			type = "number",
@@ -149,7 +146,7 @@ local module = {
 			key = "farmGoalsIconSize",
 			type = "number",
 			name = "Icon size (Icons view)",
-			description = "Size of each goal's icon in the Icons view.",
+			description = "Size of each goal's icon in the Icons view (its header shows while the mouse is over it).",
 			default = 32, min = 20, max = 56, step = 2,
 		},
 		{
@@ -159,20 +156,28 @@ local module = {
 			description = "How many goals side by side in the Icons view before it starts a new row.",
 			default = 3, min = 1, max = 12, step = 1,
 		},
-		{
-			key = "farmGoalsScale",
-			type = "number",
-			name = "Scale",
-			description = "Size of the tracker.",
-			default = 100, min = 60, max = 160, step = 5, format = "%d%%",
-		},
 	},
-}
+})) do
+	table.insert(module.options, option)
+end
+
+-- Lock position, Hide in combat and Scale were the tracker's own: now its list options.
+function module:Migrate(db)
+	if db.farmGoalsLocked ~= nil and db.farmGoalsListLock == nil then
+		db.farmGoalsListLock = db.farmGoalsLocked
+	end
+	if db.farmGoalsHideInCombat ~= nil and db.farmGoalsListHideInCombat == nil then
+		db.farmGoalsListHideInCombat = db.farmGoalsHideInCombat
+	end
+	if type(db.farmGoalsScale) == "number" and db.farmGoalsListScale == nil then
+		db.farmGoalsListScale = db.farmGoalsScale / 100
+	end
+	db.farmGoalsLocked, db.farmGoalsHideInCombat, db.farmGoalsScale = nil, nil, nil
+end
 
 local UI = ns.UI
 local ROW_HEIGHT = 50
 local HEADER_HEIGHT = 22
-local MAX_ROWS = 5
 local DONE_COLOR = { 0.3, 0.85, 0.3 }
 local PAUSED_COLOR = { 0.5, 0.5, 0.5 }
 
@@ -1060,10 +1065,7 @@ local VIEWS = { "full", "compact", "icons" }
 local VIEW_LABELS = { full = "Full", compact = "Compact", icons = "Icons" }
 local VIEW_DESCRIPTIONS = { full = "Full", compact = "Compact  (one line per goal)", icons = "Icons  (a tile per goal)" }
 local COMPACT_HEIGHT = 24
-local HEADER_LINGER, HEADER_FADE = 2.5, 0.4 -- Icons view: the floating header after the mouse leaves
-local HEADER_MARGIN = 12 -- Icons view: extra hover area around the tiles and the header
-local MAX_COMPACT_ROWS = 12
-local MAX_ICONS = 30
+local ICONS_HEADER_WIDTH = 64 -- Icons view: its (hidden) header keeps room for its buttons
 
 local function GetView()
 	local view = NraKitDB.farmGoalsView
@@ -1346,7 +1348,7 @@ end
 
 -- Full: icon, name, value, bar, rate line.
 local function CreateFullRow(index)
-	local row = CreateFrame("Button", nil, tracker)
+	local row = CreateFrame("Button", nil, tracker.scroll.content)
 	row:SetHeight(ROW_HEIGHT)
 	row.bg = row:CreateTexture(nil, "BACKGROUND")
 	row.bg:SetAllPoints()
@@ -1377,7 +1379,7 @@ end
 
 -- Compact: one line (small icon, name, value) with a hairline bar under it.
 local function CreateCompactRow(index)
-	local row = CreateFrame("Button", nil, tracker)
+	local row = CreateFrame("Button", nil, tracker.scroll.content)
 	row:SetHeight(COMPACT_HEIGHT)
 	row.bg = row:CreateTexture(nil, "BACKGROUND")
 	row.bg:SetAllPoints()
@@ -1403,7 +1405,7 @@ end
 
 -- Icons: the goal's icon with a bar along its bottom edge and the amount under it.
 local function CreateIconTile()
-	local tile = CreateFrame("Button", nil, tracker)
+	local tile = CreateFrame("Button", nil, tracker.scroll.content)
 	SetupGoalWidget(tile)
 	tile.icon = tile:CreateTexture(nil, "ARTWORK")
 	tile.icon:SetPoint("TOPLEFT")
@@ -1437,17 +1439,18 @@ local function GetWidget(view, index)
 	return list[index]
 end
 
--- Lays out the goals in a view; returns the tracker's width and the height below the header.
+-- Lays out the goals in a view (in the list's scroll area: past its height they scroll); returns
+-- the tracker's width, the goals' height and how many it shows.
 local LAYOUT = {}
 
-function LAYOUT.full(goals, top)
-	local shown = math.min(#goals, MAX_ROWS)
+function LAYOUT.full(goals)
+	local shown = #goals
 	for index = 1, shown do
 		local goal, row = goals[index], GetWidget("full", index)
 		row.goal = goal
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 0, -top - (index - 1) * ROW_HEIGHT)
-		row:SetPoint("TOPRIGHT", 0, -top - (index - 1) * ROW_HEIGHT)
+		row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
+		row:SetPoint("TOPRIGHT", 0, -(index - 1) * ROW_HEIGHT)
 		local name, icon = Describe(goal)
 		local _, value = GetProgress(goal)
 		local each = ItemWorth(goal)
@@ -1464,14 +1467,14 @@ function LAYOUT.full(goals, top)
 	return ns:GetValue("farmGoalsWidth") or 260, shown * ROW_HEIGHT, shown
 end
 
-function LAYOUT.compact(goals, top)
-	local shown = math.min(#goals, MAX_COMPACT_ROWS)
+function LAYOUT.compact(goals)
+	local shown = #goals
 	for index = 1, shown do
 		local goal, row = goals[index], GetWidget("compact", index)
 		row.goal = goal
 		row:ClearAllPoints()
-		row:SetPoint("TOPLEFT", 0, -top - (index - 1) * COMPACT_HEIGHT)
-		row:SetPoint("TOPRIGHT", 0, -top - (index - 1) * COMPACT_HEIGHT)
+		row:SetPoint("TOPLEFT", 0, -(index - 1) * COMPACT_HEIGHT)
+		row:SetPoint("TOPRIGHT", 0, -(index - 1) * COMPACT_HEIGHT)
 		local name, icon = Describe(goal)
 		local _, value = GetProgress(goal)
 		row.icon:SetTexture(icon)
@@ -1484,11 +1487,11 @@ function LAYOUT.compact(goals, top)
 end
 
 -- Just the tiles: one goal is one icon wide; it grows sideways up to "Icons per row", then wraps.
-function LAYOUT.icons(goals, top)
+function LAYOUT.icons(goals)
 	local size = ns:GetValue("farmGoalsIconSize") or 32
 	local perRow = ns:GetValue("farmGoalsIconsPerRow") or 3
 	local gap, pad, labelHeight = 6, 6, 13
-	local shown = math.min(#goals, MAX_ICONS)
+	local shown = #goals
 	local columns = math.min(perRow, math.max(shown, 1))
 	for index = 1, shown do
 		local goal, tile = goals[index], GetWidget("icons", index)
@@ -1497,7 +1500,7 @@ function LAYOUT.icons(goals, top)
 		tile.icon:SetHeight(size)
 		local column, row = (index - 1) % columns, math.floor((index - 1) / columns)
 		tile:ClearAllPoints()
-		tile:SetPoint("TOPLEFT", pad + column * (size + gap), -top - pad - row * (size + labelHeight + gap))
+		tile:SetPoint("TOPLEFT", pad + column * (size + gap), -pad - row * (size + labelHeight + gap))
 		local _, icon = Describe(goal)
 		tile.icon:SetTexture(icon)
 		tile.icon:SetAlpha(goal.paused and 0.6 or 1)
@@ -1509,11 +1512,6 @@ function LAYOUT.icons(goals, top)
 	local rows = math.ceil(shown / columns)
 	local width = pad * 2 + columns * size + (columns - 1) * gap
 	return width, pad * 2 + rows * (size + labelHeight) + math.max(rows - 1, 0) * gap, shown
-end
-
-local function SavePosition()
-	local point, _, relativePoint, x, y = tracker:GetPoint()
-	NraKitDB.farmGoalsPosition = { point = point, relativePoint = relativePoint, x = x, y = y }
 end
 
 local function HeaderButton(header, label, tooltipTitle, tooltipText, onClick)
@@ -1529,41 +1527,24 @@ local function HeaderButton(header, label, tooltipTitle, tooltipText, onClick)
 end
 
 local function CreateTracker()
-	tracker = CreateFrame("Frame", "NraKitGoalsTracker", UIParent)
-	tracker:SetFrameStrata("MEDIUM")
-	tracker:SetClampedToScreen(true)
-	tracker:SetMovable(true)
-	tracker:EnableMouse(true)
-	tracker:RegisterForDrag("LeftButton")
-	tracker:SetScript("OnDragStart", function(self)
-		if not ns:GetOption("farmGoalsLocked") then
-			self:StartMoving()
-		end
-	end)
-	tracker:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		SavePosition()
-	end)
-	local position = NraKitDB.farmGoalsPosition
-	if position then
-		tracker:SetPoint(position.point, UIParent, position.relativePoint, position.x, position.y)
-	else
-		tracker:SetPoint("TOPLEFT", UIParent, "CENTER", 300, 200)
-	end
-
-	local bg = tracker:CreateTexture(nil, "BACKGROUND", nil, -1)
-	bg:SetAllPoints()
-	bg:SetColorTexture(0.04, 0.04, 0.06, 0.75)
-	UI.AddBorder(tracker)
-
-	local header = CreateFrame("Frame", nil, tracker)
-	header:SetHeight(HEADER_HEIGHT)
-	UI.AddLine(header, "BOTTOM")
-	-- In the Icons view the header floats above the tiles (shown on hover) and needs its own background.
-	header.bg = header:CreateTexture(nil, "BACKGROUND")
-	header.bg:SetAllPoints()
-	header.bg:SetColorTexture(0.04, 0.04, 0.06, 0.85)
-	tracker.header = header
+	-- The frame, header, backgrounds, scrolling and its options are every list's (ListFrame.lua).
+	tracker = UI.CreateListFrame({
+		name = "NraKitGoalsTracker",
+		prefix = "farmGoalsList",
+		positionKey = "farmGoalsTrackerPosition",
+		defaultPoint = { "TOPLEFT", "CENTER", 300, 200 },
+		headerHeight = HEADER_HEIGHT,
+		-- Where it was before it was a list like the others.
+		oldPosition = function(frame)
+			local old = NraKitDB.farmGoalsPosition
+			NraKitDB.farmGoalsPosition = nil
+			if type(old) == "table" and old.point then
+				frame:SetPoint(old.point, UIParent, old.relativePoint, old.x, old.y)
+				return true
+			end
+		end,
+	})
+	local header = tracker.header
 	tracker.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	tracker.title:SetPoint("LEFT", 8, 0)
 	tracker.title:SetTextColor(unpack(UI.ACCENT))
@@ -1598,10 +1579,10 @@ local function CreateTracker()
 				root:CreateRadio(VIEW_DESCRIPTIONS[view], IsView, SetView, view)
 			end
 			root:CreateDivider()
-			root:CreateCheckbox("Lock position", function()
-				return ns:GetOption("farmGoalsLocked")
+			root:CreateCheckbox("Lock in place", function()
+				return ns:GetOption("farmGoalsListLock")
 			end, function()
-				ns:SetSetting("farmGoalsLocked", not ns:GetOption("farmGoalsLocked"))
+				ns:SetSetting("farmGoalsListLock", not ns:GetOption("farmGoalsListLock"))
 			end)
 			root:CreateButton("Open goals window", function()
 				ns:OpenGoalsWindow("active")
@@ -1617,34 +1598,10 @@ local function CreateTracker()
 	arrow:SetSize(12, 12)
 	arrow:SetPoint("CENTER", 0, -2)
 
-	tracker.more = tracker:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-	tracker.more:SetPoint("BOTTOM", 0, 4)
-
 	-- When collapsed, the header glows for unseen finished goals; hovering it counts as seeing them.
 	tracker.headerGlow = MakeGlow(header)
-	tracker:SetScript("OnUpdate", function(self)
+	tracker:HookScript("OnUpdate", function(self)
 		Pulse(self.headerGlow, self.unseenWhileCollapsed == true)
-		if self.floatingHeader then
-			-- Shown while the mouse is on the tiles or the header, then lingers a moment and
-			-- fades, so it can still be reached past a goal's tooltip.
-			-- The hover area is generous: the tiles plus the strip above them where the header
-			-- sits, and a margin around the header, so reaching for a button never hides it.
-			local now = GetTime()
-			local margin = HEADER_MARGIN
-			if self:IsMouseOver(HEADER_HEIGHT + margin, -margin, -margin, margin)
-				or (self.header:IsShown() and self.header:IsMouseOver(margin, -margin, -margin, margin)) then
-				self.headerHoverAt = now
-			end
-			local since = now - (self.headerHoverAt or -math.huge)
-			if since < HEADER_LINGER then
-				self.header:SetAlpha(1)
-				self.header:Show()
-			elseif since < HEADER_LINGER + HEADER_FADE then
-				self.header:SetAlpha(1 - (since - HEADER_LINGER) / HEADER_FADE)
-			else
-				self.header:Hide()
-			end
-		end
 	end)
 	tracker:SetScript("OnEnter", function(self)
 		if self.unseenWhileCollapsed then
@@ -1676,6 +1633,8 @@ local function TrackedGoals()
 	return list
 end
 
+local inCombat = false -- from the combat events (InCombatLockdown is still false as a fight starts)
+
 function UpdateTracker()
 	if ns.goals.onChanged then
 		ns.goals.onChanged()
@@ -1684,18 +1643,22 @@ function UpdateTracker()
 		return
 	end
 	local goals = TrackedGoals()
-	local show = ns:IsModuleEnabled(module.key) and #goals > 0
-		and not (ns:GetOption("farmGoalsHideInCombat") and InCombatLockdown())
-	if not show then
+	if not (ns:IsModuleEnabled(module.key) and #goals > 0) then
 		if tracker then
+			UI.StopFade(tracker)
 			tracker:Hide()
+		end
+		return
+	end
+	if inCombat and ns:GetOption("farmGoalsListHideInCombat") then
+		if tracker then
+			UI.FadeOut(tracker) -- back (faded in) when the fight ends
 		end
 		return
 	end
 	if not tracker then
 		CreateTracker()
 	end
-	tracker:SetScale((ns:GetValue("farmGoalsScale") or 100) / 100)
 
 	local done = 0
 	for _, goal in ipairs(goals) do
@@ -1704,8 +1667,12 @@ function UpdateTracker()
 		end
 	end
 	local view = GetView()
+	local collapsed = NraKitDB.farmGoalsCollapsed == true
+	-- Icons: the box is just the tiles; its header shows while the mouse is over them (its
+	-- buttons, without the title).
+	local icons = view == "icons" and not collapsed
 	tracker.title:SetText(string.format(view == "icons" and "GOALS" or "GOALS  |cff808080%d/%d|r", done, #goals))
-	local collapsed = NraKitDB.farmGoalsCollapsed
+	tracker.title:SetShown(not icons)
 	tracker.collapse.text:SetText(collapsed and "+" or "-")
 	local unseen = false
 	for _, goal in ipairs(goals) do
@@ -1715,29 +1682,9 @@ function UpdateTracker()
 	end
 	tracker.unseenWhileCollapsed = collapsed and unseen or nil
 
-	-- Icons: the box is just the tiles, with the header floating above them on hover.
-	local floating = view == "icons" and not collapsed
-	local header = tracker.header
-	header:ClearAllPoints()
-	if floating then
-		header:SetPoint("BOTTOMLEFT", tracker, "TOPLEFT", 0, 1)
-		header:SetWidth(64)
-		if not tracker.headerHoverAt then
-			header:Hide()
-		end
-	else
-		header:SetPoint("TOPLEFT")
-		header:SetPoint("TOPRIGHT")
-		header:Show()
-	end
-	header.bg:SetShown(floating)
-	tracker.title:SetShown(not floating)
-	tracker.floatingHeader = floating
-	local top = floating and 0 or HEADER_HEIGHT
-
 	local width, height, shown = 0, 0, 0
 	if not collapsed then
-		width, height, shown = LAYOUT[view](goals, top)
+		width, height, shown = LAYOUT[view](goals)
 	end
 	-- Hide what the layout didn't use (other views, and rows past the last goal).
 	for name, list in pairs(widgets) do
@@ -1748,15 +1695,20 @@ function UpdateTracker()
 			end
 		end
 	end
-
-	local hidden = collapsed and 0 or #goals - shown
-	tracker.more:SetText(hidden > 0 and string.format("+%d more  (/nra goal)", hidden) or "")
 	if collapsed then
 		width = view == "icons" and 120 or (ns:GetValue(view == "compact" and "farmGoalsCompactWidth" or "farmGoalsWidth") or 260)
 	end
-	tracker:SetWidth(width)
-	tracker:SetHeight(top + height + (hidden > 0 and 18 or 0))
-	tracker:Show()
+	tracker:Layout({
+		width = width,
+		folded = collapsed,
+		contentHeight = height,
+		contentWidth = icons and width or nil,
+		gutter = icons and 0 or nil,
+		alwaysHideHeader = icons,
+		headerWidth = icons and ICONS_HEADER_WIDTH or nil,
+		minItemsHeight = view == "full" and ROW_HEIGHT or COMPACT_HEIGHT,
+	})
+	tracker:ShowFaded()
 end
 
 ------------------------------------------------------------------------------
@@ -2143,8 +2095,12 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
 	elseif POLL_EVENTS[event] then
 		Poll(POLL_EVENTS[event])
 	else -- combat start/end
+		inCombat = event == "PLAYER_REGEN_DISABLED"
 		if event == "PLAYER_REGEN_ENABLED" then
 			ReplayCombatToasts()
+			if tracker then
+				tracker.fadeIn = true
+			end
 		end
 		UpdateTracker()
 	end

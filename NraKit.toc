@@ -14,6 +14,7 @@
 
 Core.lua
 UI.lua
+ListFrame.lua
 Debug.lua
 Toast.lua
 ProcAlerts.lua

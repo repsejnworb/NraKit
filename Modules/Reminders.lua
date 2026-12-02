@@ -77,7 +77,7 @@ local module = {
 		},
 		{
 			key = "remindersTracker",
-			header = "List on Screen",
+			header = "On Screen",
 			name = "Keep reminders on the list",
 			description = "When you close the card with reminders not ticked off, they stay on the list on screen until you tick them. (To-dos always go there.)",
 			default = true,
@@ -88,144 +88,25 @@ local module = {
 			description = "A coloured tag before each item saying where, when or who from (Ironforge:, 21:30:, Bankalt:). Zone tags turn green while you're there.",
 			default = true,
 		},
-		{
-			key = "remindersListHideHeader",
-			name = "Hide the header",
-			description = "Just the items. The header shows while the mouse is over the list, to move, fold or right-click it. A folded list keeps its header.",
-			default = false,
-		},
-		{
-			key = "remindersListLock",
-			name = "Lock in place",
-			description = "Stop the list being dragged by accident.",
-			default = false,
-		},
-		{
-			key = "remindersListHideInCombat",
-			name = "Hide in combat",
-			description = "Hide the list while you're fighting.",
-			default = true,
-		},
-		{
-			key = "remindersListScale",
-			type = "number",
-			name = "Size",
-			description = "How big the list is.",
-			default = 1,
-			min = 0.6,
-			max = 1.6,
-			step = 0.05,
-			format = function(value)
-				return math.floor(value * 100 + 0.5) .. "%"
-			end,
-		},
-		{
-			key = "remindersListBackground",
-			type = "number",
-			name = "Background opacity",
-			disabledBy = "remindersListBackgroundSplit",
-			description = "Only the box behind the list (and its border); the text stays clear. 0% leaves just the text. Unless the header and items are set separately below.",
-			default = 0.95,
-			min = 0,
-			max = 1,
-			step = 0.05,
-			format = function(value)
-				return math.floor(value * 100 + 0.5) .. "%"
-			end,
-		},
-		{
-			key = "remindersListBackgroundSplit",
-			name = "Header and items separately",
-			description = "Set the background opacity of the header and of the items on their own, instead of one for both.",
-			default = true,
-		},
-		{
-			key = "remindersListHeaderBackground",
-			parent = "remindersListBackgroundSplit",
-			type = "number",
-			name = "Header background opacity",
-			description = "Only the box behind the header (and its border).",
-			default = 0.95,
-			min = 0,
-			max = 1,
-			step = 0.05,
-			format = function(value)
-				return math.floor(value * 100 + 0.5) .. "%"
-			end,
-		},
-		{
-			key = "remindersListItemsBackground",
-			parent = "remindersListBackgroundSplit",
-			type = "number",
-			name = "Items background opacity",
-			description = "Only the box behind the items (and its border).",
-			default = 0,
-			min = 0,
-			max = 1,
-			step = 0.05,
-			format = function(value)
-				return math.floor(value * 100 + 0.5) .. "%"
-			end,
-		},
-		{
-			key = "remindersListHoverBackground",
-			type = "number",
-			name = "On hover: background opacity",
-			description = "While the mouse is over the list, its backgrounds (header and items) come up to at least this, so see-through items get a box while you work with them. Off: they stay as they are.",
-			default = 0.6,
-			min = 0,
-			max = 1,
-			step = 0.05,
-			format = function(value)
-				return value == 0 and "Off" or (math.floor(value * 100 + 0.5) .. "%")
-			end,
-		},
-		{
-			key = "remindersListAlpha",
-			type = "number",
-			name = "Overall opacity",
-			description = "Fades the whole list: text, tick boxes and background together.",
-			default = 1,
-			min = 0.2,
-			max = 1,
-			step = 0.05,
-			format = function(value)
-				return math.floor(value * 100 + 0.5) .. "%"
-			end,
-		},
+	},
+}
+
+-- The list on screen: the same options as every list (ListFrame.lua), with its width.
+for _, option in ipairs(ns.ListOptions("remindersList", {
+	noun = "list",
+	defaults = { HideInCombat = true, BackgroundSplit = true, ItemsBackground = 0 },
+	after = {
 		{
 			key = "remindersListWidth",
 			type = "number",
 			name = "Width",
 			description = "How wide the list is (longer items are cut short with \"...\"; hover one to read it all).",
-			default = 290,
-			min = 200,
-			max = 600,
-			step = 10,
-		},
-		{
-			key = "remindersListHeight",
-			type = "number",
-			name = "Height",
-			description = "The most the list grows to. With fewer items it's smaller; with more, scroll it with the mouse wheel.",
-			default = 300,
-			min = 80,
-			max = 800,
-			step = 10,
-		},
-		{
-			key = "remindersListGrow",
-			type = "choice",
-			name = "Grow",
-			description = "Which way the list grows as it gets longer. The header stays where it is (also when you fold it).",
-			default = "down",
-			choices = {
-				{ "down", "Down (header on top)" },
-				{ "up", "Up (header at the bottom)" },
-			},
+			default = 290, min = 200, max = 600, step = 10,
 		},
 	},
-}
+})) do
+	table.insert(module.options, option)
+end
 
 local LOGIN_DELAY = 5 -- seconds after logging in before the card shows (after the loading screen)
 local CHECK_INTERVAL = 5 -- seconds between checks for timed reminders
@@ -1527,91 +1408,16 @@ local TRACKER_ROW = 24
 local TRACKER_HEADER = 28
 
 local function CreateTracker()
-	tracker = CreateFrame("Frame", "NraKitRemindersTracker", UIParent)
-	tracker:SetSize(TRACKER_WIDTH, 60)
-	tracker:SetFrameStrata("MEDIUM")
-	tracker:SetClampedToScreen(true)
-	tracker:SetMovable(true)
-	tracker:EnableMouse(true)
-	tracker:RegisterForDrag("LeftButton")
-	tracker:SetScript("OnDragStart", function(self)
-		if not ns:GetOption("remindersListLock") then
-			self:StartMoving()
-		end
-	end)
-	-- Held by the corner on the header's side (top-left, or bottom-left when it grows up), so
-	-- folding it (or a shorter list) leaves the header where it is and only the other edge
-	-- moves. Dragging can leave it held by another point: put it back.
-	-- The place is saved in screen units (not the list's own, which change with its size), so a
-	-- new size keeps that corner where it is.
-	function tracker:Pin()
-		local up = ns:GetValue("remindersListGrow") == "up"
-		local left, edge = self:GetLeft(), up and self:GetBottom() or self:GetTop()
-		if left and edge then
-			local scale = self:GetScale()
-			NraKitDB.remindersTrackerPosition = { up and "BOTTOMLEFT" or "TOPLEFT", "BOTTOMLEFT", left * scale, edge * scale, screen = true }
-			self:Place()
-		end
-	end
-	function tracker:Place()
-		local position = NraKitDB.remindersTrackerPosition
-		if not position then
-			return
-		end
-		local scale = position.screen and self:GetScale() or 1
-		self:ClearAllPoints()
-		self:SetPoint(position[1], UIParent, position[2], position[3] / scale, position[4] / scale)
-	end
-	tracker:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		self:Pin()
-	end)
-	local position = NraKitDB.remindersTrackerPosition
-	if position then
-		tracker:SetPoint(position[1], UIParent, position[2], position[3], position[4])
-	else
-		tracker:SetPoint("TOPRIGHT", UIParent, "TOPRIGHT", -260, -420)
-	end
-	tracker:Pin() -- older saved places (and the default) by that corner too
-	tracker:Hide()
-
-	-- Two backgrounds, behind the header and behind the items (set together or apart).
-	tracker.headerBg = tracker:CreateTexture(nil, "BACKGROUND")
-	tracker.headerBg:SetColorTexture(unpack(UI.BG))
-	tracker.itemsBg = tracker:CreateTexture(nil, "BACKGROUND")
-	tracker.itemsBg:SetColorTexture(unpack(UI.BG))
-	-- A border around each, fading with its background (no border around see-through items).
-	-- The edge where they meet is drawn once, by the more solid one.
-	for _, key in ipairs({ "headerBorder", "itemsBorder" }) do
-		local border = CreateFrame("Frame", nil, tracker)
-		border.sides = {}
-		for _, side in ipairs({ "LEFT", "RIGHT", "TOP", "BOTTOM" }) do
-			border.sides[side] = UI.AddLine(border, side)
-		end
-		tracker[key] = border
-	end
-
-	-- The header: click to fold or unfold, right-click for more, drag to move.
-	local header = CreateFrame("Button", nil, tracker)
-	header:SetHeight(28) -- placed by RefreshTracker (top, or bottom when it grows up)
-	header:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	header:RegisterForDrag("LeftButton")
-	header:SetScript("OnDragStart", function()
-		tracker:GetScript("OnDragStart")(tracker)
-	end)
-	header:SetScript("OnDragStop", function()
-		tracker:GetScript("OnDragStop")(tracker)
-	end)
-	local highlight = header:CreateTexture(nil, "HIGHLIGHT")
-	highlight:SetAllPoints()
-	highlight:SetColorTexture(1, 1, 1, 0.04)
+	-- The frame, header, backgrounds, scrolling and its options are every list's (ListFrame.lua).
+	tracker = UI.CreateListFrame({
+		name = "NraKitRemindersTracker",
+		prefix = "remindersList",
+		positionKey = "remindersTrackerPosition",
+		defaultPoint = { "TOPRIGHT", "TOPRIGHT", -260, -420 },
+		headerHeight = TRACKER_HEADER,
+	})
+	local header = tracker.header
 	tracker.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-	-- The items scroll (mouse wheel) when there are more than the list's height holds.
-	tracker.scroll = UI.CreateScrollArea(tracker)
-	-- Its marker: with see-through items, only while the mouse is over the list.
-	function tracker.scroll:ShowMarker()
-		return (tracker.itemsAlphaNow or 1) > 0.05 or (tracker.hoverMix or 0) > 0
-	end
 	tracker.sections = {}
 	for _, key in ipairs({ "loud", "quiet" }) do
 		local label = tracker.scroll.content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -1656,10 +1462,6 @@ local function CreateTracker()
 		GameTooltip:Show()
 	end)
 	header:SetScript("OnLeave", GameTooltip_Hide)
-	tracker.header = header
-	-- The header's background and border go with it (hidden with it).
-	tracker.headerBg:SetParent(header)
-	tracker.headerBorder:SetParent(header)
 
 	tracker.rows = {}
 	local function OnTick(row, checked)
@@ -1670,7 +1472,7 @@ local function CreateTracker()
 		end
 	end
 	-- Ticked rows fade out, then the list closes up.
-	tracker:SetScript("OnUpdate", function(self, elapsed)
+	tracker:HookScript("OnUpdate", function(self, elapsed)
 		-- Zone to-dos counting down after you left: tick the count, take them off at the end.
 		self.leaveClock = (self.leaveClock or 0) + (elapsed or 0)
 		if next(leaving) and self.leaveClock >= 0.25 then
@@ -1683,53 +1485,12 @@ local function CreateTracker()
 				end
 			end
 		end
-		local over = self:IsMouseOver() or self.header:IsMouseOver()
-		if self.headerHidden then -- shown while the mouse is over the list (or on it)
-			self.header:SetShown(over)
-		end
-		-- The hover background comes in and goes out quickly.
-		local mix = self.hoverMix or 0
-		local target = over and 1 or 0
-		if mix ~= target then
-			local step = (elapsed or 0) / 0.15
-			self.hoverMix = target > mix and math.min(1, mix + step) or math.max(0, mix - step)
-			self:ApplyBackgrounds()
-		end
 		local now = GetTime()
 		for _, row in ipairs(self.rows) do
 			local fadeAt = row:IsShown() and row.reminder and self.fading[row.reminder]
 			row:SetAlpha(fadeAt and math.max(0, math.min(1, 1 - (now - fadeAt) / TICKED_FADE)) or 1)
 		end
 	end)
-	-- The backgrounds of the header and the items (together or apart), brought up to the hover
-	-- opacity while the mouse is over the list; each border fades with its background, and the
-	-- edge where they meet is drawn once, by the more solid one.
-	function tracker:ApplyBackgrounds()
-		local headerAlpha = ns:GetValue("remindersListBackground") or 0.95
-		local itemsAlpha = headerAlpha
-		if ns:GetOption("remindersListBackgroundSplit") then
-			headerAlpha = ns:GetValue("remindersListHeaderBackground") or 0.95
-			itemsAlpha = ns:GetValue("remindersListItemsBackground") or 0.95
-		end
-		local hover, mix = ns:GetValue("remindersListHoverBackground") or 0, self.hoverMix or 0
-		if hover > 0 and mix > 0 then
-			headerAlpha = headerAlpha + (math.max(headerAlpha, hover) - headerAlpha) * mix
-			itemsAlpha = itemsAlpha + (math.max(itemsAlpha, hover) - itemsAlpha) * mix
-		end
-		self.headerBg:SetAlpha(headerAlpha / UI.BG[4])
-		self.itemsBg:SetAlpha(itemsAlpha / UI.BG[4])
-		self.itemsAlphaNow = itemsAlpha
-		self.scroll:UpdateThumb()
-		self.headerBorder:SetAlpha(math.min(1, headerAlpha * 2))
-		self.itemsBorder:SetAlpha(math.min(1, itemsAlpha * 2))
-		local up = ns:GetValue("remindersListGrow") == "up"
-		local headerSeam, itemsSeam = up and "TOP" or "BOTTOM", up and "BOTTOM" or "TOP"
-		local headerDraws = self.folded or headerAlpha >= itemsAlpha
-		for _, side in ipairs({ "TOP", "BOTTOM" }) do
-			self.headerBorder.sides[side]:SetShown(side ~= headerSeam or headerDraws or self.headerHidden)
-			self.itemsBorder.sides[side]:SetShown(side ~= itemsSeam or not headerDraws or self.headerHidden)
-		end
-	end
 
 	-- Rows are made as the list needs them.
 	function tracker:Row(index)
@@ -1750,15 +1511,6 @@ local function CreateTracker()
 	-- reminder -> GetTime() it starts fading off the list: ticked here (after a moment, to untick
 	-- a slip) or a zone to-do you left.
 	tracker.fading = {}
-	-- Coming back after combat (or while fading out for it): fade in. Otherwise just show.
-	function tracker:ShowFaded(alpha)
-		if self.fadeIn or UI.IsFadingOut(self) then
-			self.fadeIn = nil
-			UI.FadeIn(self, alpha)
-		else
-			self:Show()
-		end
-	end
 end
 
 -- The tracker lists your due reminders and to-dos, whether the card is up or not. One you tick
@@ -1794,22 +1546,8 @@ function RefreshTracker()
 	if not tracker then
 		CreateTracker()
 	end
-	tracker:SetWidth(ns:GetValue("remindersListWidth") or TRACKER_WIDTH)
-	local scale = ns:GetValue("remindersListScale") or 1
-	if scale ~= tracker:GetScale() then
-		tracker:SetScale(scale)
-		tracker:Place() -- the same corner, at the new size
-	end
+	local width = ns:GetValue("remindersListWidth") or TRACKER_WIDTH
 	local overall = ns:GetValue("remindersListAlpha") or 1
-	if not UI.IsFading(tracker) then
-		tracker:SetAlpha(overall)
-	end
-	local folded = NraKitDB.remindersTrackerFolded == true
-	-- Hiding the header: just the items (a folded list keeps its header: it's all there is).
-	local headerHidden = ns:GetOption("remindersListHideHeader") and not folded
-	tracker.folded, tracker.headerHidden = folded, headerHidden
-	tracker.itemsBorder:SetShown(not folded)
-	tracker:ApplyBackgrounds()
 	-- In your order, with the ones fading off it (ticked here, or left behind) where they were.
 	local list = {}
 	for _, reminder in ipairs(due) do
@@ -1848,60 +1586,15 @@ function RefreshTracker()
 	for _, label in pairs(tracker.sections) do
 		label:Hide()
 	end
-	local up = ns:GetValue("remindersListGrow") == "up"
-	local layout = (up and "up" or "down") .. (headerHidden and " hidden" or "")
-	if layout ~= tracker.layout then
-		local growChanged = tracker.layout == nil or (tracker.layout:find("^up") ~= nil) ~= up
-		local wasHidden = tracker.layout ~= nil and tracker.layout:find("hidden") ~= nil
-		tracker.layout = layout
-		-- The header moves between just outside the list (hidden) and inside it (shown, also
-		-- when folded): shift the list by its height so neither the header nor the items move.
-		local position = NraKitDB.remindersTrackerPosition
-		if not growChanged and wasHidden ~= headerHidden and position and position.screen then
-			local shift = 28 * tracker:GetScale() * (headerHidden and -1 or 1)
-			position[4] = position[4] + (up and -shift or shift)
-			tracker:Place()
-		end
-		tracker.header:ClearAllPoints()
-		if headerHidden then
-			-- Just outside the list, on its side, while the mouse is over the list.
-			tracker.header:SetPoint(up and "TOPLEFT" or "BOTTOMLEFT", tracker, up and "BOTTOMLEFT" or "TOPLEFT")
-			tracker.header:SetPoint(up and "TOPRIGHT" or "BOTTOMRIGHT", tracker, up and "BOTTOMRIGHT" or "TOPRIGHT")
-		else
-			tracker.header:SetPoint(up and "BOTTOMLEFT" or "TOPLEFT")
-			tracker.header:SetPoint(up and "BOTTOMRIGHT" or "TOPRIGHT")
-		end
-		tracker.headerBg:ClearAllPoints()
-		tracker.headerBg:SetAllPoints(tracker.header)
-		tracker.itemsBg:ClearAllPoints()
-		local inset = headerHidden and 0 or 28
-		tracker.itemsBg:SetPoint("TOPLEFT", 0, up and 0 or -inset)
-		tracker.itemsBg:SetPoint("BOTTOMRIGHT", 0, up and inset or 0)
-		tracker.headerBorder:ClearAllPoints()
-		tracker.headerBorder:SetAllPoints(tracker.header)
-		tracker.itemsBorder:ClearAllPoints()
-		tracker.itemsBorder:SetAllPoints(tracker.itemsBg)
-		tracker.scroll:ClearAllPoints()
-		tracker.scroll:SetPoint("TOPLEFT", tracker.itemsBg, "TOPLEFT", 0, -2)
-		tracker.scroll:SetPoint("BOTTOMRIGHT", tracker.itemsBg, "BOTTOMRIGHT", -9, 2)
-		if growChanged then
-			tracker:Pin() -- by the corner on the header's side
-		end
-	end
-	tracker.headerHidden = headerHidden
-	if not headerHidden then
-		tracker.header:Show()
-	end
-	tracker.scroll:SetShown(not folded)
 	if folded then
-		tracker:SetHeight(TRACKER_HEADER)
+		tracker:Layout({ width = width, folded = true })
 		tracker:ShowFaded(overall)
 		return
 	end
 	-- Reminders first (with when, where or who from), then to-dos, each under its own label.
 	-- Read top to bottom either way; growing up, the header is under them.
 	local content = tracker.scroll.content
-	content:SetWidth((ns:GetValue("remindersListWidth") or TRACKER_WIDTH) - 12)
+	content:SetWidth(width - 12)
 	local y, used = -4, 0
 	for _, key in ipairs({ "loud", "quiet" }) do
 		local section = {}
@@ -1930,12 +1623,7 @@ function RefreshTracker()
 		end
 	end
 	-- As tall as the items, up to the list's height; past that they scroll.
-	local itemsHeight = -y + 2
-	content:SetHeight(itemsHeight)
-	local header = headerHidden and 0 or TRACKER_HEADER
-	local maxHeight = math.max(ns:GetValue("remindersListHeight") or 300, header + TRACKER_ROW + TRACKER_SECTION)
-	tracker:SetHeight(math.min(header + itemsHeight + 4, maxHeight))
-	tracker.scroll:SetScroll(tracker.scroll:GetVerticalScroll())
+	tracker:Layout({ width = width, contentHeight = -y + 2, minItemsHeight = TRACKER_ROW + TRACKER_SECTION })
 	tracker:ShowFaded(overall)
 end
 
