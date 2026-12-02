@@ -673,7 +673,26 @@ return {
 			t.equal(table.concat(kinds, ","), "This Zone,|,Quests", "a line between this zone and the rest")
 			turnIn[1] = nil
 			ns:SetSetting("questTrackerListHeight", 420)
-			NraKitDB.questTrackerData.limits = {}
+			tracker.SetLimit("quests", "fill")
+			tracker.SetLimit("zone", 8)
+			-- The same sizes in the settings, under Section Sizes.
+			local found = {}
+			for _, option in ipairs(ns.modules.questTracker.options) do
+				if option.key:find("^questTrackerSize") then
+					table.insert(found, (option.header and option.header .. ": " or "") .. option.name)
+				end
+			end
+			t.equal(table.concat(found, ", "), "Section Sizes: Now, This Zone, Ready to Hand In, Done, Quests, Hidden, "
+				.. "Professions, Achievements", "every section in the settings")
+			ns:SetSetting("questTrackerSizeDone", "fill")
+			t.equal(tracker.Limit("done"), "fill", "set there: the same size")
+			t.equal(tracker.Limit("quests"), "all", "still one section filling the rest")
+			ns:SetSetting("questTrackerSizeDone", "4")
+			ns:SetSetting("questTrackerSizeQuests", "fill")
+			local db = { questTrackerData = { limits = { done = 12, zone = "fill" } } }
+			ns.modules.questTracker:Migrate(db)
+			t.equal(db.questTrackerSizeDone, "12", "sizes kept with the tracker's data carry over")
+			t.equal(db.questTrackerData.limits, nil, "and are gone from there")
 			watched, log = oldWatched, oldLog
 			Update()
 		end)

@@ -366,7 +366,7 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   you hand in here), **Done** (finished quests for other zones), **Quests**, each with a small title
   you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
   (by zone, always on top, or where they are) and the This Zone part are settings.
-- **Section sizes**: right-click a section's title (or the cog → Section Sizes) to show all of it,
+- **Section sizes**: right-click a section's title (or the cog → Section Sizes, or the settings) to show all of it,
   **up to 3, 5, 8 or 12 rows**, or **fill the rest** of the list. Past that it scrolls on its own,
   and shows it: "+7 more" in its title, the next row peeking in and fading out at the edge, and a
   scroll marker beside it. By default This Zone shows up to 8, Done up to 4,
@@ -400,8 +400,9 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   of the game); progress still updates, and it catches up after the fight.
 - Its header: click to fold, Shift-click to hide until your next login (`/nra tracker show` brings
   it back), right-click for its settings. Its **cog** has **quick settings** (what to show, the order,
-  objectives, finished quests, section titles, distances, the game's tracker, lock, hide the header,
-  hide in combat, your hidden quests); right-click it for all of them.
+  objectives, finished quests, section sizes, section titles, distances, the game's tracker, lock, hide
+  the header, hide in combat, your hidden quests); right-click it for all of them, where every one of
+  them is too (Section Sizes has its own heading).
 
 [Back to the overview](#features-at-a-glance)
 

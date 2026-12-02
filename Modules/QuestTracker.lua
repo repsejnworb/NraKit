@@ -160,7 +160,6 @@ local function DB()
 	data.folded = data.folded or {}
 	data.expanded = data.expanded or {}
 	data.hidden = data.hidden or {} -- [questID] = true: hidden from the tracker (Show: Every Quest)
-	data.limits = data.limits or {} -- [section] = "all", rows or "fill" (Limit)
 	return data
 end
 
@@ -1142,29 +1141,35 @@ local LIMIT_CHOICES = { { "all", "Show All" }, { 3, "Up to 3 Rows" }, { 5, "Up t
 	{ 12, "Up to 12 Rows" }, { "fill", "Fill the Rest" } }
 local SECTION_ORDER = { "now", "zone", "ready", "done", "quests", "hidden", "recipes", "achievements" }
 
+-- Each section's size is an option (questTrackerSizeZone...: "all", "3"... or "fill"), in the
+-- settings under Section Sizes as well as on the titles' and the cog's menus.
+local SIZE_KEYS = {}
+for _, key in ipairs(SECTION_ORDER) do
+	SIZE_KEYS[key] = "questTrackerSize" .. key:gsub("^%l", string.upper)
+end
+
 local function Limit(key)
-	local limit = DB().limits[key]
+	local limit = ns:GetValue(SIZE_KEYS[key])
 	if limit == nil then
 		limit = LIMIT_DEFAULTS[key] or "all"
 	end
-	return limit
+	return tonumber(limit) or limit
 end
 tracker.Limit = Limit
 
 function tracker.SetLimit(key, limit)
-	local limits = DB().limits
-	if limit == "fill" then
-		-- One section fills the rest: the one that did shows all now.
-		for _, other in ipairs(SECTION_ORDER) do
-			if other ~= key and Limit(other) == "fill" then
-				limits[other] = "all"
-			end
+	ns:SetSetting(SIZE_KEYS[key], tostring(limit))
+end
+
+-- One section fills the rest: choosing another, the one that did shows all.
+local function SizeChanged(optionKey, value)
+	for _, key in ipairs(SECTION_ORDER) do
+		if SIZE_KEYS[key] == optionKey then
+			scrolled[key] = nil
+		elseif value == "fill" and Limit(key) == "fill" then
+			ns:SetSetting(SIZE_KEYS[key], "all")
 		end
 	end
-	limits[key] = limit
-	scrolled[key] = nil
-	shape = nil
-	tracker.Refresh()
 end
 
 local function AddLimitChoices(menu, key)
@@ -1653,6 +1658,17 @@ end
 -- Show distances was a checkbox (now: which quests), and Objectives' default is now Now and This
 -- Zone (it came before it existed).
 function module:Migrate(db)
+	-- Section sizes were kept with the tracker's data; now they're options.
+	local data = db.questTrackerData
+	if data and data.limits then
+		for key, limit in pairs(data.limits) do
+			local optionKey = "questTrackerSize" .. key:gsub("^%l", string.upper)
+			if db[optionKey] == nil then
+				db[optionKey] = tostring(limit)
+			end
+		end
+		data.limits = nil
+	end
 	-- Finished quests: "here" (on top where you hand them in) is now By Zone; "none" Where They Are.
 	if db.questTrackerFinished == "here" then
 		db.questTrackerFinished = "zone"
@@ -1684,10 +1700,30 @@ function module:OnEnabledChanged(on)
 	end
 end
 
-function module:OnOptionChanged()
+function module:OnOptionChanged(key, value)
+	if type(key) == "string" and key:find("^questTrackerSize") then
+		SizeChanged(key, value)
+	end
 	tracker.ApplyGameTracker()
 	shape = nil
 	tracker.Refresh()
+end
+
+-- Section Sizes: one choice per section.
+for index, key in ipairs(SECTION_ORDER) do
+	local choices = {}
+	for _, choice in ipairs(LIMIT_CHOICES) do
+		table.insert(choices, { tostring(choice[1]), choice[2] })
+	end
+	table.insert(module.options, {
+		key = SIZE_KEYS[key],
+		type = "choice",
+		header = index == 1 and "Section Sizes" or nil,
+		name = SECTION_LABELS[key],
+		description = "Show all of it, up to a number of rows (past that it scrolls on its own), or fill the room the others leave (one section). Also on the menu of its title (right-click).",
+		default = tostring(LIMIT_DEFAULTS[key] or "all"),
+		choices = choices,
+	})
 end
 
 -- The list on screen: the same options as every list (ListFrame.lua), with its width.
