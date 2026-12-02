@@ -57,7 +57,8 @@ local function UpdateCooldown(button)
 	end
 end
 
--- Puts a button over each quest row with an item that's in view (out of combat only).
+-- Puts a button over each quest row with an item that's in view (out of combat only): in the
+-- list's view, and its section's when that scrolls on its own.
 function tracker.PlaceItems()
 	if InCombatLockdown() then
 		return
@@ -69,7 +70,11 @@ function tracker.PlaceItems()
 		for _, item in ipairs(tracker.rows) do
 			local entry, row = item.entry, item.row
 			local rowTop, rowBottom, rowRight = row:GetTop(), row:GetBottom(), row:GetRight()
-			if entry.kind == "quest" and entry.item and rowTop and top and rowTop <= top + 1 and rowBottom >= bottom - 1 then
+			-- In view: of the list, and of its section when that scrolls on its own.
+			local clip = item.clip
+			local inTop = clip and clip:GetTop() and math.min(top or 0, clip:GetTop()) or top
+			local inBottom = clip and clip:GetBottom() and math.max(bottom or 0, clip:GetBottom()) or bottom
+			if entry.kind == "quest" and entry.item and rowTop and top and rowTop <= inTop + 1 and rowBottom >= inBottom - 1 then
 				used = used + 1
 				local button = Button(used)
 				button:SetAttribute("item", "item:" .. entry.item.itemID)

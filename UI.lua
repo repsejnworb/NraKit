@@ -1017,7 +1017,8 @@ end
 -- A mouse-wheel scroll area with a thin position marker on the right (only when there's
 -- something to scroll; scroll.ShowMarker = function() -> bool can hide it more, then call
 -- scroll:UpdateThumb()). Returns the ScrollFrame; scroll.content is the child to fill,
--- scroll:SetScroll(y) scrolls.
+-- scroll:SetScroll(y) scrolls. scroll.markerOffset: the marker's distance from its right edge
+-- (default 5, outside it).
 function UI.CreateScrollArea(parent)
 	local scroll = CreateFrame("ScrollFrame", nil, parent)
 	local content = CreateFrame("Frame", nil, scroll)
@@ -1043,7 +1044,7 @@ function UI.CreateScrollArea(parent)
 		local offset = (track - thumbHeight) * self:GetVerticalScroll() / range
 		thumb:SetHeight(thumbHeight)
 		thumb:ClearAllPoints()
-		thumb:SetPoint("TOPLEFT", self, "TOPRIGHT", 5, -4 - offset)
+		thumb:SetPoint("TOPLEFT", self, "TOPRIGHT", self.markerOffset or 5, -4 - offset)
 		thumb:Show()
 	end
 

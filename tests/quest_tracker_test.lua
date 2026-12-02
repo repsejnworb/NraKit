@@ -550,6 +550,67 @@ return {
 			t.equal(db.questTrackerFinished, "always", "Always on Top stays")
 		end)
 
+		t.test("section sizes: past its rows a section scrolls on its own; one fills the rest", function()
+			local oldWatched, oldLog = watched, log
+			watched, log = {}, {}
+			for questID = 1, 10 do
+				watched[questID], log[questID] = questID, questID
+			end
+			ns:SetSetting("questTrackerShow", "tracked")
+			wow.advance(11 * 60)
+			Update()
+			local function Section(key)
+				for _, item in ipairs(tracker.rows) do
+					if item.entry.kind == "section" and item.entry.id == key then
+						return item.row, item.entry
+					end
+				end
+			end
+			local function Clipped(questID)
+				for _, item in ipairs(tracker.rows) do
+					if item.entry.kind == "quest" and item.entry.id == questID then
+						return item.clip ~= nil
+					end
+				end
+			end
+			t.equal(tracker.Limit("quests"), "fill", "Quests fills the rest by default")
+			t.ok(not Clipped(10), "they all fit: no scrolling")
+			tracker.SetLimit("quests", 3)
+			t.ok(Section("quests").text.text:find("+7", 1, true), "up to 3 rows: the 7 more in its title")
+			t.ok(Clipped(1) and Clipped(10), "its quests scroll on their own")
+			t.equal(#tracker.rows, 11, "every quest is still there, to scroll to")
+			-- Fill the rest: as tall as the list's height leaves (120: 3 rows and a bit).
+			tracker.SetLimit("quests", "fill")
+			ns:SetSetting("questTrackerListHeight", 120)
+			t.ok(Section("quests").text.text:find("+7", 1, true), "filling the rest: " .. Section("quests").text.text)
+			t.ok(NraKitQuestTracker:GetHeight() <= 120, "the list keeps its height")
+			-- Right-click a title: its size.
+			local root = wow.newMenu()
+			local _, entry = Section("quests")
+			tracker.SectionMenu(root, entry)
+			wow.menuEntry(root.entries, "Show All").onClick()
+			t.equal(tracker.Limit("quests"), "all", "show all")
+			t.ok(not Clipped(10), "no longer scrolls on its own")
+			-- One section fills the rest.
+			tracker.SetLimit("quests", "fill")
+			tracker.SetLimit("zone", "fill")
+			t.equal(tracker.Limit("quests"), "all", "the one that filled shows all now")
+			-- This Zone and the rest: a line between them.
+			turnIn[1] = 1429
+			Update()
+			local kinds = {}
+			for _, item in ipairs(tracker.rows) do
+				table.insert(kinds, item.entry.kind == "section" and item.entry.label
+					or item.entry.kind == "divider" and "|" or nil)
+			end
+			t.equal(table.concat(kinds, ","), "This Zone,|,Quests", "a line between this zone and the rest")
+			turnIn[1] = nil
+			ns:SetSetting("questTrackerListHeight", 420)
+			NraKitDB.questTrackerData.limits = {}
+			watched, log = oldWatched, oldLog
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

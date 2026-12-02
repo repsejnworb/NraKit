@@ -226,6 +226,13 @@ local methods = {
 	GetPoint = function()
 		return "CENTER", nil, "CENTER", 0, 0
 	end,
+	-- How far a scroll frame is scrolled: what it was set to (100 until then, like other sizes).
+	SetVerticalScroll = function(self, value)
+		rawset(self, "verticalScroll", value)
+	end,
+	GetVerticalScroll = function(self)
+		return rawget(self, "verticalScroll") or 100
+	end,
 	-- Focus (edit boxes): remembered, so tests can check what has the keyboard.
 	SetFocus = function(self)
 		rawset(self, "focused", true)

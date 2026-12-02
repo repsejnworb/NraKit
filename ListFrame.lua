@@ -20,6 +20,7 @@ local _, ns = ...
 --                  after drawing the items: size, header, backgrounds, height (past which the
 --                  items scroll, with room for the scroll marker on the right only then);
 --                  list.contentWidth is then the items' width
+--   list:ItemsRoom(state)   how tall the items can be before they scroll
 --   list:ShowFaded(alpha)   show (fading in after combat); UI.FadeOut(list) hides it for combat
 --
 -- Its options (prefix .. suffix): HideHeader (the header shows while the mouse is near), Lock,
@@ -342,7 +343,7 @@ function UI.CreateListFrame(spec)
 			self:SetAlpha(Value("Alpha") or 1)
 		end
 		local folded = state.folded == true
-		local headerHidden = (Option("HideHeader") or state.alwaysHideHeader == true) and not folded
+		local headerHidden = self:HeaderHiddenFor(state)
 		self.folded = folded
 		self.itemsBorder:SetShown(not folded)
 		local up = GrowsUp()
@@ -397,16 +398,7 @@ function UI.CreateListFrame(spec)
 		-- As tall as the items, up to the list's height; past that they scroll.
 		local itemsHeight = state.contentHeight or 0
 		local top = headerHidden and 0 or headerHeight
-		local maxHeight = Value("Height") or 300
-		if Option("AutoHeight") then
-			-- As tall as it needs, up to the screen's edge on its growing side.
-			local saved, scale = NraKitDB[spec.positionKey], self:GetScale()
-			-- (its saved place is in screen units: the list's own times its size)
-			local edge = saved and saved.screen and saved[4] or (up and 0 or UIParent:GetHeight())
-			local room = up and (UIParent:GetHeight() - edge) or edge
-			maxHeight = room / scale - 8
-		end
-		maxHeight = math.max(maxHeight, top + (state.minItemsHeight or 24))
+		local maxHeight = math.max(self:MaxHeight(), top + (state.minItemsHeight or 24))
 		-- Room on the right for the scroll marker only when they scroll (none: Icons); the items
 		-- end 6 in otherwise. self.contentWidth: how wide they are.
 		self.scrolls = top + itemsHeight + 4 > maxHeight
@@ -422,6 +414,29 @@ function UI.CreateListFrame(spec)
 		self.scroll.content:SetHeight(math.max(itemsHeight, 1))
 		self:SetHeight(math.min(top + itemsHeight + 4, maxHeight))
 		self.scroll:SetScroll(self.scroll:GetVerticalScroll())
+	end
+
+	function frame:HeaderHiddenFor(state)
+		return (Option("HideHeader") or state.alwaysHideHeader == true) and state.folded ~= true
+	end
+
+	-- The most it's tall: its Height, or with Grow with its items, up to the screen's edge on its
+	-- growing side.
+	function frame:MaxHeight()
+		if not Option("AutoHeight") then
+			return Value("Height") or 300
+		end
+		local saved, scale = NraKitDB[spec.positionKey], Value("Scale") or 1
+		-- (its saved place is in screen units: the list's own times its size)
+		local up = GrowsUp()
+		local edge = saved and saved.screen and saved[4] or (up and 0 or UIParent:GetHeight())
+		local room = up and (UIParent:GetHeight() - edge) or edge
+		return room / scale - 8
+	end
+
+	-- How tall the items can be before they scroll (for a list sharing that room out itself).
+	function frame:ItemsRoom(state)
+		return self:MaxHeight() - (self:HeaderHiddenFor(state or {}) and 0 or headerHeight) - 4
 	end
 
 	-- The resize grip: at the corner away from the header (bottom-right, or top-right growing up),

@@ -30,8 +30,8 @@ ns.changelog = {
 			points = {
 				"**What you're doing now on top**, then **this zone's quests** with those **ready to hand in** here, other finished quests (each saying where it's handed in), then the rest.",
 				"**Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest. Point at one for everything.",
-				"The **round icon** makes a quest your waypoint, click to see it on the map, right-click to untrack, share or abandon.",
-				"**Quest item buttons**, tracked **recipes** (what's missing) and **achievements**; it **scrolls**, and can track quests you progress.",
+				"**Each section scrolls on its own**: right-click its title for its size (all, up to a few rows, or fill the rest), so what's here stays in view.",
+				"As in the game's tracker: the **round icon** for a waypoint, right-click to share or abandon, **quest item buttons**, tracked **recipes** (what's missing) and **achievements**.",
 				"A **cog** on its header for quick settings, and the settings of NraKit's other lists: header on top or bottom, opacity, size.",
 			},
 			tip = "In combat it doesn't scroll or re-sort (its item buttons have to stay put): it catches up after the fight." },

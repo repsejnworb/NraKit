@@ -366,6 +366,11 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   you hand in here), **Done** (finished quests for other zones), **Quests**, each with a small title
   you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
   (by zone, always on top, or where they are) and the This Zone part are settings.
+- **Section sizes**: right-click a section's title (or the cog → Section Sizes) to show all of it,
+  **up to 3, 5, 8 or 12 rows** (past that it scrolls on its own, with "+7" in its title for what's
+  out of view), or **fill the rest** of the list. By default This Zone shows up to 8, Done up to 4,
+  and Quests fills the rest, so Now and your hand-ins always stay in view. A thin line sets this
+  zone's parts apart from the rest.
 - **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress.
 - **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.
 - **The quests that matter get two lines**: the full title, then the objectives (with the game's tick

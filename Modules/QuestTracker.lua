@@ -9,7 +9,9 @@ local _, ns = ...
 -- Ready to Hand In: finished quests handed in here), Done (other finished quests), Quests; or
 -- the game's order. To save room, only quests you're on now show
 -- their objectives (a setting); the others are one line with their progress, and show it all on
--- hover (or when expanded from their menu).
+-- hover (or when expanded from their menu). Each section has a size (right-click its title): all
+-- its rows, up to a number of rows (it scrolls on its own past that), or the room the others
+-- leave; so the list itself doesn't scroll and what you want in view stays there.
 --
 -- What the game's tracker does, it does too: the round icon makes a quest your waypoint
 -- (C_SuperTrack), a click opens it on the map, Shift-click links it, right-click has untrack,
@@ -119,6 +121,7 @@ local QUEST_HEIGHT = 18
 local LINE_HEIGHT = 14
 local SECTION_HEIGHT = 18
 local HEADER_HEIGHT = 24
+local DIVIDER_HEIGHT = 9
 local INDENT = 24 -- objectives under their quest
 local SETTLE = 0.1 -- a burst of updates is one redraw
 local MAX_CRITERIA = 5 -- an achievement's open criteria shown (the rest on hover)
@@ -134,6 +137,11 @@ local RIGHT_PAD = 2 -- the rows' right end: in line with the header's arrow (the
 
 local frame -- the list (ListFrame)
 local pool = UI.CreatePool()
+-- Sections past their size scroll on their own (Limit): each in a clip of its own, by section.
+local clips = {} -- the clips in use: [section] = clip
+local clipPool = UI.CreatePool()
+local scrolled = {} -- [section] = how far it was scrolled (kept while redrawing)
+local beyond = {} -- [section] = how many of its quests are scrolled out of view ("+7")
 local rows = {} -- the rows shown, top to bottom: { row, entry }
 tracker.rows = rows
 local shape -- what was laid out (kinds and ids, in order): in combat only the text can change
@@ -151,6 +159,7 @@ local function DB()
 	data.folded = data.folded or {}
 	data.expanded = data.expanded or {}
 	data.hidden = data.hidden or {} -- [questID] = true: hidden from the tracker (Show: Every Quest)
+	data.limits = data.limits or {} -- [section] = "all", rows or "fill" (Limit)
 	return data
 end
 
@@ -454,6 +463,11 @@ function tracker.Entries()
 		else
 			AddQuests(entries, "ready", ready, inZone, zoneHere)
 		end
+		-- A line between this zone's parts and the rest (Done, Quests).
+		local hereShown = #zone + #ready > 0
+		if hereShown and (#others > 0 or (mode ~= "always" and #done > 0)) then
+			table.insert(entries, { kind = "divider", id = "elsewhere" })
+		end
 		if mode ~= "always" then
 			AddQuests(entries, "done", done, inZone, zoneHere)
 		end
@@ -726,12 +740,22 @@ function CREATE.section()
 	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
 	highlight:SetAllPoints()
 	highlight:SetColorTexture(1, 1, 1, 0.04)
-	row:SetScript("OnClick", function(self)
-		tracker.Fold(self.entry.id, not self.entry.folded)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row:SetScript("OnClick", function(self, mouseButton)
+		if mouseButton == "RightButton" then
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				tracker.SectionMenu(root, self.entry)
+			end)
+		else
+			tracker.Fold(self.entry.id, not self.entry.folded)
+		end
 	end)
 	row:SetScript("OnEnter", function(self)
-		if self.entry and self.entry.id == "hidden" then
-			UI.ShowTooltip(self, "Hidden", "Quests you hid from the tracker (right-click one: Show Again).")
+		local entry = self.entry
+		if entry and entry.id == "hidden" then
+			UI.ShowTooltip(self, "Hidden", "Quests you hid from the tracker (right-click one: Show Again). Right-click: its size.")
+		elseif entry and (beyond[entry.id] or 0) > 0 then
+			UI.ShowTooltip(self, entry.label, ("%d more: scroll it with the mouse wheel. Right-click: its size."):format(beyond[entry.id]))
 		end
 	end)
 	row:SetScript("OnLeave", GameTooltip_Hide)
@@ -761,6 +785,18 @@ function CREATE.quest()
 	row:SetScript("OnClick", OnQuestClick)
 	row:SetScript("OnEnter", OnQuestEnter)
 	row:SetScript("OnLeave", GameTooltip_Hide)
+	return row
+end
+
+-- Between this zone's parts and the rest.
+function CREATE.divider()
+	local row = CreateFrame("Frame", nil, frame.scroll.content)
+	row:SetHeight(DIVIDER_HEIGHT)
+	local line = row:CreateTexture(nil, "ARTWORK")
+	line:SetColorTexture(1, 1, 1, 0.12)
+	line:SetHeight(1)
+	line:SetPoint("LEFT", 8, 0)
+	line:SetPoint("RIGHT", -8, 0)
 	return row
 end
 
@@ -820,14 +856,15 @@ function CREATE.achievement()
 end
 
 local HEIGHTS = { section = SECTION_HEIGHT, quest = QUEST_HEIGHT, line = LINE_HEIGHT, recipe = QUEST_HEIGHT,
-	achievement = QUEST_HEIGHT }
+	achievement = QUEST_HEIGHT, divider = DIVIDER_HEIGHT }
 
 -- Puts an entry's words (and colours) on its row: all that changes in combat.
 local function Fill(row, entry)
 	row.entry = entry
 	local kind = entry.kind
 	if kind == "section" then
-		row.text:SetText(("%s  |cff666666%d|r"):format(entry.label:upper(), entry.count))
+		local more = (beyond[entry.id] or 0) > 0 and ("  |cff999999+%d|r"):format(beyond[entry.id]) or ""
+		row.text:SetText(("%s  |cff666666%d|r%s"):format(entry.label:upper(), entry.count, more))
 		row.text:SetPoint("LEFT", entry.sub and 16 or 6, 0)
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
@@ -1013,7 +1050,9 @@ local function CreateFrameOnce()
 		end
 	end)
 	frame:HookScript("OnDragStop", function()
-		tracker.PlaceItems()
+		-- (growing with its items, its room depends on where it is: the sections' sizes too)
+		shape = nil
+		tracker.Refresh()
 	end)
 	frame.scroll:HookScript("OnVerticalScroll", function()
 		tracker.PlaceItems()
@@ -1024,12 +1063,162 @@ local function CreateFrameOnce()
 	-- Distances change as you move, and Now's minutes run out.
 	frame.tick = 0
 	frame:HookScript("OnUpdate", function(self, elapsed)
+		-- A section's scroll marker: while the mouse is over it.
+		for _, clip in pairs(clips) do
+			local over = clip:IsMouseOver()
+			if over ~= clip.over then
+				clip.over = over
+				clip:UpdateThumb()
+			end
+		end
 		self.tick = self.tick + (elapsed or 0)
 		if self.tick >= 1 then
 			self.tick = 0
 			tracker.Refresh()
 		end
 	end)
+end
+
+------------------------------------------------------------------------------
+-- Section sizes: a section shows all its rows, up to a number of rows (past that it scrolls on
+-- its own), or fills the room the others leave (one section; it scrolls past that). The list
+-- itself then doesn't scroll: what you want in view stays in view.
+------------------------------------------------------------------------------
+
+local LIMIT_DEFAULTS = { zone = 8, done = 4, quests = "fill" }
+local LIMIT_CHOICES = { { "all", "Show All" }, { 3, "Up to 3 Rows" }, { 5, "Up to 5 Rows" }, { 8, "Up to 8 Rows" },
+	{ 12, "Up to 12 Rows" }, { "fill", "Fill the Rest" } }
+local SECTION_ORDER = { "now", "zone", "ready", "done", "quests", "hidden", "recipes", "achievements" }
+
+local function Limit(key)
+	local limit = DB().limits[key]
+	if limit == nil then
+		limit = LIMIT_DEFAULTS[key] or "all"
+	end
+	return limit
+end
+tracker.Limit = Limit
+
+function tracker.SetLimit(key, limit)
+	local limits = DB().limits
+	if limit == "fill" then
+		-- One section fills the rest: the one that did shows all now.
+		for _, other in ipairs(SECTION_ORDER) do
+			if other ~= key and Limit(other) == "fill" then
+				limits[other] = "all"
+			end
+		end
+	end
+	limits[key] = limit
+	scrolled[key] = nil
+	shape = nil
+	tracker.Refresh()
+end
+
+local function AddLimitChoices(menu, key)
+	for _, choice in ipairs(LIMIT_CHOICES) do
+		menu:CreateRadio(choice[2], function()
+			return Limit(key) == choice[1]
+		end, function()
+			tracker.SetLimit(key, choice[1])
+		end)
+	end
+end
+
+-- A section title's right-click menu.
+function tracker.SectionMenu(root, entry)
+	root:CreateTitle(entry.label)
+	AddLimitChoices(root, entry.id)
+	root:CreateDivider()
+	root:CreateButton(entry.folded and "Unfold" or "Fold", function()
+		tracker.Fold(entry.id, not entry.folded)
+	end)
+end
+
+-- The runs of rows under each section title: { key, first, last, height, quests = { tops } }.
+local function Blocks(list)
+	local blocks, at, block = {}, {}, nil
+	for index, entry in ipairs(list) do
+		if entry.kind == "section" or entry.kind == "divider" then
+			block = entry.kind == "section" and { key = entry.id, section = entry, height = 0, quests = {} } or nil
+		elseif block then
+			if not block.first then
+				block.first = index
+				table.insert(blocks, block)
+				at[index] = block
+			end
+			block.last = index
+			if entry.kind ~= "line" then
+				table.insert(block.quests, block.height)
+			end
+			block.height = block.height + HEIGHTS[entry.kind]
+		end
+	end
+	return blocks, at
+end
+
+-- How tall each section is shown (block.shown): the room is shared out by their sizes. The
+-- rest (titles, the divider, rows without titles) always shows.
+local function Budget(blocks, list)
+	local room = frame:ItemsRoom({}) - 4
+	local used, fill = 0, nil
+	local inBlock = {}
+	for _, block in ipairs(blocks) do
+		for index = block.first, block.last do
+			inBlock[index] = true
+		end
+		local limit = Limit(block.key)
+		if limit == "fill" and not fill then
+			fill = block
+		else
+			block.shown = type(limit) == "number" and math.min(block.height, limit * QUEST_HEIGHT) or block.height
+			used = used + block.shown
+		end
+	end
+	for index, entry in ipairs(list) do
+		if not inBlock[index] then
+			used = used + HEIGHTS[entry.kind]
+		end
+	end
+	if fill then
+		fill.shown = math.min(fill.height, math.max(room - used, 2 * QUEST_HEIGHT))
+		used = used + fill.shown
+	end
+	return used
+end
+
+-- The quests of a scrolled section out of view, in its title.
+local function CountBeyond(clip)
+	local block, offset = clip.block, clip:GetVerticalScroll() or 0
+	local count = 0
+	for _, top in ipairs(block.quests) do
+		if top < offset - 1 or top + QUEST_HEIGHT > offset + block.shown + 1 then
+			count = count + 1
+		end
+	end
+	beyond[block.key] = count
+	for _, item in ipairs(rows) do
+		if item.entry == block.section then
+			Fill(item.row, item.entry)
+		end
+	end
+end
+
+local function NewClip()
+	local holder = CreateFrame("Frame", nil, frame.scroll.content)
+	local clip = UI.CreateScrollArea(holder)
+	clip:SetAllPoints(holder)
+	clip.markerOffset = 1 -- in the list's margin, so the rows keep their width
+	function clip:ShowMarker()
+		return self.over == true
+	end
+	clip:HookScript("OnMouseWheel", function(self)
+		scrolled[self.block.key] = self:GetVerticalScroll()
+		CountBeyond(self)
+		tracker.PlaceItems()
+	end)
+	holder.clip = clip
+	return holder
 end
 
 -- The cog's menu: the settings you change while playing, then the rest.
@@ -1070,6 +1259,10 @@ function tracker.QuickMenu(root)
 				ns:SetSetting(key, choice[1])
 			end)
 		end
+	end
+	local sizes = root:CreateButton("Section Sizes")
+	for _, key in ipairs(SECTION_ORDER) do
+		AddLimitChoices(sizes:CreateButton(SECTION_LABELS[key]), key)
 	end
 	root:CreateDivider()
 	for _, key in ipairs(QUICK_CHECKS) do
@@ -1175,21 +1368,53 @@ function tracker.Refresh()
 		end
 	else
 		pool:ReleaseAll()
+		clipPool:ReleaseAll()
 		wipe(rows)
-		-- Laid out first: whether it scrolls sets how wide the rows are (their titles' room).
-		local height = 2
-		for _, entry in ipairs(folded and {} or entries) do
-			height = height + HEIGHTS[entry.kind]
-		end
+		wipe(clips)
+		wipe(beyond)
+		-- Laid out first: the sections' sizes, and whether it scrolls, set how tall and wide
+		-- the rows are (their titles' room).
+		local list = folded and {} or entries
+		local blocks, blockAt = Blocks(list)
+		local height = 2 + Budget(blocks, list)
 		frame:Layout({ width = width, folded = folded, contentHeight = height + 2, minItemsHeight = QUEST_HEIGHT * 2 })
-		local y = 2
-		for _, entry in ipairs(folded and {} or entries) do
+		local function Place(entry, parent, y, clip)
 			local row = pool:Acquire(entry.kind, CREATE[entry.kind])
-			row:SetPoint("TOPLEFT", 0, -y)
-			row:SetPoint("RIGHT", frame.scroll.content, "RIGHT", 0, 0)
+			row:SetParent(parent)
+			row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
+			row:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
 			Fill(row, entry)
-			table.insert(rows, { row = row, entry = entry })
-			y = y + HEIGHTS[entry.kind]
+			table.insert(rows, { row = row, entry = entry, clip = clip })
+		end
+		local y, index = 2, 1
+		while index <= #list do
+			local block = blockAt[index]
+			if block and block.shown < block.height then
+				-- Past its size: in a clip of its own, scrolled where it was.
+				local holder = clipPool:Acquire("clip", NewClip)
+				local clip = holder.clip
+				holder:SetPoint("TOPLEFT", frame.scroll.content, "TOPLEFT", 0, -y)
+				holder:SetPoint("RIGHT", frame.scroll.content, "RIGHT", 0, 0)
+				holder:SetHeight(block.shown)
+				clip.block = block
+				clip.content:SetWidth(frame.contentWidth or width - 6)
+				clip.content:SetHeight(block.height)
+				clip:EnableMouseWheel(not inCombat)
+				clips[block.key] = clip
+				local inner = 0
+				for each = block.first, block.last do
+					Place(list[each], clip.content, inner, clip)
+					inner = inner + HEIGHTS[list[each].kind]
+				end
+				clip:SetScroll(scrolled[block.key] or 0)
+				CountBeyond(clip)
+				y = y + block.shown
+				index = block.last + 1
+			else
+				Place(list[index], frame.scroll.content, y)
+				y = y + HEIGHTS[list[index].kind]
+				index = index + 1
+			end
 		end
 		shape = newShape
 	end
@@ -1265,6 +1490,9 @@ events:SetScript("OnEvent", function(_, event)
 		if frame then
 			frame.scroll:EnableMouseWheel(false)
 		end
+		for _, clip in pairs(clips) do
+			clip:EnableMouseWheel(false)
+		end
 		-- Still allowed now: the item buttons go with a list hidden in combat.
 		if ns:GetOption("questTrackerListHideInCombat") then
 			tracker.HideItems()
@@ -1275,6 +1503,9 @@ events:SetScript("OnEvent", function(_, event)
 		if frame then
 			frame.scroll:EnableMouseWheel(true)
 			frame.fadeIn = true
+		end
+		for _, clip in pairs(clips) do
+			clip:EnableMouseWheel(true)
 		end
 		shape = nil -- whatever waited: drawn now
 		tracker.Refresh()
