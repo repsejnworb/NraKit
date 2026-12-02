@@ -79,6 +79,7 @@ function tracker.PlaceItems()
 				local button = Button(used)
 				button:SetAttribute("item", "item:" .. entry.item.itemID)
 				button.link, button.logIndex = entry.item.link, entry.item.logIndex
+				button.rowItem = item
 				button.icon:SetTexture(entry.item.icon)
 				-- As big as the list is, over the row's right end (in screen units).
 				local scale = row:GetEffectiveScale()
@@ -88,6 +89,7 @@ function tracker.PlaceItems()
 				button:SetPoint("RIGHT", UIParent, "BOTTOMLEFT", (rowRight - 2) * scale / own, (rowTop + rowBottom) / 2 * scale / own)
 				button:SetFrameLevel(frame:GetFrameLevel() + 20)
 				button:Show()
+				button:SetAlpha(item.alpha or 1)
 				UpdateCooldown(button)
 			end
 		end
@@ -96,6 +98,15 @@ function tracker.PlaceItems()
 		buttons[index]:Hide()
 	end
 	ns:Debug("tracker", "%d quest item buttons", used)
+end
+
+-- Each as faded as its row (focus, scroll edges): opacity may change in combat too.
+function tracker.FadeItems()
+	for _, button in ipairs(buttons) do
+		if button:IsShown() then
+			button:SetAlpha(button.rowItem and button.rowItem.alpha or 1)
+		end
+	end
 end
 
 -- All of them away (out of combat, or as a fight starts: still allowed then).

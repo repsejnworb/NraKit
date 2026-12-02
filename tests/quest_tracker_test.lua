@@ -693,7 +693,7 @@ return {
 						.. (option.type == "number" and "~" or ""))
 				end
 			end
-			t.equal(table.concat(found, ", "), "Section Sizes: Fills the rest, Now~, This Zone~, Ready to Hand In~, "
+			t.equal(table.concat(found, ", "), "Sections: Fills the rest, Now~, This Zone~, Ready to Hand In~, "
 				.. "Done~, Quests~, Hidden~, Professions~, Achievements~", "a choice, then sliders")
 			local done
 			for _, option in ipairs(ns.modules.questTracker.options) do
@@ -726,6 +726,76 @@ return {
 			t.equal(db.questTrackerSizeZone, nil, "its size back to the default")
 			t.equal(db.questTrackerData.limits, nil, "gone from the tracker's data")
 			watched, log = oldWatched, oldLog
+			Update()
+		end)
+
+		t.test("focus: sections fade until the mouse is over the list (titles less); presets; in combat", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			wow.advance(31 * 60)
+			Update()
+			wow.fire("QUEST_ACCEPTED", 2)
+			items[1] = 5000
+			Update()
+			local function Alpha(kind, id)
+				for _, item in ipairs(tracker.rows) do
+					if item.entry.kind == kind and item.entry.id == id then
+						return item.row:GetAlpha()
+					end
+				end
+			end
+			t.ok(Titles():find("^Now,2,Quests,"), "Now and Quests: " .. Titles())
+			t.equal(Alpha("quest", 1), 1, "nothing fades by default")
+			ns:SetSetting("questTrackerFadeQuests", true)
+			t.equal(Alpha("quest", 1), 0.3, "Quests faded")
+			t.equal(Alpha("section", "quests"), 0.6, "its title less")
+			t.equal(Alpha("quest", 2), 1, "Now as it is")
+			Place()
+			t.equal(NraKitQuestItem1:GetAlpha(), 0.3, "a quest item button fades with its row")
+			-- The mouse near the list: everything back, quickly; a moment after it leaves, faded.
+			local list = tracker.frame
+			rawset(list, "IsMouseNear", function()
+				return true
+			end)
+			list.scripts.OnUpdate(list, 0.2)
+			t.equal(Alpha("quest", 1), 1, "the mouse over it: back")
+			t.equal(NraKitQuestItem1:GetAlpha(), 1, "its button too")
+			rawset(list, "IsMouseNear", function()
+				return false
+			end)
+			list.scripts.OnUpdate(list, 0.1)
+			t.equal(Alpha("quest", 1), 1, "just left: it lingers")
+			wow.advance(0.6) -- (past the moment it lingers)
+			list.scripts.OnUpdate(list, 0.2)
+			t.ok(Alpha("quest", 1) < 1, "then fades out: " .. tostring(Alpha("quest", 1)))
+			list.scripts.OnUpdate(list, 0.5)
+			t.equal(Alpha("quest", 1), 0.3, "faded")
+			-- Presets on the cog; the title's menu.
+			local root = wow.newMenu()
+			tracker.QuickMenu(root)
+			local focus = wow.menuEntry(root.entries, "Focus")
+			wow.menuEntry(focus.entries, "Now Only").onClick()
+			t.ok(ns:GetOption("questTrackerFadeZone") and ns:GetOption("questTrackerFadeDone"), "Now Only: the rest fade")
+			t.ok(not ns:GetOption("questTrackerFadeReady"), "but not Ready to Hand In")
+			wow.menuEntry(focus.entries, "Everything").onClick()
+			t.equal(Alpha("quest", 1), 1, "Everything: nothing faded")
+			root = wow.newMenu()
+			tracker.SectionMenu(root, { id = "quests", label = "Quests" })
+			wow.menuEntry(root.entries, "Fade Until Mouseover").onClick()
+			t.ok(ns:GetOption("questTrackerFadeQuests"), "from its title's menu")
+			ns:SetSetting("questTrackerFadeQuests", false)
+			-- In combat: all but Now (a setting).
+			ns:SetSetting("questTrackerCombatFocus", true)
+			wow.data.inCombat = true
+			wow.fire("PLAYER_REGEN_DISABLED")
+			RunTimers()
+			t.equal(Alpha("quest", 1), 0.3, "in combat: Quests faded")
+			t.equal(Alpha("quest", 2), 1, "Now not")
+			wow.data.inCombat = false
+			wow.fire("PLAYER_REGEN_ENABLED")
+			RunTimers()
+			t.equal(Alpha("quest", 1), 1, "after the fight: back")
+			ns:SetSetting("questTrackerCombatFocus", false)
+			items[1] = nil
 			Update()
 		end)
 

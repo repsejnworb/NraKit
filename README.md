@@ -344,6 +344,12 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   scroll marker beside it. By default This Zone shows up to 8, Done up to 4,
   and Quests fills the rest, so Now and your hand-ins always stay in view. A thin line sets this
   zone's parts apart from the rest.
+- **Focus**: any section can **fade until you point at the list** (a checkbox per section, or
+  right-click its title), to one level (**Faded to**, 30% by default; its title a little less, so you
+  still see what's there). The mouse anywhere over the list brings everything back at once; it fades
+  again a moment after the mouse leaves. Nothing moves, only the opacity, and quest item buttons fade
+  with their row. The cog's **Focus** has presets: Everything, Now and This Zone, Now Only (Ready to
+  Hand In never fades in these). **In combat: fade all but Now** is a setting too. Off by default.
 - **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress;
   Done keeps those for the same zone together, the nearest zone first. A known turn-in place wins
   over the quest log's zone heading.
@@ -374,7 +380,7 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   it back), right-click for its settings. Its **cog** has **quick settings** (what to show, the order,
   objectives, finished quests, section sizes, section titles, distances, the game's tracker, lock, hide
   the header, hide in combat, your hidden quests); right-click it for all of them, where every one of
-  them is too (Section Sizes has its own heading).
+  them is too (under the Sections heading).
 
 [Back to the overview](#features-at-a-glance)
 

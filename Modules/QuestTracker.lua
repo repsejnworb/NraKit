@@ -143,6 +143,7 @@ local clips = {} -- the clips in use: [section] = clip
 local clipPool = UI.CreatePool()
 local scrolled = {} -- [section] = how far it was scrolled (kept while redrawing)
 local beyond = {} -- [section] = how many of its quests are scrolled out of view ("+7")
+local UpdateFocus -- (Focus, below: every frame, from the list's OnUpdate)
 local rows = {} -- the rows shown, top to bottom: { row, entry }
 tracker.rows = rows
 local shape -- what was laid out (kinds and ids, in order): in combat only the text can change
@@ -1113,6 +1114,7 @@ local function CreateFrameOnce()
 	-- Distances change as you move, and Now's minutes run out.
 	frame.tick = 0
 	frame:HookScript("OnUpdate", function(self, elapsed)
+		UpdateFocus(elapsed)
 		-- A section's scroll marker: while the mouse is over it.
 		for _, clip in pairs(clips) do
 			local over = clip:IsMouseOver()
@@ -1170,6 +1172,88 @@ function tracker.SetLimit(key, limit)
 	ns:SetSetting(SIZE_KEYS[key], limit == "all" and ALL_ROWS or limit)
 end
 
+------------------------------------------------------------------------------
+-- Focus: sections set to fade until mouseover (questTrackerFade<Section>; in combat all but Now
+-- too, a setting) are faded to one level, their titles less. The mouse anywhere near the list
+-- brings everything back (quickly), and it fades again a moment after it leaves. Only opacity:
+-- the rows never move under the mouse. Quest item buttons fade with their row.
+------------------------------------------------------------------------------
+
+local FADE_KEYS = {}
+for _, key in ipairs(SECTION_ORDER) do
+	FADE_KEYS[key] = "questTrackerFade" .. key:gsub("^%l", string.upper)
+end
+local FOCUS_IN, FOCUS_LINGER, FOCUS_OUT = 0.15, 0.5, 0.4
+local focusMix = 0 -- 0: faded sections faded; 1: everything back (the mouse is near)
+local nearAt -- when the mouse was last near
+
+local function Faded(key)
+	return key ~= nil and FADE_KEYS[key] ~= nil and (ns:GetOption(FADE_KEYS[key])
+		or (inCombat and key ~= "now" and ns:GetOption("questTrackerCombatFocus")))
+end
+tracker.Faded = Faded
+
+-- A row's opacity: its scroll edge's (CountBeyond) times its section's focus.
+local function ApplyFocus(item)
+	local focus = 1
+	if Faded(item.section) then
+		local faded = ns:GetValue("questTrackerFadedAlpha") or 0.3
+		if item.entry.kind == "section" then
+			faded = math.min(1, faded + 0.3) -- (a title stays readable: you see what's there)
+		end
+		focus = faded + (1 - faded) * focusMix
+	end
+	item.alpha = (item.edge or 1) * focus
+	item.row:SetAlpha(item.alpha)
+end
+
+local function ApplyAllFocus()
+	for _, item in ipairs(rows) do
+		ApplyFocus(item)
+	end
+	if tracker.FadeItems then
+		tracker.FadeItems()
+	end
+end
+tracker.ApplyAllFocus = ApplyAllFocus
+
+-- Every frame: towards everything back while the mouse is near, faded again after.
+function UpdateFocus(elapsed)
+	local now = GetTime()
+	if frame:IsMouseNear() then
+		nearAt = now
+	end
+	local target = nearAt and now - nearAt < FOCUS_LINGER and 1 or 0
+	if focusMix ~= target then
+		local step = (elapsed or 0) / (target > focusMix and FOCUS_IN or FOCUS_OUT)
+		focusMix = target > focusMix and math.min(1, focusMix + step) or math.max(0, focusMix - step)
+		ApplyAllFocus()
+	end
+end
+
+-- The Focus presets (the cog): which sections fade. Ready to Hand In never: finishing a quest
+-- is what you want to see.
+local FOCUS_PRESETS = {
+	{ "Everything", {} },
+	{ "Now and This Zone", { done = true, quests = true, hidden = true, recipes = true, achievements = true } },
+	{ "Now Only", { zone = true, done = true, quests = true, hidden = true, recipes = true, achievements = true } },
+}
+
+local function IsPreset(fades)
+	for _, key in ipairs(SECTION_ORDER) do
+		if (fades[key] == true) ~= (ns:GetOption(FADE_KEYS[key]) == true) then
+			return false
+		end
+	end
+	return true
+end
+
+function tracker.SetFocus(fades)
+	for _, key in ipairs(SECTION_ORDER) do
+		ns:SetSetting(FADE_KEYS[key], fades[key] == true)
+	end
+end
+
 local function AddLimitChoices(menu, key)
 	local function Radio(label, limit)
 		menu:CreateRadio(label, function()
@@ -1200,6 +1284,11 @@ function tracker.SectionMenu(root, entry)
 	root:CreateTitle(entry.label)
 	AddLimitChoices(root, entry.id)
 	root:CreateDivider()
+	root:CreateCheckbox("Fade Until Mouseover", function()
+		return ns:GetOption(FADE_KEYS[entry.id])
+	end, function()
+		ns:SetSetting(FADE_KEYS[entry.id], not ns:GetOption(FADE_KEYS[entry.id]))
+	end)
 	root:CreateButton(entry.folded and "Unfold" or "Fold", function()
 		tracker.Fold(entry.id, not entry.folded)
 	end)
@@ -1281,7 +1370,8 @@ local function CountBeyond(clip)
 			elseif (below and bottom > block.shown - QUEST_HEIGHT) or (above and top < QUEST_HEIGHT) then
 				alpha = 0.65
 			end
-			item.row:SetAlpha(alpha)
+			item.edge = alpha
+			ApplyFocus(item)
 		end
 	end
 	for _, item in ipairs(rows) do
@@ -1354,6 +1444,14 @@ function tracker.QuickMenu(root)
 				ns:SetSetting(key, choice[1])
 			end)
 		end
+	end
+	local focus = root:CreateButton("Focus")
+	for _, preset in ipairs(FOCUS_PRESETS) do
+		focus:CreateRadio(preset[1], function()
+			return IsPreset(preset[2])
+		end, function()
+			tracker.SetFocus(preset[2])
+		end)
 	end
 	local sizes = root:CreateButton("Section Sizes")
 	for _, key in ipairs(SECTION_ORDER) do
@@ -1473,14 +1571,27 @@ function tracker.Refresh()
 		local blocks, blockAt = Blocks(list)
 		local height = 2 + Budget(blocks, list)
 		frame:Layout({ width = width, folded = folded, contentHeight = height + 2, minItemsHeight = QUEST_HEIGHT * 2 })
+		-- (each row's section: for its focus)
+		local sectionOf, current = {}, nil
+		for index, entry in ipairs(list) do
+			if entry.kind == "section" then
+				current = entry.id
+			elseif entry.kind == "divider" then
+				current = nil
+			end
+			sectionOf[index] = current
+		end
+		local placing = 0
 		local function Place(entry, parent, y, clip)
+			placing = placing + 1
 			local row = pool:Acquire(entry.kind, CREATE[entry.kind])
 			row:SetParent(parent)
-			row:SetAlpha(1)
 			row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -y)
 			row:SetPoint("RIGHT", parent, "RIGHT", 0, 0)
 			Fill(row, entry)
-			table.insert(rows, { row = row, entry = entry, clip = clip, offset = y })
+			local item = { row = row, entry = entry, clip = clip, offset = y, section = sectionOf[placing] }
+			table.insert(rows, item)
+			ApplyFocus(item)
 		end
 		local y, index = 2, 1
 		while index <= #list do
@@ -1518,6 +1629,7 @@ function tracker.Refresh()
 	if not inCombat then
 		tracker.PlaceItems()
 	end
+	ApplyAllFocus()
 end
 
 local queued = false
@@ -1594,6 +1706,7 @@ events:SetScript("OnEvent", function(_, event)
 			tracker.HideItems()
 		end
 		tracker.Refresh()
+		ApplyAllFocus() -- (in combat all but Now may fade)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		inCombat = false
 		if frame then
@@ -1605,6 +1718,7 @@ events:SetScript("OnEvent", function(_, event)
 		end
 		shape = nil -- whatever waited: drawn now
 		tracker.Refresh()
+		ApplyAllFocus()
 	else
 		Soon()
 	end
@@ -1752,7 +1866,7 @@ end
 table.insert(module.options, {
 	key = "questTrackerFill",
 	type = "choice",
-	header = "Section Sizes",
+	header = "Sections",
 	name = "Fills the rest",
 	description = "The section that takes the room the others leave (scrolling on its own past that). Its own size doesn't apply.",
 	default = "quests",
@@ -1778,7 +1892,29 @@ for _, key in ipairs(SECTION_ORDER) do
 		end,
 		watches = "questTrackerFill",
 	})
+	table.insert(module.options, {
+		key = FADE_KEYS[key],
+		name = ("Fade %s until mouseover"):format(SECTION_LABELS[key]),
+		description = "Faded (Faded to, below) until the mouse is over the list: less to look at, still there. Also on the menu of its title (right-click), and as Focus presets on the cog.",
+		default = false,
+	})
 end
+table.insert(module.options, {
+	key = "questTrackerFadedAlpha",
+	type = "number",
+	name = "Faded to",
+	description = "How faded those sections are (their titles a little less).",
+	default = 0.3, min = 0.1, max = 0.8, step = 0.05,
+	format = function(value)
+		return ("%d%%"):format(math.floor(value * 100 + 0.5))
+	end,
+})
+table.insert(module.options, {
+	key = "questTrackerCombatFocus",
+	name = "In combat: fade all but Now",
+	description = "While you fight, every section but Now fades too (the mouse over the list still brings them back).",
+	default = false,
+})
 
 -- The list on screen: the same options as every list (ListFrame.lua), with its width.
 for _, option in ipairs(ns.ListOptions("questTrackerList", {
