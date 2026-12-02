@@ -340,14 +340,15 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   the last 2 minutes (**Keep places in Now for**, 0 to 10 minutes): then it keeps its place, so two
   quests done together don't swap at every kill, and it **flashes** gold instead. Nothing moves while
   the mouse is over the list.
-- **Your order of sections**: drag them into place in the settings (or use their arrows; Reset
+- **Your order of sections** (by default Now, Ready to Hand In, This Zone, Done, Quests...): drag them
+  into place in the settings (or use their arrows; Reset
   Order puts them back), or right-click a section's title for Move Up / Move Down.
 - **Section sizes**: in the settings, a slider per section, **1 to 20 rows or All**, and one choice
   for the section that **fills the rest** of the list. Right-click a section's title (or the cog →
   Section Sizes) for the same as presets (all, 3, 5, 8, 12 rows, fill the rest). Past its rows a
   section scrolls on its own,
   and shows it: "+7 more" in its title, the next row peeking in and fading out at the edge, and a
-  scroll marker beside it. By default This Zone shows up to 8, Done up to 4,
+  scroll marker beside it. By default every section shows all its rows (the list grows with them)
   and Quests fills the rest, so Now and your hand-ins always stay in view. A thin line sets this
   zone's parts apart from the rest.
 - **Focus**: any section can be **out of focus** (a checkbox per section, or right-click its title).
@@ -358,7 +359,8 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   less), back while the mouse is over the list. Quest item buttons go with their row. The cog's
   **Focus** has presets: Everything, Now and This Zone, Now Only (Ready to Hand In stays in focus in
   these), and the choice of Tuck Away or Fade in Place. **In combat: fade all but Now** is a setting
-  too (in combat the list doesn't change shape, so that one fades). Off by default.
+  too (in combat the list doesn't change shape, so that one fades; off by default). By default Now,
+  Ready to Hand In and This Zone are in focus, and the rest is tucked away.
 - **Changes slide into place**: a quest moving to another section, or sections coming back, moves
   smoothly instead of jumping.
 - **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress;

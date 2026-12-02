@@ -265,7 +265,7 @@ local function QuestItem(logIndex)
 end
 
 -- The sections, in their default order (questTrackerSectionOrder: yours, "now,zone,...").
-local SECTION_ORDER = { "now", "zone", "ready", "done", "quests", "recipes", "achievements", "hidden" }
+local SECTION_ORDER = { "now", "ready", "zone", "done", "quests", "recipes", "achievements", "hidden" }
 local HERE_SECTIONS = { now = true, zone = true, ready = true } -- (a line after them: the rest)
 local IS_SECTION = {}
 for _, key in ipairs(SECTION_ORDER) do
@@ -1374,7 +1374,7 @@ end
 
 local PEEK = 8
 local ALL_ROWS = 21 -- a size slider's far end: no limit
-local SIZE_DEFAULTS = { zone = 8, done = 4 } -- the others: all
+local SIZE_DEFAULTS = {} -- (all: the list grows with its items, Quests fills the rest)
 local PRESETS = { 3, 5, 8, 12 } -- on the menus (the settings' sliders take any number)
 
 -- Each section's size is a slider (questTrackerSizeZone...: 1 to 20 rows, or All at its end);
@@ -2337,7 +2337,7 @@ for _, key in ipairs(SECTION_ORDER) do
 		key = FADE_KEYS[key],
 		name = ("%s out of focus"):format(SECTION_LABELS[key]),
 		description = "Tucked away or faded (Out of focus, below) until you point at the list: less to look at, still there. Also on the menu of its title (right-click), and as Focus presets on the cog.",
-		default = false,
+		default = FOCUS_PRESETS[2][2][key] == true, -- (Now and This Zone)
 	})
 end
 table.insert(module.options, {
@@ -2373,14 +2373,15 @@ table.insert(module.options, {
 for _, option in ipairs(ns.ListOptions("questTrackerList", {
 	noun = "tracker",
 	header = "On Screen",
-	defaults = { BackgroundSplit = true, HeaderBackground = 0.9, ItemsBackground = 0, HoverBackground = 0.6, Height = 420 },
+	defaults = { BackgroundSplit = true, HeaderBackground = 0.9, ItemsBackground = 0, HoverBackground = 0.6, Height = 420,
+		AutoHeight = true },
 	after = {
 		{
 			key = "questTrackerListWidth",
 			type = "number",
 			name = "Width",
 			description = "How wide the tracker is (longer lines are cut short; point at a quest to read it all).",
-			default = 260, min = 180, max = 480, step = 10,
+			default = 280, min = 180, max = 480, step = 10,
 		},
 	},
 })) do

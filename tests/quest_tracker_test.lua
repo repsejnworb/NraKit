@@ -130,6 +130,30 @@ return {
 			end
 			return table.concat(list, ",")
 		end
+		-- The defaults (checked first), then these tests' own: every section in view, This Zone before
+		-- Ready to Hand In, This Zone 8 rows and Done 4, 260 wide, a height of its own.
+		t.test("its defaults: Now, Ready to Hand In and This Zone in view (the rest tucked), every row, growing with them", function()
+			t.equal(table.concat(tracker.SectionOrder(), ","), "now,ready,zone,done,quests,recipes,achievements,hidden",
+				"Ready to Hand In before This Zone")
+			local fades = {}
+			for _, key in ipairs(tracker.SectionOrder()) do
+				if tracker.Tucked(key) then
+					table.insert(fades, key)
+				end
+			end
+			t.equal(table.concat(fades, ","), "done,quests,recipes,achievements,hidden", "Now and This Zone in focus")
+			t.equal(ns:GetValue("questTrackerSizeZone"), 21, "This Zone: all")
+			t.equal(ns:GetValue("questTrackerSizeDone"), 21, "Done: all")
+			t.equal(ns:GetOption("questTrackerListAutoHeight"), true, "grows with its items")
+			t.equal(ns:GetValue("questTrackerListWidth"), 280, "280 wide")
+			t.equal(ns:GetOption("questTrackerListHideHeader"), false, "its header shows (the cog)")
+		end)
+		tracker.SetFocus({})
+		tracker.SetSectionOrder({ "now", "zone", "ready", "done", "quests", "recipes", "achievements", "hidden" })
+		ns:SetSetting("questTrackerSizeZone", 8)
+		ns:SetSetting("questTrackerSizeDone", 4)
+		ns:SetSetting("questTrackerListWidth", 260)
+		ns:SetSetting("questTrackerListAutoHeight", false)
 		-- These are about tracked quests; Every Quest in Your Log (the default) is tested at the end.
 		ns:SetSetting("questTrackerShow", "tracked")
 		wow.advance(3)
@@ -706,7 +730,7 @@ return {
 						.. (option.type == "number" and "~" or ""))
 				end
 			end
-			t.equal(table.concat(found, ", "), "Sections: [order], Fills the rest, Now~, This Zone~, Ready to Hand In~, "
+			t.equal(table.concat(found, ", "), "Sections: [order], Fills the rest, Now~, Ready to Hand In~, This Zone~, "
 				.. "Done~, Quests~, Professions~, Achievements~, Hidden~", "a choice, then sliders")
 			local done
 			for _, option in ipairs(ns.modules.questTracker.options) do
@@ -857,8 +881,9 @@ return {
 			row.scripts.OnDragStop(row)
 			t.equal(tracker.SectionOrder()[7], "now", "dragged to the 7th place")
 			control.reset.scripts.OnClick(control.reset)
-			t.equal(table.concat(tracker.SectionOrder(), ","), "now,zone,ready,done,quests,recipes,achievements,hidden",
+			t.equal(table.concat(tracker.SectionOrder(), ","), "now,ready,zone,done,quests,recipes,achievements,hidden",
 				"reset")
+			tracker.SetSectionOrder({ "now", "zone", "ready", "done", "quests", "recipes", "achievements", "hidden" })
 			finished, turnIn = {}, {}
 			Update()
 			wow.advance(31 * 60)
