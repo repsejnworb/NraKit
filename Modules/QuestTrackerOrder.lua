@@ -146,6 +146,8 @@ local function ZoneOf(mapID)
 	return info and info.mapID or mapID
 end
 
+order.ZoneOf = ZoneOf
+
 -- A finished quest you hand in in the zone you're in.
 function order.HandInHere(questID)
 	local here = ZoneOf(C_Map.GetBestMapForUnit("player"))

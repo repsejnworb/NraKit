@@ -358,12 +358,17 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   log, of the most you can have ("30/40", amber when nearly full).
 
 - **Quests in the order of what you're doing**: **Now** (quests you accepted or progressed lately),
-  **Hand In Here**, **Quests**, **Hand In Elsewhere**, each with a small title you can click to fold
-  it. Or simply as you tracked them. Stay on top for, and where finished quests go, are settings.
+  **Hand In Here**, **This Zone** (unfinished quests whose objectives are where you are), **Quests**,
+  **Hand In Elsewhere**, each with a small title you can click to fold it. Or simply as you tracked
+  them. Stay on top for, where finished quests go and the This Zone part are settings.
 - **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.
-- **One line per quest**: its title (level-coloured, with its level when Quest Level is on), its
-  progress ("3/8", "Done") and how far it is, in columns that line up. Quests under Now show their objectives; point at any
-  quest to see everything, or show its objectives from its menu (a setting shows them for all).
+- **The quests that matter get two lines**: the full title, then the objectives (with the game's tick
+  for done ones). **Objectives**: for Now and This Zone (default), only Now, every quest, or none.
+  The others are **one line** each: the title (level-coloured, with its level when Quest Level is on)
+  and progress ("3/8", "Done"), in columns that line up. Point at any quest to see everything, or show
+  its objectives from its menu.
+- **Distances**: for quests in this zone (and Now and Hand In Here; the default), every quest, or off.
+  Far-off quests keep the room for their title.
 - As in the game's tracker: the **round icon** makes it your waypoint, a **click** shows it on the
   map, **Shift-click** links it, **right-click** has waypoint, map, share, untrack and abandon.
 - **Quest item buttons** on a quest's line, to use its item.

@@ -28,8 +28,8 @@ ns.changelog = {
 		{ "new", title = "Quest Tracker", module = "questTracker", beta = true,
 			"NraKit's **own quest tracker**, in place of the game's: **every quest in your log** (no 25-quest limit), recipes and achievements in one tidy list.",
 			points = {
-				"**What you're doing now on top**, then what you can hand in here, the rest, and hand-ins for other zones at the bottom.",
-				"**One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.",
+				"**What you're doing now on top**, then what you can hand in here, **this zone's quests**, the rest, and other zones' hand-ins last.",
+				"**Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest. Point at one for everything.",
 				"The **round icon** makes a quest your waypoint, click to see it on the map, right-click to untrack, share or abandon.",
 				"**Quest item buttons**, tracked **recipes** (what's missing) and **achievements**; it **scrolls**, and can track quests you progress.",
 				"A **cog** on its header for quick settings, and the settings of NraKit's other lists: header on top or bottom, opacity, size.",
