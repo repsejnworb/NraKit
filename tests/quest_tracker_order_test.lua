@@ -247,9 +247,27 @@ return {
 			Progress(4, 9)
 			t.equal(moves, 0, "progress moves nothing in the game's tracker")
 			t.equal(Order(), "3,1,4,2,6", "left as it was")
+			-- Said plainly on its card: a badge, and a notice at the top of its options.
+			local function Shown(text)
+				return wow.findAll(function(frame)
+					local value = rawget(frame, "text")
+					if type(value) == "table" then
+						value = rawget(value, "text")
+					end
+					return type(value) == "string" and value:find(text, 1, true) and wow.visible(frame)
+				end)[1]
+			end
+			ns:OpenSettings("Quest Tracker Order", "questTrackerOrder")
+			t.ok(Shown("NOT IN USE"), "NOT IN USE on its card")
+			t.ok(Shown("Not in use while NraKit's Quest Tracker is on."), "and why, in its options")
+			t.ok(wow.click("Quest Tracker Settings"), "a button to the Quest Tracker's settings")
+			NraKitOptionsFrame:Hide()
 			ns:SetSetting("questTracker", false)
 			RunTimers()
 			t.ok(ns.questTrackerOrder.Active(), "sorting again")
+			ns:OpenSettings("Quest Tracker Order", "questTrackerOrder")
+			t.ok(not Shown("NOT IN USE"), "no badge once it's in use again")
+			NraKitOptionsFrame:Hide()
 			t.equal(watched[1], 4, "the game's tracker in order again: 4, just progressed, first")
 			Forget()
 		end)

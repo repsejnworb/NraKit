@@ -20,6 +20,9 @@ ns.moduleOrder = {}
 --               own window, and one chat line the first time it's turned on. Removing it is
 --               how a feature graduates (the user decides that, with a What's New line).
 --   debugName   optional; its /nra debug name, for the beta chat line ("/nra debug notify")
+--   InactiveReason(self) optional; while it returns text, the feature is on but stepping aside
+--               (for another): NOT IN USE on its card and the text at the top of its options.
+--               inactiveButton = { label, onClick } adds a button there
 --   options     optional list of sub-options, shown indented under the module's checkbox:
 --               { key, name, description, default }                 checkbox
 --               { key, name, description, default = "kit:READY_CHECK",

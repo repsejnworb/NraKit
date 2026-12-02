@@ -198,11 +198,11 @@ The game's quest tracker in a **useful order**, instead of the order you picked 
 - Then the rest, and **finished quests for other zones at the bottom**, still tracked, until you get there. Or keep finished quests always on top, or where they are.
 - Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever), or right away with **/nra questorder sort**.
 - Optionally **tracks a quest** you make progress on.
-- Works in combat, with the game's own tracker, and alongside Questie. It steps aside while NraKit's **Quest Tracker** is on (that one sorts itself).
+- Works in combat, with the game's own tracker, and alongside Questie. It steps aside while NraKit's **Quest Tracker** is on (that one sorts itself), and says so on its card.
 
 
 ### Quest Tracker *(beta)*
-NraKit's **own tracker**, in place of the game's (which it hides): your quests, profession recipes and achievements in one list.
+NraKit's **own tracker**, in place of the game's (which it hides): **every quest in your log** (no 25-quest limit; hide one, show it again), profession recipes and achievements in one list.
 - **What you're doing now on top**, then what you can hand in here, the rest, and hand-ins for other zones at the bottom (each part folds).
 - **One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.
 - As in the game's tracker: the **round icon** makes it your waypoint, click for the map, Shift-click to link, right-click to share, untrack or abandon.

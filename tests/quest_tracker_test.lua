@@ -129,6 +129,8 @@ return {
 			end
 			return table.concat(list, ",")
 		end
+		-- These are about tracked quests; Every Quest in Your Log (the default) is tested at the end.
+		ns:SetSetting("questTrackerShow", "tracked")
 		wow.advance(3)
 		Update()
 
@@ -341,6 +343,35 @@ return {
 			Update()
 			t.ok(Row(4), "on: tracked, and shown")
 			ns:SetSetting("questTrackerAutoTrack", false)
+		end)
+
+		t.test("Every Quest in Your Log: no limit; hide one, and show it again", function()
+			C_QuestLog.GetMaxNumQuestsCanAccept = function()
+				return 40
+			end
+			ns:SetSetting("questTrackerShow", "all")
+			wow.advance(11 * 60)
+			Update()
+			t.ok(Row(4), "a quest you don't track is there too")
+			t.ok(Shown("QUESTS  |cff808080" .. #log .. "/40|r"), "the header: quests in your log, of 40")
+			local root = wow.newMenu()
+			local _, entry = Row(4)
+			tracker.QuestMenu(root, entry)
+			t.equal(wow.menuEntry(root.entries, "Untrack"), nil, "no Untrack")
+			wow.menuEntry(root.entries, "Hide from the Tracker").onClick()
+			t.equal(Row(4), nil, "hidden")
+			t.ok(Shown("HIDDEN"), "a Hidden part at the bottom, folded")
+			local hidden = tracker.rows[#tracker.rows]
+			hidden.row.scripts.OnClick(hidden.row)
+			_, entry = Row(4)
+			t.ok(entry and entry.hidden, "unfolded: there it is")
+			root = wow.newMenu()
+			tracker.QuestMenu(root, entry)
+			wow.menuEntry(root.entries, "Show Again").onClick()
+			_, entry = Row(4)
+			t.ok(entry and not entry.hidden, "back")
+			ns:SetSetting("questTrackerShow", "tracked")
+			t.ok(Shown("tracked"), "tracked only: the header says how many are tracked")
 		end)
 
 		t.test("turned off: gone, and the game's tracker back", function()

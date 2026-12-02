@@ -224,6 +224,58 @@ local function AcquireBetaBadge()
 	return badge
 end
 
+-- NOT IN USE: a feature that's on but steps aside for another (module:InactiveReason()).
+local INACTIVE_COLOR = { 1, 0.6, 0.2 }
+local function AcquireNotInUseBadge()
+	local badge = Acquire("notInUse", function()
+		local made = CreateFrame("Frame", nil, content)
+		made.text = made:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+		made.text:SetPoint("CENTER")
+		made.text:SetText("NOT IN USE")
+		made.text:SetTextColor(unpack(INACTIVE_COLOR))
+		local bg = made:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetColorTexture(INACTIVE_COLOR[1], INACTIVE_COLOR[2], INACTIVE_COLOR[3], 0.15)
+		made:SetSize(made.text:GetStringWidth() + 10, 16)
+		made:SetFrameLevel(content:GetFrameLevel() + 3)
+		made:EnableMouse(true)
+		made:SetScript("OnEnter", function(self)
+			ShowTooltip(self, "Not in Use", self.reason)
+		end)
+		made:SetScript("OnLeave", GameTooltip_Hide)
+		return made
+	end)
+	badge:ClearAllPoints()
+	return badge
+end
+
+-- Its notice at the top of the options: why, and (optionally) a button to where it's decided.
+local function AcquireInactiveNotice()
+	return Acquire("inactiveNotice", function()
+		local notice = CreateFrame("Frame", nil, content)
+		notice:SetFrameLevel(content:GetFrameLevel() + 2)
+		local bg = notice:CreateTexture(nil, "BACKGROUND")
+		bg:SetAllPoints()
+		bg:SetColorTexture(INACTIVE_COLOR[1], INACTIVE_COLOR[2], INACTIVE_COLOR[3], 0.12)
+		local bar = notice:CreateTexture(nil, "ARTWORK")
+		bar:SetPoint("TOPLEFT")
+		bar:SetPoint("BOTTOMLEFT")
+		bar:SetWidth(3)
+		bar:SetColorTexture(INACTIVE_COLOR[1], INACTIVE_COLOR[2], INACTIVE_COLOR[3], 0.9)
+		notice.icon = notice:CreateTexture(nil, "ARTWORK")
+		notice.icon:SetSize(16, 16)
+		notice.icon:SetPoint("TOPLEFT", 10, -8)
+		notice.icon:SetTexture("Interface\\FriendsFrame\\InformationIcon")
+		notice.text = notice:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+		notice.text:SetPoint("TOPLEFT", 32, -9)
+		notice.text:SetJustifyH("LEFT")
+		notice.text:SetSpacing(2)
+		notice.button = UI.CreateFlatButton(notice, "", 22)
+		notice.button:SetPoint("TOPLEFT", notice.text, "BOTTOMLEFT", 0, -8)
+		return notice
+	end)
+end
+
 local customShown = {} -- modules' own frames drawn this time (option type "custom")
 
 local function AddOption(module, option, byKey, x, y, width)
@@ -391,7 +443,15 @@ local function AddCard(module, x, y, width, forceOpen)
 		after = badge
 	end
 	if module.stage == "beta" then
-		AcquireBetaBadge():SetPoint("LEFT", after, "RIGHT", 6, 0)
+		local beta = AcquireBetaBadge()
+		beta:SetPoint("LEFT", after, "RIGHT", 6, 0)
+		after = beta
+	end
+	local inactive = enabled and module.InactiveReason and module:InactiveReason()
+	if inactive then
+		local badge = AcquireNotInUseBadge()
+		badge.reason = inactive
+		badge:SetPoint("LEFT", after, "RIGHT", 6, 0)
 	end
 
 	local description = AcquireText("GameFontHighlightSmall")
@@ -419,6 +479,24 @@ local function AddCard(module, x, y, width, forceOpen)
 		divider:SetPoint("TOPRIGHT", content, "TOPLEFT", x + width - 12, y + 2)
 		y = y - 6
 
+		if inactive then
+			local notice = AcquireInactiveNotice()
+			notice:SetPoint("TOPLEFT", content, "TOPLEFT", x + 40, y - 4)
+			notice:SetWidth(width - 52)
+			notice.text:SetWidth(width - 52 - 44)
+			notice.text:SetText(inactive)
+			local action = module.inactiveButton
+			notice.button:SetShown(action ~= nil)
+			local height = notice.text:GetStringHeight() + 18
+			if action then
+				notice.button.text:SetText(action.label)
+				notice.button:SetWidth(notice.button.text:GetStringWidth() + 24)
+				notice.button:SetScript("OnClick", action.onClick)
+				height = height + 30
+			end
+			notice:SetHeight(height)
+			y = y - height - 10
+		end
 		local byKey = {}
 		for _, option in ipairs(module.options or {}) do
 			byKey[option.key] = option

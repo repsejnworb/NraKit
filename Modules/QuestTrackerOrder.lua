@@ -303,6 +303,18 @@ local function LogQuests()
 	return list
 end
 
+-- The quests in your log, in its order (not hidden ones, bonus objectives or world quests).
+function order.LogQuests()
+	local list = {}
+	for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
+		local info = C_QuestLog.GetInfo(index)
+		if info and not info.isHeader and not info.isHidden and not info.isTask and info.questID and info.questID > 0 then
+			table.insert(list, info.questID)
+		end
+	end
+	return list
+end
+
 -- Whether `objectives` went up from `before` (the same objectives: not ones only now loaded).
 local function WentUp(before, objectives)
 	if #before ~= #objectives then
@@ -481,6 +493,16 @@ function module:Migrate(db)
 	end
 	db.questOrderDoneFirst = nil
 end
+
+-- On but stepping aside: said on its card in the NraKit window.
+function module:InactiveReason()
+	if ns:IsModuleEnabled("questTracker") then
+		return "|cffffd100Not in use while NraKit's Quest Tracker is on.|r It replaces the game's tracker and sorts itself. Turn the Quest Tracker off to use this again."
+	end
+end
+module.inactiveButton = { label = "Quest Tracker Settings", onClick = function()
+	ns:OpenSettings("Quest Tracker", "questTracker")
+end }
 
 -- NraKit's Quest Tracker turned off: the game's tracker in order again (it sorted only itself).
 table.insert(ns.moduleToggledCallbacks, function(key, on)

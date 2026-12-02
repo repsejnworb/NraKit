@@ -341,22 +341,28 @@ from the top:
 - It only changes which order the game's tracker lists your quests in: it works in combat, with the
   game's own tracker, and alongside Questie.
 - It **steps aside while NraKit's [Quest Tracker](#quest-tracker) is on** (that one replaces the
-  game's tracker and sorts itself): its settings grey out, and it's back when you turn that off.
+  game's tracker and sorts itself): its card says **NOT IN USE**, with why at the top of its settings
+  (greyed out), and it's back when you turn that off.
 
 #### Quest Tracker
 
 *Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
 are welcome (`/nra debug tracker`, then `/nra debug copy`, shows what it did).*
 
-NraKit's **own tracker**, in place of the game's (which it hides; a setting): your tracked quests,
-profession recipes and achievements in one list, like the Goals and Reminders lists.
+NraKit's **own tracker**, in place of the game's (which it hides; a setting): your quests, profession
+recipes and achievements in one list, like the Goals and Reminders lists.
+
+- **Every quest in your log**, not just the tracked ones: no 25-quest limit. Hide one from its menu
+  (**Hide from the Tracker**); hidden quests wait in a folded **Hidden** part at the bottom, to **Show
+  Again**. Or show only the quests you track (a setting). The header says how many quests are in your
+  log, of the most you can have ("30/40", amber when nearly full).
 
 - **Quests in the order of what you're doing**: **Now** (quests you accepted or progressed lately),
   **Hand In Here**, **Quests**, **Hand In Elsewhere**, each with a small title you can click to fold
   it. Or simply as you tracked them. Stay on top for, and where finished quests go, are settings.
 - **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.
 - **One line per quest**: its title (level-coloured, with its level when Quest Level is on), its
-  progress ("3/8", "Done") and how far it is. Quests under Now show their objectives; point at any
+  progress ("3/8", "Done") and how far it is, in columns that line up. Quests under Now show their objectives; point at any
   quest to see everything, or show its objectives from its menu (a setting shows them for all).
 - As in the game's tracker: the **round icon** makes it your waypoint, a **click** shows it on the
   map, **Shift-click** links it, **right-click** has waypoint, map, share, untrack and abandon.

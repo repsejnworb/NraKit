@@ -26,7 +26,7 @@ local _, ns = ...
 ns.changelog = {
 	{ version = "Unreleased", entries = {
 		{ "new", title = "Quest Tracker", module = "questTracker", beta = true,
-			"NraKit's **own quest tracker**, in place of the game's: your quests, profession recipes and achievements in one tidy list.",
+			"NraKit's **own quest tracker**, in place of the game's: **every quest in your log** (no 25-quest limit), recipes and achievements in one tidy list.",
 			points = {
 				"**What you're doing now on top**, then what you can hand in here, the rest, and hand-ins for other zones at the bottom.",
 				"**One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.",

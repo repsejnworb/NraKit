@@ -38,6 +38,14 @@ local module = {
 			default = true,
 		},
 		{
+			key = "questTrackerShow",
+			type = "choice",
+			name = "Show",
+			description = "Every quest in your log (no limit; hide one from its menu), or only the ones you track (the game tracks at most 25).",
+			default = "all",
+			choices = { { "all", "Every Quest in Your Log" }, { "tracked", "Tracked Quests" } },
+		},
+		{
 			key = "questTrackerSort",
 			type = "choice",
 			name = "Quest order",
@@ -74,7 +82,7 @@ local module = {
 		{
 			key = "questTrackerAutoTrack",
 			name = "Track a quest when you progress it",
-			description = "A quest you aren't tracking joins the tracker when you make progress on it.",
+			description = "With Show: Tracked Quests, a quest you aren't tracking joins the tracker when you make progress on it.",
 			default = false,
 		},
 		{
@@ -104,6 +112,9 @@ local HEADER_HEIGHT = 24
 local INDENT = 24 -- objectives under their quest
 local SETTLE = 0.1 -- a burst of updates is one redraw
 local MAX_CRITERIA = 5 -- an achievement's open criteria shown (the rest on hover)
+local PROGRESS_WIDTH = 44 -- "13/15+", "Done"
+local DISTANCE_WIDTH = 40 -- "2314y"
+local ITEM_WIDTH = 22 -- the quest item button's column (when a quest shown has one)
 
 local frame -- the list (ListFrame)
 local pool = UI.CreatePool()
@@ -119,8 +130,12 @@ local function Enabled()
 end
 
 local function DB()
-	NraKitDB.questTrackerData = NraKitDB.questTrackerData or { folded = {}, expanded = {} }
-	return NraKitDB.questTrackerData
+	local data = NraKitDB.questTrackerData or {}
+	NraKitDB.questTrackerData = data
+	data.folded = data.folded or {}
+	data.expanded = data.expanded or {}
+	data.hidden = data.hidden or {} -- [questID] = true: hidden from the tracker (Show: Every Quest)
+	return data
 end
 
 ------------------------------------------------------------------------------
@@ -196,14 +211,23 @@ local function QuestItem(logIndex)
 end
 
 local SECTION_LABELS = { now = "Now", here = "Hand In Here", quests = "Quests", elsewhere = "Hand In Elsewhere",
-	recipes = "Professions", achievements = "Achievements" }
+	hidden = "Hidden", recipes = "Professions", achievements = "Achievements" }
+
+-- Whether a section is folded (Hidden starts folded).
+local function Folded(key)
+	local folded = DB().folded[key]
+	if folded == nil and key == "hidden" then
+		return true
+	end
+	return folded == true
+end
 
 local function AddQuests(entries, key, quests, expandAll)
 	if #quests == 0 then
 		return
 	end
-	local folded = DB().folded[key]
-	if ns:GetOption("questTrackerSections") then
+	local folded = Folded(key)
+	if ns:GetOption("questTrackerSections") or key == "hidden" then
 		table.insert(entries, { kind = "section", id = key, label = SECTION_LABELS[key], count = #quests, folded = folded })
 		if folded then
 			return
@@ -218,9 +242,11 @@ local function AddQuests(entries, key, quests, expandAll)
 			item = nil
 		end
 		local expanded = expandAll or key == "now" or DB().expanded[questID] == true
+		local hidden = key == "hidden"
+		expanded = expanded and not hidden
 		table.insert(entries, { kind = "quest", id = questID, title = Title(questID), level = info and info.level,
-			finished = finished, objectives = objectives, summary = Summary(questID, objectives), item = item,
-			distance = Distance(questID), expanded = expanded, logIndex = logIndex })
+			finished = finished, objectives = objectives, summary = Summary(questID, objectives), item = not hidden and item or nil,
+			distance = Distance(questID), expanded = expanded, logIndex = logIndex, hidden = hidden })
 		if expanded and not finished then
 			for index, objective in ipairs(objectives) do
 				table.insert(entries, { kind = "line", id = questID .. ":" .. index, text = objective.text, done = objective.done })
@@ -296,9 +322,28 @@ function tracker.Achievements()
 end
 
 -- Everything to show, top to bottom.
+-- The quests to show: every quest in your log but the ones you hid, or the tracked ones; and the
+-- hidden ones (for the Hidden part).
+function tracker.Quests()
+	if ns:GetValue("questTrackerShow") == "tracked" then
+		return order.Watched(), {}
+	end
+	local shown, hidden, inLog = {}, {}, {}
+	for _, questID in ipairs(order.LogQuests()) do
+		inLog[questID] = true
+		table.insert(DB().hidden[questID] and hidden or shown, questID)
+	end
+	for questID in pairs(DB().hidden) do
+		if not inLog[questID] then
+			DB().hidden[questID] = nil -- handed in or abandoned
+		end
+	end
+	return shown, hidden
+end
+
 function tracker.Entries()
 	local entries = {}
-	local watched = order.Watched()
+	local watched, hidden = tracker.Quests()
 	local expandAll = ns:GetValue("questTrackerObjectives") == "all"
 	if ns:GetValue("questTrackerSort") == "game" then
 		AddQuests(entries, "quests", watched, expandAll)
@@ -312,9 +357,10 @@ function tracker.Entries()
 		AddQuests(entries, "quests", rest, expandAll)
 		AddQuests(entries, "elsewhere", elsewhere, expandAll)
 	end
+	AddQuests(entries, "hidden", hidden, false)
 	local recipes = tracker.Recipes()
 	if #recipes > 0 then
-		local folded = DB().folded.recipes
+		local folded = Folded("recipes")
 		table.insert(entries, { kind = "section", id = "recipes", label = SECTION_LABELS.recipes, count = #recipes, folded = folded,
 			always = true })
 		if not folded then
@@ -336,7 +382,7 @@ function tracker.Entries()
 	end
 	local achievements = tracker.Achievements()
 	if #achievements > 0 then
-		local folded = DB().folded.achievements
+		local folded = Folded("achievements")
 		table.insert(entries, { kind = "section", id = "achievements", label = SECTION_LABELS.achievements,
 			count = #achievements, folded = folded, always = true })
 		if not folded then
@@ -408,9 +454,21 @@ function tracker.QuestMenu(root, entry)
 			QuestLogPushQuest()
 		end)
 	end
-	root:CreateButton("Untrack", function()
-		C_QuestLog.RemoveQuestWatch(questID)
-	end)
+	if entry.hidden then
+		root:CreateButton("Show Again", function()
+			DB().hidden[questID] = nil
+			tracker.Refresh()
+		end)
+	elseif ns:GetValue("questTrackerShow") == "tracked" then
+		root:CreateButton("Untrack", function()
+			C_QuestLog.RemoveQuestWatch(questID)
+		end)
+	else
+		root:CreateButton("Hide from the Tracker", function()
+			DB().hidden[questID] = true
+			tracker.Refresh()
+		end)
+	end
 	root:CreateButton("|cffff5555Abandon...|r", function()
 		C_QuestLog.SetSelectedQuest(questID)
 		C_QuestLog.SetAbandonQuest()
@@ -569,6 +627,12 @@ function CREATE.section()
 	row:SetScript("OnClick", function(self)
 		tracker.Fold(self.entry.id, not self.entry.folded)
 	end)
+	row:SetScript("OnEnter", function(self)
+		if self.entry and self.entry.id == "hidden" then
+			UI.ShowTooltip(self, "Hidden", "Quests you hid from the tracker (right-click one: Show Again).")
+		end
+	end)
+	row:SetScript("OnLeave", GameTooltip_Hide)
 	return row
 end
 
@@ -581,11 +645,17 @@ function CREATE.quest()
 	highlight:SetColorTexture(1, 1, 1, 0.05)
 	row.poi = MakePOI(row)
 	row.poi:SetPoint("LEFT", 2, 0)
-	row.right = MakeText(row, "GameFontHighlightSmall")
-	row.right:SetJustifyH("RIGHT")
+	-- Columns: progress and distance at fixed widths (they line up), the item button's at the end.
+	row.distance = MakeText(row, "GameFontHighlightSmall")
+	row.distance:SetJustifyH("RIGHT")
+	row.distance:SetWidth(DISTANCE_WIDTH)
+	row.progress = MakeText(row, "GameFontHighlightSmall")
+	row.progress:SetJustifyH("RIGHT")
+	row.progress:SetWidth(PROGRESS_WIDTH)
+	row.progress:SetPoint("RIGHT", row.distance, "LEFT", -4, 0)
 	row.title = MakeText(row, "GameFontNormal")
 	row.title:SetPoint("LEFT", INDENT, 0)
-	row.title:SetPoint("RIGHT", row.right, "LEFT", -4, 0)
+	row.title:SetPoint("RIGHT", row.progress, "LEFT", -4, 0)
 	row:SetScript("OnClick", OnQuestClick)
 	row:SetScript("OnEnter", OnQuestEnter)
 	row:SetScript("OnLeave", GameTooltip_Hide)
@@ -669,13 +739,13 @@ local function Fill(row, entry)
 		else
 			row.title:SetTextColor(unpack(UI.GOLD))
 		end
-		local right = entry.expanded and not entry.finished and "" or entry.summary
-		if entry.distance and ns:GetOption("questTrackerDistance") then
-			right = right .. (right ~= "" and "  " or "") .. ("|cff888888%dy|r"):format(entry.distance)
-		end
-		row.right:SetText(right)
-		row.right:ClearAllPoints()
-		row.right:SetPoint("RIGHT", entry.item and -26 or -4, 0)
+		row.progress:SetText(entry.expanded and not entry.finished and "" or entry.summary)
+		local distance = ns:GetOption("questTrackerDistance")
+		row.distance:SetText(distance and entry.distance and ("|cff888888%dy|r"):format(entry.distance) or "")
+		row.distance:SetWidth(distance and DISTANCE_WIDTH or 1)
+		row.distance:ClearAllPoints()
+		row.distance:SetPoint("RIGHT", tracker.itemColumn and -(ITEM_WIDTH + 2) or -4, 0)
+		row.title:SetAlpha(entry.hidden and 0.5 or 1)
 		row.poi:SetQuest(entry.id, entry.finished)
 	elseif kind == "line" then
 		row.text:SetText((entry.done and "|cff33dd33✓|r " or "") .. entry.text)
@@ -709,10 +779,19 @@ end
 -- The list
 ------------------------------------------------------------------------------
 
--- "QUESTS 12/25": tracked, of the most the game tracks.
+-- "QUESTS 30/40": the quests in your log, of the most you can have (amber when nearly full);
+-- showing tracked quests: "21 tracked · 30/40".
 local function HeaderTitle()
-	return ("QUESTS  |cff808080%d/%d|r"):format(C_QuestLog.GetNumQuestWatches() or 0,
-		type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table" and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25)
+	local count = #order.LogQuests()
+	local most = C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()
+	local inLog = tostring(count)
+	if type(most) == "number" and most > 0 then
+		inLog = ((count >= most - 2) and "|cffff9933%d/%d|r" or "%d/%d"):format(count, most)
+	end
+	if ns:GetValue("questTrackerShow") == "tracked" then
+		return ("QUESTS  |cff808080%d tracked · |r%s"):format(C_QuestLog.GetNumQuestWatches() or 0, inLog)
+	end
+	return ("QUESTS  |cff808080%s|r"):format(inLog)
 end
 
 local function CreateFrameOnce()
@@ -791,7 +870,14 @@ function tracker.Fold(key, folded)
 		ns:Print("The tracker can't fold in combat while it has quest item buttons.")
 		return
 	end
-	DB().folded[key] = folded or nil
+	-- (Hidden starts folded, so unfolding it is remembered as false; the others' default is open.)
+	if folded then
+		DB().folded[key] = true
+	elseif key == "hidden" then
+		DB().folded[key] = false
+	else
+		DB().folded[key] = nil
+	end
 	PlaySound(folded and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	tracker.Refresh()
 end
@@ -829,6 +915,10 @@ function tracker.Refresh()
 	end
 	local folded = DB().folded.all == true
 	local newShape = folded and "folded" or Shape(entries)
+	tracker.itemColumn = false
+	for _, entry in ipairs(entries) do
+		tracker.itemColumn = tracker.itemColumn or entry.item ~= nil
+	end
 	if inCombat and shape and newShape ~= shape then
 		-- Different rows: after the fight (the words of the rows that stay are updated).
 		pending = true
