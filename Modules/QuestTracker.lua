@@ -109,6 +109,12 @@ local module = {
 			default = "zone",
 			choices = { { "zone", "Quests in This Zone" }, { "all", "Every Quest" }, { "off", "Off" } },
 		},
+		{
+			key = "questTrackerRoute",
+			name = "Number the route",
+			description = "Numbers this zone's quests (This Zone, Ready to Hand In and Now) in the order to do them: from you to the nearest, then the nearest from there. Quests at the same spot share a number; a finished quest's is where it's handed in. The numbers stay put as you move, and change when your quests do.",
+			default = true,
+		},
 	},
 }
 
@@ -330,6 +336,7 @@ end
 -- Which parts show their quests' objectives (Objectives), and their distance (Distances).
 local EXPANDED = { now = { now = true, zone = true, all = true }, zone = { zone = true, all = true } }
 local NEAR = { now = true, zone = true, ready = true }
+local routeNumbers = {} -- [questID] = its number on the route through this zone (Number the Route)
 
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
 -- sub-zone, when its map is one), else nothing (its "?" says it's done).
@@ -376,7 +383,8 @@ local function AddRows(entries, key, quests, inZone, here)
 			finished = finished, objectives = objectives, item = not hidden and item or nil,
 			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and TurnIn(questID, here)
 				or Summary(questID, objectives),
-			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden })
+			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden,
+			number = not hidden and routeNumbers[questID] or nil })
 		if expanded and not finished then
 			for index, objective in ipairs(objectives) do
 				table.insert(entries, { kind = "line", id = questID .. ":" .. index, text = objective.text, done = objective.done })
@@ -536,6 +544,40 @@ local function AddAchievements(entries, achievements)
 	end
 end
 
+-- Number the Route: this zone's quests (Now, This Zone, Ready to Hand In) numbered in the order
+-- to do them (QuestRoute.lua); This Zone and Ready to Hand In in that order, Now as it is.
+local function ByNumber(list)
+	local position = {}
+	for index, questID in ipairs(list) do
+		position[questID] = index
+	end
+	table.sort(list, function(a, b)
+		local numberA, numberB = routeNumbers[a] or math.huge, routeNumbers[b] or math.huge
+		if numberA ~= numberB then
+			return numberA < numberB
+		end
+		return position[a] < position[b]
+	end)
+end
+
+function tracker.NumberRoute(lists, zoneHere)
+	if not ns:GetOption("questTrackerRoute") then
+		routeNumbers = {}
+		ns.questRoute.Reset()
+		return
+	end
+	local quests = {}
+	for _, key in ipairs({ "now", "zone", "ready" }) do
+		for _, questID in ipairs(lists[key]) do
+			table.insert(quests, questID)
+		end
+	end
+	-- (not renumbered for moving while the mouse is over the list: nothing shifts as you aim)
+	routeNumbers = ns.questRoute.Numbers(zoneHere, quests, frame ~= nil and (frame.presence or 0) > 0)
+	ByNumber(lists.zone)
+	ByNumber(lists.ready)
+end
+
 -- What each section holds (quests, recipes, achievements), by section.
 local function SectionLists()
 	local lists = {}
@@ -545,6 +587,7 @@ local function SectionLists()
 	local mode = ns:GetValue("questTrackerFinished") or "zone"
 	if ns:GetValue("questTrackerSort") == "game" then
 		lists.quests = watched
+		routeNumbers = {}
 	else
 		-- Finished quests (nearest first), apart unless they stay where they are.
 		local doing, finished, rest = progress.Tiers(watched, {
@@ -569,6 +612,7 @@ local function SectionLists()
 			end
 		end
 		lists.now, lists.zone, lists.ready, lists.done, lists.quests = doing, zone, ready, ByTurnInZone(done), others
+		tracker.NumberRoute(lists, zoneHere)
 	end
 	lists.recipes = tracker.Recipes()
 	lists.achievements = tracker.Achievements()
@@ -738,6 +782,9 @@ local function OnQuestEnter(row)
 	if entry.distance then
 		GameTooltip:AddLine(("%d yards away"):format(entry.distance), 0.6, 0.6, 0.6)
 	end
+	if entry.number then
+		GameTooltip:AddLine(("Stop %d on the route through this zone"):format(entry.number), 0.6, 0.6, 0.6)
+	end
 	GameTooltip_AddInstructionLine(GameTooltip, "Click: show on the map.  Shift-click: link.")
 	GameTooltip_AddInstructionLine(GameTooltip, "Right-click: more.  Its round icon: make it your waypoint.")
 	GameTooltip:Show()
@@ -813,20 +860,34 @@ local function MakePOI(parent)
 	poi.icon = poi:CreateTexture(nil, "OVERLAY")
 	poi.icon:SetSize(14, 14)
 	poi.icon:SetPoint("CENTER")
+	poi.number = poi:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	poi.number:SetPoint("CENTER", 0, 0)
 	local glow = poi:CreateTexture(nil, "HIGHLIGHT")
 	glow:SetAtlas("UI-QuestPoi-InnerGlow")
 	glow:SetAllPoints()
 	glow:SetBlendMode("ADD")
-	function poi:SetQuest(questID, finished)
+	-- number: its place on the route (Number the Route), in the circle (gold: hand it in there),
+	-- #1 the brightest.
+	function poi:SetQuest(questID, finished, number)
 		self.questID = questID
 		local selected = C_SuperTrack.GetSuperTrackedQuestID() == questID
 		self.normal:SetAtlas(selected and "UI-QuestPoi-QuestNumber-SuperTracked" or "UI-QuestPoi-QuestNumber")
 		self.glow:SetShown(selected)
-		-- A finished quest's icon has the turn-in "?" in it.
+		self.number:SetText(number and tostring(number) or "")
+		if finished then
+			self.number:SetTextColor(1, 0.82, 0)
+		else
+			self.number:SetTextColor(1, 1, 1)
+		end
+		-- A finished quest's icon has the turn-in "?" in it (its number instead, on the route).
 		self.icon:SetAtlas("UI-QuestIcon-TurnIn-Normal")
-		self.icon:SetShown(finished == true)
-		-- An empty circle stays in the background: the "?" and your waypoint stand out.
-		self:SetAlpha((finished or selected) and 1 or 0.5)
+		self.icon:SetShown(finished == true and not number)
+		-- An empty circle stays in the background: the "?", the route and your waypoint stand out.
+		if selected or number == 1 or (finished and not number) then
+			self:SetAlpha(1)
+		else
+			self:SetAlpha(number and 0.8 or 0.5)
+		end
 	end
 	poi:SetScript("OnClick", function(self)
 		ToggleWaypoint(self.questID)
@@ -1059,7 +1120,7 @@ local function Fill(row, entry)
 		row.distance:ClearAllPoints()
 		row.distance:SetPoint("RIGHT", -(itemSpace + RIGHT_PAD), 0)
 		row.title:SetAlpha(entry.hidden and 0.5 or 1)
-		row.poi:SetQuest(entry.id, entry.finished)
+		row.poi:SetQuest(entry.id, entry.finished, entry.number)
 	elseif kind == "more" then
 		local parts = {}
 		for _, each in ipairs(entry.tucked) do
@@ -1590,7 +1651,7 @@ end
 -- The cog's menu: the settings you change while playing, then the rest.
 local QUICK_CHOICES = { "questTrackerShow", "questTrackerSort", "questTrackerObjectives", "questTrackerDistances",
 	"questTrackerFinished" }
-local QUICK_CHECKS = { "questTrackerThisZone", "questTrackerSections", "questTrackerHideGame" }
+local QUICK_CHECKS = { "questTrackerRoute", "questTrackerThisZone", "questTrackerSections", "questTrackerHideGame" }
 local QUICK_LIST = { { "questTrackerListLock", "Lock in Place" }, { "questTrackerListHideHeader", "Hide the Header" },
 	{ "questTrackerListHideInCombat", "Hide in Combat" } }
 

@@ -33,6 +33,7 @@ Modules\QuestRewardValue.lua
 Modules\QuestLevel.lua
 Modules\TurnInQuests.lua
 Modules\QuestProgress.lua
+Modules\QuestRoute.lua
 Modules\QuestTracker.lua
 Modules\QuestTrackerItems.lua
 Modules\QuestTrackerSectionOrder.lua

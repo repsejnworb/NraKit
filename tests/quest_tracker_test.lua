@@ -940,6 +940,52 @@ return {
 			ns:SetSetting("questTrackerListHideHeader", false)
 		end)
 
+		t.test("Number the Route: this zone's quests numbered in the order to do them, and sorted so", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			turnIn[1], turnIn[2], turnIn[3] = 1429, 1429, 1429 -- all three here
+			finished[2] = true -- 2: handed in here
+			wow.advance(31 * 60)
+			C_Map.GetPlayerMapPosition = function()
+				return { x = 0.5, y = 0.5 }
+			end
+			C_QuestLog.GetQuestsOnMap = function(mapID)
+				if mapID == 1429 then
+					return { { questID = 1, x = 0.6, y = 0.5 }, { questID = 2, x = 0.52, y = 0.5 },
+						{ questID = 3, x = 0.9, y = 0.5 } }
+				end
+			end
+			Update()
+			local function Number(questID)
+				local row = Row(questID)
+				return row and row.poi.number:GetText()
+			end
+			t.ok(Titles():find("This Zone,1,3", 1, true), "This Zone in route order: " .. Titles())
+			t.equal(Number(2) .. Number(1) .. Number(3), "123", "2 (hand it in, nearest), then 1, then 3")
+			t.ok(not Row(2).poi.icon:IsShown(), "its number in place of the \"?\"")
+			local _, entry = Row(3)
+			t.equal(entry.number, 3, "on the entry")
+			-- Further along: 3 is moved before 1 (the numbers follow).
+			C_QuestLog.GetQuestsOnMap = function(mapID)
+				if mapID == 1429 then
+					return { { questID = 1, x = 0.95, y = 0.5 }, { questID = 2, x = 0.52, y = 0.5 },
+						{ questID = 3, x = 0.6, y = 0.5 } }
+				end
+			end
+			objectives[3] = { { 1, 2, "Thing" } }
+			Update()
+			t.ok(Titles():find("This Zone,3,1", 1, true), "progress: numbered again, sorted again: " .. Titles())
+			-- Off: no numbers, the order as before.
+			ns:SetSetting("questTrackerRoute", false)
+			t.equal(Number(3), "", "off: no numbers")
+			t.ok(Row(2).poi.icon:IsShown(), "the \"?\" back")
+			t.ok(Titles():find("This Zone,1,3", 1, true), "off: as before: " .. Titles())
+			ns:SetSetting("questTrackerRoute", true)
+			C_QuestLog.GetQuestsOnMap = nil
+			objectives[3] = {}
+			finished, turnIn = {}, {}
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

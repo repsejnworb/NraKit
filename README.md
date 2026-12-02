@@ -368,6 +368,12 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   The others are **one line** each: the title (level-coloured, with its level when Quest Level is on)
   and progress ("3/8"; nothing for a single "talk to" kind of objective), in columns that line up, up to the list's right edge. Point at any quest to see everything, or show
   its objectives from its menu.
+- **Number the Route** (on by default): this zone's quests (This Zone, Ready to Hand In and Now) get a
+  number in their round icon, in the order to do them: from you to the nearest, then the nearest
+  from there. Hand-ins are on the way (a gold number where you hand it in), quests at the same spot
+  share a number, and This Zone and Ready to Hand In are sorted by it. The numbers **stay put as you
+  move**: they change when your quests do (progress, accepted, finished, handed in, another zone), or
+  when you've clearly gone another way for a few seconds (never while the mouse is over the list).
 - **Distances**: for quests in this zone (and Now; the default), every quest, or off.
   Far-off quests keep the room for their title.
 - As in the game's tracker: the **round icon** makes it your waypoint, a **click** shows it on the
@@ -386,7 +392,7 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   of the game); progress still updates, and it catches up after the fight.
 - Its header: click to fold, Shift-click to hide until your next login (`/nra tracker show` brings
   it back), right-click for its settings. Its **cog** has **quick settings** (what to show, the order,
-  objectives, finished quests, section sizes, section titles, distances, the game's tracker, lock, hide
+  objectives, finished quests, section sizes, numbering the route, section titles, distances, the game's tracker, lock, hide
   the header, hide in combat, your hidden quests); right-click it for all of them, where every one of
   them is too (under the Sections heading).
 
