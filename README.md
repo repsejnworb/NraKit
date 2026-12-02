@@ -29,7 +29,7 @@ Grouped as in the NraKit window.
   - [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
   - [Quest Level](#quest-level): quest levels in front of their titles
   - [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
-  - [Quest Tracker Order](#quest-tracker-order): the quest you just progressed on top of the tracker
+  - [Quest Tracker Order](#quest-tracker-order): what you're doing on top of the tracker, then hand-ins here
 - **Bags & Items**
   - [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
   - [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
@@ -319,11 +319,19 @@ Fleet, ...").
 
 #### Quest Tracker Order
 
-The game's quest tracker in a **useful order**, instead of the order you picked the quests up in.
+The game's quest tracker in a **useful order**, instead of the order you picked the quests up in,
+from the top:
 
-- **The quest you just made progress on moves to the top**: loot a quest item, kill a quest mob or use
-  a quest item, and it's first. The others keep their order below it.
-- **Finished quests stay at the top** until you hand them in.
+1. **What you're doing now:** loot a quest item, kill a quest mob, use a quest item or finish a quest,
+   and it's first. Quests you progressed in the last **10 minutes** stay up there, the latest first
+   (**Stay on top for**: up to 30 minutes, or only the latest).
+2. **What you can hand in here:** finished quests whose turn-in is in the zone you're in, the nearest
+   first.
+3. **The rest you're working on**, in their order.
+4. **Finished quests for other zones**, at the bottom: still tracked (a reminder to go there), out of
+   the way. When you get to their zone, they come up.
+
+- **Finished quests** can also be **always on top**, or left **where they are**.
 - **Sort by distance when entering a zone** (off by default): nearest first, quests with no known
   place last. The game has a sort like this, but it does nothing on Forever. **Sort by Distance Now**
   (in its settings, or `/nra questorder sort`) does it at once.

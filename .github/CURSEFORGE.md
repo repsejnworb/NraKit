@@ -23,7 +23,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Best Quest Reward**: marks the reward that sells for the most
   - **Quest Level**: quest levels in front of their titles
   - **Quests to Turn In**: finished quests by where you hand them in
-  - **Quest Tracker Order**: the quest you just progressed on top of the tracker
+  - **Quest Tracker Order**: what you're doing on top of the tracker, then hand-ins here
 - **Bags & Items**
   - **Bag Tithe**: your least valuable slots, to sell or delete
   - **Potential Upgrades**: arrows on gear that beats what you wear
@@ -192,8 +192,9 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 
 ### Quest Tracker Order
 The game's quest tracker in a **useful order**, instead of the order you picked the quests up in.
-- **The quest you just made progress on moves to the top**: loot, kill or use an item for it and it's first; the others keep their order.
-- **Finished quests stay at the top** until you hand them in.
+- **What you're doing now on top**: loot, kill or use an item for a quest (or finish one) and it's first, for 10 minutes (or as long as you like).
+- Then **what you can hand in here**: finished quests whose turn-in is in your zone, nearest first.
+- Then the rest, and **finished quests for other zones at the bottom**, still tracked, until you get there. Or keep finished quests always on top, or where they are.
 - Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever), or right away with **/nra questorder sort**.
 - Optionally **tracks a quest** you make progress on.
 - Works in combat, with the game's own tracker, and alongside Questie.

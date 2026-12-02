@@ -1,6 +1,7 @@
--- Quest Tracker Order: the quest you progress goes to the top of the tracker, finished quests
--- stay above the rest, sorting by distance, auto-tracking. The watch list behaves as in the game
--- (found with /nra watches): adding a quest puts it at the top.
+-- Quest Tracker Order: the tracker in tiers (what you're doing now, what you can hand in here,
+-- the rest, finished quests for elsewhere at the bottom), sorting by distance, auto-tracking.
+-- The watch list behaves as in the game (found with a dev tool): adding a quest puts it at the
+-- top.
 
 return {
 	enable = { "questTrackerOrder" },
@@ -9,7 +10,8 @@ return {
 		local watched = { 1, 2, 3, 4 }
 		local log = { 1, 2, 3, 4, 5 } -- quest 5 isn't tracked
 		local objectives = { [1] = { 0 }, [2] = { 0 }, [3] = { 0 }, [4] = { 0 }, [5] = { 0 } }
-		local finished, distance = {}, {}
+		local finished, distance, turnIn = {}, {}, {}
+		local playerMap = 1429 -- Elwynn Forest
 		local moves = 0
 		local timers = {}
 		C_Timer.After = function(_, callback)
@@ -60,13 +62,39 @@ return {
 		C_QuestLog.GetDistanceSqToQuest = function(questID)
 			return distance[questID]
 		end
+		C_QuestLog.GetQuestUiMapID = function(questID)
+			return turnIn[questID]
+		end
+		Enum.UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }
+		-- Goldshire (a micro map) is in Elwynn Forest.
+		C_Map.GetBestMapForUnit = function()
+			return playerMap
+		end
+		C_Map.GetMapInfo = function(mapID)
+			if mapID == 9001 then
+				return { mapID = 9001, mapType = 5, parentMapID = 1429 }
+			end
+			return { mapID = mapID, mapType = 3, parentMapID = 13 }
+		end
 		local function Order()
 			return table.concat(watched, ",")
 		end
-		local function Progress(questID, count)
-			objectives[questID][1] = count
+		local function Update()
 			wow.fire("QUEST_LOG_UPDATE")
 			RunTimers()
+		end
+		local function Progress(questID, count)
+			objectives[questID][1] = count
+			Update()
+		end
+		local function Forget()
+			wow.advance(31 * 60) -- past "stay on top" (and the quest log looked at again)
+			Update()
+		end
+		-- Quests made finished by a test just progressed (finishing is progress): seen, then long ago.
+		local function Settle()
+			Update()
+			Forget()
 		end
 		order.ResetSnapshot()
 		wow.advance(3) -- the look queued at login (with the stand-in's timers, never run) expires
@@ -78,95 +106,131 @@ return {
 			t.equal(moves, 1, "one move: only it")
 			Progress(3, 2)
 			t.equal(moves, 1, "already on top: nothing moves")
+			wow.advance(5)
 			Progress(4, 5)
-			t.equal(Order(), "4,3,1,2", "the latest first")
+			t.equal(Order(), "4,3,1,2", "the latest first, the one before under it")
 		end)
 
-		t.test("a quest log update without progress (or less) moves nothing", function()
+		t.test("they stay on top for a while, then take their place among the others", function()
+			wow.advance(9 * 60)
+			Progress(1, 1)
+			t.equal(Order(), "1,4,3,2", "within 10 minutes: all three on top, latest first")
+			wow.advance(2 * 60)
+			Progress(2, 1)
+			t.equal(Order(), "2,1,4,3", "3 and 4 are past it: 2 and 1 on top, the others as they were")
+			ns:SetSetting("questOrderRecentMinutes", 0)
+			Progress(4, 6)
+			t.equal(Order(), "4,2,1,3", "Only the latest: just 4 on top")
+			ns:SetSetting("questOrderRecentMinutes", 10)
+			Forget()
+		end)
+
+		t.test("a log update without progress (or less) moves nothing", function()
+			watched = { 1, 2, 3, 4 }
 			moves = 0
-			wow.fire("QUEST_LOG_UPDATE")
-			RunTimers()
+			Update()
 			Progress(1, 0)
 			t.equal(moves, 0, "nothing")
-			t.equal(Order(), "4,3,1,2", "as it was")
 		end)
 
-		t.test("finished quests stay above the rest", function()
-			finished[2] = true
-			Progress(2, 10)
-			t.equal(Order(), "2,4,3,1", "finished: first")
-			Progress(1, 3)
-			t.equal(Order(), "2,1,4,3", "the next one progressed goes under it")
-			ns:SetSetting("questOrderDoneFirst", false)
+		t.test("finished quests: on top where you hand them in, at the bottom elsewhere", function()
+			watched = { 1, 2, 3, 4 }
+			finished[2], turnIn[2] = true, 1429 -- Elwynn: here
+			finished[4], turnIn[4] = true, 1436 -- Westfall: elsewhere
+			finished[1], turnIn[1] = true, 9001 -- Goldshire: in Elwynn, so here too
+			distance[1], distance[2] = 900, 100
+			Settle()
+			t.equal(Order(), "2,1,3,4", "hand-ins here first (nearest first), the rest, Westfall's at the bottom")
+			playerMap = 1436
+			wow.fire("ZONE_CHANGED_NEW_AREA")
+			RunTimers()
+			t.equal(Order(), "4,3,2,1", "in Westfall: its hand-in comes up, Elwynn's go down")
+			playerMap = 1429
+		end)
+
+		t.test("what you're doing now stays above the hand-ins", function()
 			Progress(3, 4)
-			t.equal(Order(), "3,2,1,4", "setting off: the latest above the finished one")
-			ns:SetSetting("questOrderDoneFirst", true)
-			finished[2] = nil
+			t.equal(Order(), "3,2,1,4", "3 first, then the hand-ins here")
+			Forget()
+		end)
+
+		t.test("finished quests always on top, or where they are", function()
+			watched = { 3, 4, 2, 1 }
+			ns:SetSetting("questOrderFinished", "always")
+			RunTimers()
+			t.equal(Order(), "2,1,4,3", "every finished quest first (nearest first)")
+			ns:SetSetting("questOrderFinished", "none")
+			watched = { 3, 4, 2, 1 }
+			Update()
+			t.equal(Order(), "3,4,2,1", "where they are")
+			ns:SetSetting("questOrderFinished", "here")
+			finished, turnIn, distance = {}, {}, {}
+			watched = { 1, 2, 3, 4 }
+			Update()
+		end)
+
+		t.test("a quest with nothing to count (talk to, explore) finishing counts as progress", function()
+			watched = { 1, 2, 3, 4, 6 }
+			table.insert(log, 6)
+			objectives[6] = {}
+			Update()
+			finished[6], turnIn[6] = true, 1436 -- handed in elsewhere
+			Update() -- (it just finished: that's progress)
+			t.equal(Order(), "6,1,2,3,4", "done: on top for now (you just did it)")
+			Forget()
+			t.equal(Order(), "1,2,3,4,6", "later: down with the other hand-ins for elsewhere")
 		end)
 
 		t.test("a quest not tracked: left alone, or tracked (on top) with Track a Quest When You Progress It", function()
 			Progress(5, 1)
-			t.equal(Order(), "3,2,1,4", "not tracked: nothing")
+			t.equal(Order(), "1,2,3,4,6", "not tracked: nothing")
 			ns:SetSetting("questOrderAutoTrack", true)
 			Progress(5, 2)
-			t.equal(Order(), "5,3,2,1,4", "tracked, at the top")
+			t.equal(Order(), "5,1,2,3,4,6", "tracked, at the top")
 			ns:SetSetting("questOrderAutoTrack", false)
 			C_QuestLog.RemoveQuestWatch(5)
+			Forget()
 		end)
 
-		t.test("sort by distance: nearest first, unknown places last, finished first", function()
+		t.test("sort by distance: nearest first, unknown places last, now or when entering a zone", function()
+			watched = { 1, 2, 3, 4, 6 }
 			distance = { [1] = 900, [2] = 100, [3] = nil, [4] = 400 }
 			SlashCmdList.NRAKIT("questorder sort")
-			t.equal(Order(), "2,4,1,3", "by distance")
-			finished[1] = true
-			order.SortByDistance()
-			t.equal(Order(), "1,2,4,3", "the finished one first")
-			finished[1] = nil
-		end)
-
-		t.test("entering a zone sorts by distance, when that's on", function()
-			watched = { 3, 1, 4, 2 }
+			t.equal(Order(), "2,4,1,3,6", "by distance (the hand-in for elsewhere still last)")
+			watched = { 3, 1, 4, 2, 6 }
 			wow.fire("ZONE_CHANGED_NEW_AREA")
 			RunTimers()
-			t.equal(Order(), "3,1,4,2", "off: left alone")
+			t.equal(Order(), "3,1,4,2,6", "entering a zone with it off: left as it is")
 			ns:SetSetting("questOrderByDistance", true)
+			RunTimers()
+			t.equal(Order(), "2,4,1,3,6", "turned on: sorted at once")
+			watched = { 3, 1, 4, 2, 6 }
 			wow.fire("ZONE_CHANGED_NEW_AREA")
 			RunTimers()
-			t.equal(Order(), "2,4,1,3", "on: sorted")
-		end)
-
-		t.test("a quest with nothing to count (talk to, explore) finishing counts as progress", function()
+			t.equal(Order(), "2,4,1,3,6", "and when entering a zone")
 			ns:SetSetting("questOrderByDistance", false)
-			watched = { 1, 2, 3, 4, 6 }
-			table.insert(log, 6)
-			objectives[6] = {}
-			wow.fire("QUEST_LOG_UPDATE")
-			RunTimers()
-			finished[6] = true
-			wow.fire("QUEST_LOG_UPDATE")
-			RunTimers()
-			t.equal(Order(), "6,1,2,3,4", "done: on top")
 		end)
 
-		t.test("finished first is put right when it's turned on, not only at the next progress", function()
-			ns:SetSetting("questOrderDoneFirst", false)
-			watched = { 1, 2, 3, 4, 6 }
-			RunTimers()
-			t.equal(Order(), "1,2,3,4,6", "off: left as it is")
-			ns:SetSetting("questOrderDoneFirst", true)
-			RunTimers()
-			t.equal(Order(), "6,1,2,3,4", "on: the finished one goes up at once")
+		t.test("the old Finished Quests Stay at the Top setting becomes the new choice", function()
+			local db = { questOrderDoneFirst = false }
+			ns.modules.questTrackerOrder:Migrate(db)
+			t.equal(db.questOrderFinished, "none", "off: where they are")
+			db = { questOrderDoneFirst = true }
+			ns.modules.questTrackerOrder:Migrate(db)
+			t.equal(db.questOrderFinished, "here", "on: on top where you hand them in")
+			t.equal(db.questOrderDoneFirst, nil, "the old one's gone")
 		end)
 
 		t.test("turned off: nothing moves; turned on again: the order is put right", function()
+			finished[2], turnIn[2] = true, 1429
+			Settle()
 			ns:SetSetting("questTrackerOrder", false)
 			watched = { 1, 2, 3, 4, 6 }
-			local before = Order()
 			Progress(4, 9)
-			t.equal(Order(), before, "left alone")
+			t.equal(Order(), "1,2,3,4,6", "left alone")
 			ns:SetSetting("questTrackerOrder", true)
 			RunTimers()
-			t.equal(Order(), "6,1,2,3,4", "on: finished first again")
+			t.equal(Order(), "2,1,3,4,6", "on: the hand-in here first")
 			t.noErrors()
 		end)
 	end,

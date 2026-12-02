@@ -1,40 +1,62 @@
 local _, ns = ...
 
--- Quest Tracker Order: the default quest tracker in a useful order. The quest you just made
--- progress on (looted, killed, used) goes to the top; finished quests stay above the rest until
--- you hand them in; optionally sorted by distance when you enter a zone (Blizzard's own
--- proximity sort does nothing on Forever), and a quest you progress gets tracked.
+-- Quest Tracker Order: the default quest tracker in a useful order, in four tiers:
+--   1. Doing now: quests you made progress on recently (looted, killed, used; the setting's
+--      minutes, or only the latest), latest first.
+--   2. Hand in here: finished quests whose turn-in is in the zone you're in, nearest first.
+--   3. The rest you're working on, as they were (or by distance, when entering a zone).
+--   4. Finished elsewhere, at the bottom: still tracked (a reminder to go there), out of the
+--      way until you get there and they come up to tier 2.
+-- How finished quests go is a setting: that (the default), always at the top, or left where
+-- they are. Optionally a quest you progress gets tracked.
 --
 -- The tracker shows the quest watch list in its order, and nothing else decides it. That list
 -- lives in the game: C_QuestLog.AddQuestWatch puts a quest at the top, RemoveQuestWatch takes
--- it out. So a quest goes to the top by removing and re-adding it, and any order is made by
--- re-adding quests from the last that has to move up to the first (found with /nra watches).
--- Only the game's watch functions are called: the tracker's frames are never touched (no
--- taint, works in combat, and with Questie).
+-- it out. So any order is made by re-adding quests from the last that has to move up to the
+-- first (found in game with a dev tool). Only the game's watch functions are called: the
+-- tracker's frames are never touched (no taint, works in combat, and with Questie).
+-- Blizzard's own proximity sort (C_QuestLog.SortQuestWatches) does nothing on Forever.
 --
 -- Progress is a quest's objectives going up, or the quest becoming complete ("talk to",
 -- "explore": nothing counts up): a snapshot is compared on QUEST_LOG_UPDATE (QUEST_WATCH_UPDATE
--- comes first, but not for every kind of objective). The order is also put right once (finished
--- first, by distance if that's on) after logging in, turning it on or changing those settings.
+-- comes first, but not for every kind of objective). The order is looked at again on every
+-- quest log update (moving nothing when it's right), after entering a zone, logging in,
+-- turning it on and changing its settings.
+--
+-- On Forever a finished quest's map (GetQuestUiMapID) is its turn-in's (Quests to Turn In uses
+-- this too), and its distance is to the turn-in.
 
 local module = {
 	key = "questTrackerOrder",
 	section = "Quests",
 	name = "Quest Tracker Order",
-	description = "The quest tracker in a useful order: the quest you just made progress on (looting, killing, using an item) moves to the top, and finished quests stay above the rest until you hand them in. Optionally sorted by distance when you enter a zone.",
+	description = "The quest tracker in a useful order: what you're doing now on top, then what you can hand in where you are, then the rest. Finished quests for other zones wait at the bottom. Optionally sorted by distance when you enter a zone.",
 	default = false,
 	options = {
 		{
 			key = "questOrderLatestFirst",
-			name = "Quest you progress moves to the top",
-			description = "Loot an item, kill a mob or use an item for a quest, and it's first in the tracker.",
+			name = "Quests you progress go to the top",
+			description = "Loot an item, kill a mob or use an item for a quest (or finish one), and it's first in the tracker, above everything else.",
 			default = true,
 		},
 		{
-			key = "questOrderDoneFirst",
-			name = "Finished quests stay at the top",
-			description = "Quests ready to hand in stay above the others until you do.",
-			default = true,
+			key = "questOrderRecentMinutes",
+			parent = "questOrderLatestFirst",
+			type = "number",
+			name = "Stay on top for",
+			description = "How long a quest you progressed stays in the top group; after that it takes its place among the others. Only the latest: just the one you progressed last.",
+			default = 10, min = 0, max = 30, step = 1,
+			format = function(value)
+				return value == 0 and "Only the latest" or ("%d min"):format(value)
+			end,
+		},
+		{
+			key = "questOrderFinished",
+			type = "choice",
+			name = "Finished quests",
+			description = "Where quests ready to hand in go. Where you hand them in: on top in their turn-in zone, at the bottom everywhere else (still tracked).",
+			default = "here",
+			choices = { { "here", "On Top Where You Hand Them In" }, { "always", "Always on Top" }, { "none", "Where They Are" } },
 		},
 		{
 			key = "questOrderByDistance",
@@ -45,7 +67,7 @@ local module = {
 		{
 			key = "questOrderAutoTrack",
 			name = "Track a quest when you progress it",
-			description = "A quest you aren't tracking is added to the tracker (at the top) when you make progress on it.",
+			description = "A quest you aren't tracking is added to the tracker when you make progress on it.",
 			default = false,
 		},
 	},
@@ -57,9 +79,11 @@ ns.questTrackerOrder = order
 ns:RegisterDebug("questorder", "Quest Tracker Order: progress seen and quests moved in the tracker")
 
 local SETTLE = 0.3 -- a burst of quest log updates (a kill that counts twice) is one move
-local ZONE_SORT_DELAY = 1 -- after entering a zone (distances are known by then)
+local ZONE_DELAY = 1 -- after entering a zone (the map and distances are known by then)
 local MAX_WATCHES = type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table"
 	and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25
+
+local recent = {} -- [questID] = GetTime() of its last progress
 
 local function Enabled()
 	return ns:IsModuleEnabled(module.key)
@@ -94,8 +118,32 @@ local function IsFinished(questID)
 	return C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true
 end
 
+local function Distance(questID)
+	local distance = C_QuestLog.GetDistanceSqToQuest and C_QuestLog.GetDistanceSqToQuest(questID)
+	return type(distance) == "number" and distance or math.huge
+end
+
+-- The zone a map is in (a city, a cave or a dungeon level: the zone around it).
+local function ZoneOf(mapID)
+	local zoneType = Enum.UIMapType and Enum.UIMapType.Zone or 3
+	local info = mapID and C_Map.GetMapInfo(mapID)
+	local guard = 0
+	while info and info.mapType and info.mapType > zoneType and info.parentMapID and guard < 10 do
+		info = C_Map.GetMapInfo(info.parentMapID)
+		guard = guard + 1
+	end
+	return info and info.mapID or mapID
+end
+
+-- A finished quest you hand in in the zone you're in.
+function order.HandInHere(questID)
+	local here = ZoneOf(C_Map.GetBestMapForUnit("player"))
+	local turnIn = C_QuestLog.GetQuestUiMapID and ZoneOf(C_QuestLog.GetQuestUiMapID(questID))
+	return here ~= nil and turnIn ~= nil and here == turnIn
+end
+
 ------------------------------------------------------------------------------
--- Ordering: make the watch list `desired` with as few moves as possible.
+-- Ordering: the tiers, and making the watch list that order with as few moves as possible.
 ------------------------------------------------------------------------------
 
 -- Re-adding puts a quest at the top, so the first k quests of `desired` are re-added, the
@@ -134,58 +182,78 @@ function order.Apply(desired)
 	return 0
 end
 
-local function Distance(questID)
-	local distance = C_QuestLog.GetDistanceSqToQuest and C_QuestLog.GetDistanceSqToQuest(questID)
-	return type(distance) == "number" and distance or math.huge
+-- The quests in the top group: progressed within the setting's minutes (or only the latest),
+-- latest first.
+local function DoingNow()
+	if ns:GetValue("questOrderLatestFirst") == false then
+		return {}
+	end
+	local minutes = ns:GetValue("questOrderRecentMinutes") or 10
+	local list = {}
+	for questID, at in pairs(recent) do
+		if minutes == 0 or GetTime() - at <= minutes * 60 then
+			table.insert(list, questID)
+		end
+	end
+	table.sort(list, function(a, b)
+		return recent[a] > recent[b]
+	end)
+	if minutes == 0 then
+		list = { list[1] }
+	end
+	return list
 end
 
--- The order the tracker should have: `front` first (top first), by distance if asked, and
--- finished quests above everything (setting).
-function order.Desired(front, byDistance)
+-- The order the tracker should have (the tiers above); by distance within the rest if asked.
+function order.Desired(byDistance)
 	local list = order.Watched()
-	local position = {}
+	local position, distance = {}, {}
 	for index, questID in ipairs(list) do
 		position[questID] = index
+		distance[questID] = Distance(questID)
+	end
+	local function ByDistance(a, b)
+		if distance[a] ~= distance[b] then
+			return distance[a] < distance[b]
+		end
+		return position[a] < position[b]
 	end
 	if byDistance then
-		local distance = {}
-		for _, questID in ipairs(list) do
-			distance[questID] = Distance(questID)
-		end
-		table.sort(list, function(a, b)
-			if distance[a] ~= distance[b] then
-				return distance[a] < distance[b]
-			end
-			return position[a] < position[b]
-		end)
+		table.sort(list, ByDistance)
 	end
-	local first, seen = {}, {}
-	for _, questID in ipairs(front or {}) do
-		if position[questID] and not seen[questID] then
-			seen[questID] = true
-			table.insert(first, questID)
+	local finished = ns:GetValue("questOrderFinished") or "here"
+	local doing, here, rest, elsewhere, placed = {}, {}, {}, {}, {}
+	for _, questID in ipairs(DoingNow()) do
+		if position[questID] then
+			table.insert(doing, questID)
+			placed[questID] = true
 		end
 	end
 	for _, questID in ipairs(list) do
-		if not seen[questID] then
-			table.insert(first, questID)
+		if not placed[questID] then
+			if finished ~= "none" and IsFinished(questID) then
+				if finished == "always" or order.HandInHere(questID) then
+					table.insert(here, questID)
+				else
+					table.insert(elsewhere, questID)
+				end
+			else
+				table.insert(rest, questID)
+			end
 		end
 	end
-	if ns:GetValue("questOrderDoneFirst") ~= false then
-		local done, others = {}, {}
-		for _, questID in ipairs(first) do
-			table.insert(IsFinished(questID) and done or others, questID)
+	table.sort(here, ByDistance) -- the nearest turn-in first
+	local desired = doing
+	for _, tier in ipairs({ here, rest, elsewhere }) do
+		for _, questID in ipairs(tier) do
+			table.insert(desired, questID)
 		end
-		for _, questID in ipairs(others) do
-			table.insert(done, questID)
-		end
-		first = done
 	end
-	return first
+	return desired
 end
 
 function order.SortByDistance()
-	return order.Apply(order.Desired(nil, true))
+	return order.Apply(order.Desired(true))
 end
 
 ------------------------------------------------------------------------------
@@ -229,6 +297,7 @@ end
 
 -- The quests that made progress since the last look, in log order: an objective went up, or
 -- the quest became complete. A quest seen for the first time (just accepted) is the baseline.
+-- Quests no longer in the log (handed in, abandoned) are forgotten.
 function order.Progressed()
 	local progressed, now = {}, {}
 	for _, questID in ipairs(LogQuests()) do
@@ -240,6 +309,11 @@ function order.Progressed()
 		now[questID] = current
 	end
 	snapshot = now
+	for questID in pairs(recent) do
+		if not now[questID] then
+			recent[questID] = nil
+		end
+	end
 	return progressed
 end
 
@@ -249,24 +323,16 @@ function order.ResetSnapshot()
 end
 
 local pendingAt -- when a look was queued (one at a time; a lost one stops blocking after a while)
-local tidy = false -- put the order right at the next look (logged in, turned on, settings)
+local sortByDistance = false -- at the next look (entered a zone, logged in, setting turned on)
 
 local function Check()
 	pendingAt = nil
-	if not Enabled() then
+	if not Enabled() or (C_QuestLog.GetNumQuestWatches() or 0) == 0 then
 		return
 	end
-	local progressed = order.Progressed()
-	local tidyNow = tidy and C_QuestLog.GetNumQuestWatches() > 0
-	if tidyNow then
-		tidy = false
-	end
-	if #progressed == 0 and not tidyNow then
-		return
-	end
-	local front = {}
-	for _, questID in ipairs(progressed) do
+	for _, questID in ipairs(order.Progressed()) do
 		ns:Debug("questorder", "progress: %s", Title(questID))
+		recent[questID] = GetTime()
 		if not IsWatched(questID) and ns:GetOption("questOrderAutoTrack") then
 			if C_QuestLog.GetNumQuestWatches() < MAX_WATCHES then
 				C_QuestLog.AddQuestWatch(questID)
@@ -275,31 +341,27 @@ local function Check()
 				ns:Debug("questorder", "can't track %s: %d quests tracked already", Title(questID), MAX_WATCHES)
 			end
 		end
-		table.insert(front, questID)
 	end
-	if ns:GetValue("questOrderLatestFirst") == false then
-		front = {}
-	end
-	order.Apply(order.Desired(front, tidyNow and ns:GetOption("questOrderByDistance")))
+	local byDistance = sortByDistance and ns:GetOption("questOrderByDistance")
+	sortByDistance = false
+	order.Apply(order.Desired(byDistance))
 end
+order.Check = Check
 
-local function Soon()
+local function Soon(delay)
 	if not pendingAt or GetTime() - pendingAt > 2 then
 		pendingAt = GetTime()
-		C_Timer.After(SETTLE, Check)
+		C_Timer.After(delay or SETTLE, Check)
 	end
 end
 
 local events = CreateFrame("Frame")
 events:SetScript("OnEvent", function(_, event)
 	if event == "ZONE_CHANGED_NEW_AREA" then
-		if ns:GetOption("questOrderByDistance") then
-			C_Timer.After(ZONE_SORT_DELAY, function()
-				if Enabled() then
-					order.SortByDistance()
-				end
-			end)
-		end
+		-- Another zone: its hand-ins come up, the last zone's go down (and by distance, if on).
+		sortByDistance = true
+		pendingAt = nil
+		Soon(ZONE_DELAY)
 		return
 	end
 	Soon()
@@ -316,7 +378,7 @@ local function Toggled(on)
 	if on then
 		order.ResetSnapshot()
 		-- The quest log may not be there yet after logging in: at its first update, then.
-		tidy = true
+		sortByDistance = true
 		Soon()
 	end
 end
@@ -326,7 +388,7 @@ end
 local HELP = {
 	summary = "Quest Tracker Order: sort the quest tracker",
 	usage = {
-		"/nra questorder sort - sort the tracker by distance now (finished quests first, if that's on)",
+		"/nra questorder sort - sort the tracker by distance now (your top group and hand-ins stay first)",
 	},
 }
 
@@ -343,11 +405,19 @@ local function OnCommand(rest)
 	end
 end
 
-ns:AddOptionsButton(module.key, "Sort by Distance Now", "Nearest quest first in the tracker (finished quests first, if that's on).", function()
+ns:AddOptionsButton(module.key, "Sort by Distance Now", "Nearest quest first in the tracker (your top group and hand-ins stay first).", function()
 	if Enabled() then
 		order.SortByDistance()
 	end
 end, true)
+
+-- "Finished quests stay at the top" was a checkbox: now one of three.
+function module:Migrate(db)
+	if db.questOrderDoneFirst ~= nil and db.questOrderFinished == nil then
+		db.questOrderFinished = db.questOrderDoneFirst and "here" or "none"
+	end
+	db.questOrderDoneFirst = nil
+end
 
 function module:OnInitialize()
 	ns:RegisterSlashCommand("questorder", OnCommand, HELP)
@@ -358,10 +428,11 @@ function module:OnEnabledChanged(on)
 	Toggled(on)
 end
 
--- Finished first or by distance turned on: the tracker in that order now.
+-- A setting changed: the tracker in that order now (by distance, when that's turned on).
 function module:OnOptionChanged(key)
-	if Enabled() and (key == "questOrderDoneFirst" or key == "questOrderByDistance") then
-		tidy = true
+	if Enabled() then
+		sortByDistance = key == "questOrderByDistance"
+		pendingAt = nil
 		Soon()
 	end
 end

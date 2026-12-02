@@ -26,10 +26,10 @@ local _, ns = ...
 ns.changelog = {
 	{ version = "Unreleased", entries = {
 		{ "new", title = "Quest Tracker Order", module = "questTrackerOrder",
-			"The quest tracker in a **useful order**: the quest you just made progress on moves to the top.",
+			"The quest tracker in a **useful order**: what you're doing now on top, then what you can hand in where you are.",
 			points = {
-				"Loot, kill or use an item for a quest and it's **first** in the tracker; the others keep their order.",
-				"**Finished quests stay at the top** until you hand them in.",
+				"Loot, kill or use an item for a quest and it's **first** in the tracker, for 10 minutes (a setting).",
+				"Finished quests come up **in the zone you hand them in**; elsewhere they wait at the **bottom**, still tracked.",
 				"Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever).",
 				"Optionally **tracks a quest** when you make progress on it.",
 			},
