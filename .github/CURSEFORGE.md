@@ -23,7 +23,6 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Best Quest Reward**: marks the reward that sells for the most
   - **Quest Level**: quest levels in front of their titles
   - **Quests to Turn In**: finished quests by where you hand them in
-  - **Quest Tracker Order**: what you're doing on top of the tracker, then hand-ins here
   - **Quest Tracker** *(beta)*: NraKit's own tracker for quests, recipes and achievements
 - **Bags & Items**
   - **Bag Tithe**: your least valuable slots, to sell or delete
@@ -190,16 +189,6 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 
 ![questsDoneList](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/questsDoneList.png)
 ![questTurninReminderToast](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/questTurninReminderToast.png)
-
-### Quest Tracker Order
-The game's quest tracker in a **useful order**, instead of the order you picked the quests up in.
-- **What you're doing now on top**: accept a quest, loot, kill or use an item for one (or finish it), or **fight its mobs** even when nothing drops, and it's first, for 10 minutes (or as long as you like).
-- Then **what you can hand in here**: finished quests whose turn-in is in your zone, nearest first.
-- Then the rest, and **finished quests for other zones at the bottom**, still tracked, until you get there. Or keep finished quests always on top, or where they are.
-- Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever), or right away with **/nra questorder sort**.
-- Optionally **tracks a quest** you make progress on.
-- Works in combat, with the game's own tracker, and alongside Questie. It steps aside while NraKit's **Quest Tracker** is on (that one sorts itself), and says so on its card.
-
 
 ### Quest Tracker *(beta)*
 NraKit's **own tracker**, in place of the game's (which it hides): **every quest in your log** (no 25-quest limit; hide one, show it again), profession recipes and achievements in one list.

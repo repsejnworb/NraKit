@@ -38,15 +38,6 @@ ns.changelog = {
 		{ "improved", title = "Farm Goals", "The tracker has the **same settings as the Reminders & To-Dos list**: header on top or at the **bottom** (it grows upwards), **hide the header** until the mouse is near, background opacity (also on hover) and overall opacity, and a height past which it **scrolls**, so no goal is left out." },
 		{ "improved", title = "Reminders & To-Dos", "A hidden header stays a moment after the mouse leaves the list, so it's easy to reach." },
 		{ "improved", title = "Lists on Screen", "The Reminders & To-Dos list and the Farm Goals tracker have a **resize grip** at their corner (gone while locked), and **Grow with its items**: as tall as they need, up to the edge of the screen." },
-		{ "new", title = "Quest Tracker Order", module = "questTrackerOrder",
-			"The quest tracker in a **useful order**: what you're doing now on top, then what you can hand in where you are.",
-			points = {
-				"Accept a quest, loot, kill or use an item for one, or **fight its mobs** (even with no drop), and it's **first**, for 10 minutes.",
-				"Finished quests come up **in the zone you hand them in**; elsewhere they wait at the **bottom**, still tracked.",
-				"Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever).",
-				"Optionally **tracks a quest** when you make progress on it.",
-			},
-			tip = "For the game's own tracker (alongside Questie); it steps aside while NraKit's Quest Tracker is on." },
 	} },
 	{ version = "0.40.0", date = "2026-12-01", entries = {
 		{ "new", title = "Radial Menus", module = "radialMenus", beta = true,

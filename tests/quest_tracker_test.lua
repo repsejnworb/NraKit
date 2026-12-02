@@ -481,7 +481,7 @@ return {
 			ns:SetSetting("questTrackerListLock", false)
 			wow.menuEntry(root.entries, "All Settings...").onClick()
 			t.ok(NraKitOptionsFrame:IsShown(), "all settings")
-			-- Its card, not Quest Tracker Order's (the search "Quest Tracker" matches that first).
+			-- Its card, not the first that matches the search.
 			local settings = wow.findAll(function(frame)
 				local parent = rawget(frame, "parent")
 				while parent and parent ~= NraKitOptionsFrame do
@@ -492,10 +492,10 @@ return {
 			rawset(settings, "GetVerticalScrollRange", function()
 				return 100000
 			end)
-			ns:OpenSettings("Quest Tracker", "questTrackerOrder")
-			local orderAt = settings:GetVerticalScroll()
-			ns:OpenSettings("Quest Tracker", "questTracker")
-			t.ok(settings:GetVerticalScroll() > orderAt, ("scrolled to it: %s past %s"):format(settings:GetVerticalScroll(), orderAt))
+			ns:OpenSettings("Quest", "questLevel")
+			local firstAt = settings:GetVerticalScroll()
+			ns:OpenSettings("Quest", "questTracker")
+			t.ok(settings:GetVerticalScroll() ~= firstAt, ("scrolled to it: %s, not %s"):format(settings:GetVerticalScroll(), firstAt))
 			NraKitOptionsFrame:Hide()
 			cog.scripts.OnClick(cog, "RightButton")
 			t.ok(NraKitOptionsFrame:IsShown(), "right-click: all settings")
@@ -594,6 +594,15 @@ return {
 			Update()
 			t.equal(withItem, "", "beside an item: the title gets the room")
 			t.ok(without:find("20y", 1, true), "no item: no room kept for one")
+		end)
+
+		t.test("Quest Tracker Order is gone, and its settings with it", function()
+			t.equal(ns.modules.questTrackerOrder, nil, "no such feature")
+			local db = { questTrackerOrder = true, questOrderFinished = "here", questOrderAutoTrack = true }
+			ns.modules.questTracker:Migrate(db)
+			t.equal(db.questTrackerOrder, nil, "its switch gone")
+			t.equal(db.questOrderFinished, nil, "its settings gone")
+			t.equal(db.questOrderAutoTrack, nil, "all of them")
 		end)
 
 		t.test("Finished quests' old choices carry over", function()

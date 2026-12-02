@@ -4,10 +4,10 @@ local _, ns = ...
 -- quests, profession recipes and achievements in one list like the Goals and Reminders lists
 -- (ListFrame.lua: the same frame and settings, scrolling past its height).
 --
--- Quests come in the tiers of Quest Tracker Order (QuestTrackerOrder.lua: order.Tiers), sorted
--- here without touching the watch list: Now (accepted or progressed lately), This Zone (with
+-- Quests come in tiers (QuestProgress.lua: progress.Tiers), sorted here without touching the
+-- watch list: Now (accepted or progressed lately), This Zone (with
 -- Ready to Hand In: finished quests handed in here), Done (other finished quests), Quests; or
--- the game's order. To save room, only quests you're on now show
+-- the game's progress. To save room, only quests you're on now show
 -- their objectives (a setting); the others are one line with their progress, and show it all on
 -- hover (or when expanded from their menu). Each section has a size (right-click its title): all
 -- its rows, up to a number of rows (it scrolls on its own past that), or the room the others
@@ -22,7 +22,7 @@ local _, ns = ...
 -- at once, hidden out of combat).
 
 local UI = ns.UI
-local order = ns.questTrackerOrder
+local progress = ns.questProgress
 
 local module = {
 	key = "questTracker",
@@ -52,7 +52,7 @@ local module = {
 			key = "questTrackerSort",
 			type = "choice",
 			name = "Quest order",
-			description = "Now: quests you accepted or progressed lately on top, then what you can hand in here, the rest, and hand-ins for other zones at the bottom. Or simply in the order you tracked them.",
+			description = "Now: quests you accepted, progressed or fought a mob for lately on top, then This Zone, Done and the rest. Or simply in the order you tracked them.",
 			default = "now",
 			choices = { { "now", "What You're Doing First" }, { "game", "As You Tracked Them" } },
 		},
@@ -243,7 +243,7 @@ local SECTION_LABELS = { now = "Now", zone = "This Zone", ready = "Ready to Hand
 -- The zone you're in, and the quests whose objectives are in it: by the quest's map (a finished
 -- one's is its turn-in), else by its heading in the quest log.
 local function QuestsHere()
-	local here = order.ZoneOf(C_Map.GetBestMapForUnit("player"))
+	local here = progress.ZoneOf(C_Map.GetBestMapForUnit("player"))
 	local zoneName = GetRealZoneText and GetRealZoneText()
 	local inZone, underHere, heading = {}, {}, nil
 	for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
@@ -251,11 +251,11 @@ local function QuestsHere()
 		if info and info.isHeader then
 			heading = info.title
 		elseif info and info.questID and info.questID > 0 then
-			local map = order.QuestMap(info.questID)
+			local map = progress.QuestMap(info.questID)
 			-- (the log's heading only counts when the game has no map for it)
 			underHere[info.questID] = map == nil and heading ~= nil and heading == zoneName
 			if map then
-				inZone[info.questID] = here ~= nil and order.ZoneOf(map) == here
+				inZone[info.questID] = here ~= nil and progress.ZoneOf(map) == here
 			else
 				inZone[info.questID] = heading ~= nil and heading == zoneName
 			end
@@ -280,8 +280,8 @@ local NEAR = { now = true, zone = true, ready = true }
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
 -- sub-zone, when its map is one), else nothing (its "?" says it's done).
 local function TurnIn(questID, here)
-	local map = order.QuestMap(questID)
-	local zone = map and order.ZoneOf(map)
+	local map = progress.QuestMap(questID)
+	local zone = map and progress.ZoneOf(map)
 	local where = zone ~= here and zone or map ~= zone and map
 	local info = where and C_Map.GetMapInfo(where)
 	if info and type(info.name) == "string" and info.name ~= "" then
@@ -341,8 +341,8 @@ end
 local function ByTurnInZone(quests)
 	local groups, zones = {}, {}
 	for _, questID in ipairs(quests) do
-		local map = order.QuestMap(questID)
-		local zone = map and order.ZoneOf(map) or 0
+		local map = progress.QuestMap(questID)
+		local zone = map and progress.ZoneOf(map) or 0
 		if not groups[zone] then
 			groups[zone] = {}
 			table.insert(zones, zone)
@@ -430,10 +430,10 @@ end
 -- hidden ones (for the Hidden part).
 function tracker.Quests()
 	if ns:GetValue("questTrackerShow") == "tracked" then
-		return order.Watched(), {}
+		return progress.Watched(), {}
 	end
 	local shown, hidden, inLog = {}, {}, {}
-	for _, questID in ipairs(order.LogQuests()) do
+	for _, questID in ipairs(progress.LogQuests()) do
 		inLog[questID] = true
 		table.insert(DB().hidden[questID] and hidden or shown, questID)
 	end
@@ -454,7 +454,7 @@ function tracker.Entries()
 	else
 		-- Finished quests (nearest first), apart unless they stay where they are.
 		local mode = ns:GetValue("questTrackerFinished") or "zone"
-		local doing, finished, rest = order.Tiers(watched, {
+		local doing, finished, rest = progress.Tiers(watched, {
 			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
 			finished = mode == "where" and "none" or "always",
 		})
@@ -997,7 +997,7 @@ end
 -- "QUESTS 30/40": the quests in your log, of the most you can have (amber when nearly full);
 -- showing tracked quests: "21 tracked · 30/40".
 local function HeaderTitle()
-	local count = #order.LogQuests()
+	local count = #progress.LogQuests()
 	local most = C_QuestLog.GetMaxNumQuestsCanAccept and C_QuestLog.GetMaxNumQuestsCanAccept()
 	local inLog = tostring(count)
 	if type(most) == "number" and most > 0 then
@@ -1622,7 +1622,7 @@ local function Toggled(on)
 			events:UnregisterEvent(event)
 		end
 	end
-	order.Use(module.key, on)
+	progress.Use(module.key, on)
 	tracker.ApplyGameTracker()
 	shape = nil
 	tracker.Refresh()
@@ -1632,13 +1632,13 @@ end
 -- the list redraws.
 local MAX_WATCHES = type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table"
 	and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25
-order.OnLook(function(progressed)
+progress.OnLook(function(progressed)
 	if not Enabled() then
 		return
 	end
 	if ns:GetOption("questTrackerAutoTrack") then
 		local watched = {}
-		for _, questID in ipairs(order.Watched()) do
+		for _, questID in ipairs(progress.Watched()) do
 			watched[questID] = true
 		end
 		for _, questID in ipairs(progressed or {}) do
@@ -1671,6 +1671,11 @@ end
 -- Show distances was a checkbox (now: which quests), and Objectives' default is now Now and This
 -- Zone (it came before it existed).
 function module:Migrate(db)
+	-- Quest Tracker Order (it sorted the game's tracker) is gone: its settings too.
+	for _, key in ipairs({ "questTrackerOrder", "questOrderLatestFirst", "questOrderRecentMinutes", "questOrderFinished",
+		"questOrderByDistance", "questOrderAutoTrack", "questOrderDoneFirst" }) do
+		db[key] = nil
+	end
 	-- Section sizes were kept with the tracker's data, then were choices ("all", "8", "fill");
 	-- now rows on a slider, and which one fills the rest apart.
 	local sizes, any = {}, false
@@ -1728,9 +1733,6 @@ end
 
 function module:OnEnabledChanged(on)
 	Toggled(on)
-	if on and ns:IsModuleEnabled("questTrackerOrder") then
-		ns:Print("Quest Tracker Order steps aside while the Quest Tracker is on: it sorts itself.")
-	end
 end
 
 function module:OnOptionChanged(key, value)

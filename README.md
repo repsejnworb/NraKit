@@ -29,7 +29,6 @@ Grouped as in the NraKit window.
   - [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
   - [Quest Level](#quest-level): quest levels in front of their titles
   - [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
-  - [Quest Tracker Order](#quest-tracker-order): what you're doing on top of the tracker, then hand-ins here
   - [Quest Tracker](#quest-tracker) *(beta)*: NraKit's own tracker for quests, recipes and achievements
 - **Bags & Items**
   - [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
@@ -317,35 +316,6 @@ Fleet, ...").
 
 <img width="293" height="409" alt="questsDoneList" src=".github/screenshots/questsDoneList.png" />
 <img width="301" height="101" alt="questTurninReminderToast" src=".github/screenshots/questTurninReminderToast.png" />
-
-#### Quest Tracker Order
-
-The game's quest tracker in a **useful order**, instead of the order you picked the quests up in,
-from the top:
-
-1. **What you're doing now:** accept a quest, loot a quest item, kill a quest mob, use a quest item or
-   finish a quest, and it's first. Quests you accepted or progressed in the last **10 minutes** stay up
-   there, the latest first (**Stay on top for**: up to 30 minutes, or only the latest).
-   **Fighting a quest's mob counts too**, even when its item doesn't drop: in combat with it as
-   your target, or when you or your group kill it (the game's tooltip says which quest a mob is for;
-   Questie's data when it doesn't).
-2. **What you can hand in here:** finished quests whose turn-in is in the zone you're in, the nearest
-   first.
-3. **The rest you're working on**, in their order.
-4. **Finished quests for other zones**, at the bottom: still tracked (a reminder to go there), out of
-   the way. When you get to their zone, they come up.
-
-- **Finished quests** can also be **always on top**, or left **where they are**.
-- **Sort by distance when entering a zone** (off by default): nearest first, quests with no known
-  place last. The game has a sort like this, but it does nothing on Forever. **Sort by Distance Now**
-  (in its settings, or `/nra questorder sort`) does it at once.
-- **Track a quest when you progress it** (off by default): a quest you weren't tracking joins the
-  tracker, at the top.
-- It only changes which order the game's tracker lists your quests in: it works in combat, with the
-  game's own tracker, and alongside Questie.
-- It **steps aside while NraKit's [Quest Tracker](#quest-tracker) is on** (that one replaces the
-  game's tracker and sorts itself): its card says **NOT IN USE**, with why at the top of its settings
-  (greyed out), and it's back when you turn that off.
 
 #### Quest Tracker
 

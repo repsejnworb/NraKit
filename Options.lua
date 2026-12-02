@@ -1104,7 +1104,7 @@ function ns:OpenSettings(search, expandKey)
 	if search then
 		if expandKey then
 			expanded[expandKey] = true
-			focusKey = expandKey -- (the search can match others before it: Quest Tracker Order)
+			focusKey = expandKey -- (the search can match others before it)
 		end
 		showWhatsNew = false
 		frame:Show()
