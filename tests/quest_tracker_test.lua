@@ -1015,22 +1015,24 @@ return {
 			wow.advance(1.5)
 			list.scripts.OnUpdate(list, 0.01)
 			t.equal(Row(1).flash:GetAlpha(), 0, "a moment later: done")
-			-- Latest First: as before.
-			ns:SetSetting("questTrackerNowOrder", "latest")
-			t.ok(Titles():find("^Now,1,2,"), "Latest First: " .. Titles())
-			ns:SetSetting("questTrackerNowOrder", "joined")
+			-- Keep places off: the latest progress on top.
+			ns:SetSetting("questTrackerKeepPlaces", 0)
+			Update()
+			Progress(1)
+			t.ok(Titles():find("^Now,1,2,"), "off: 1 on top: " .. Titles())
+			ns:SetSetting("questTrackerKeepPlaces", 2)
 			-- The mouse over the list: Now stays as it is; a quest joins when it leaves.
 			rawset(list, "IsMouseNear", function()
 				return true
 			end)
 			list.scripts.OnUpdate(list, 0.2)
 			Progress(3)
-			t.ok(Titles():find("^Now,2,1,"), "pointing at the list: nothing moves: " .. Titles())
+			t.ok(Titles():find("^Now,1,2,"), "pointing at the list: nothing moves: " .. Titles())
 			rawset(list, "IsMouseNear", nil)
 			wow.advance(2)
 			list.scripts.OnUpdate(list, 1)
 			Update()
-			t.ok(Titles():find("^Now,3,2,1"), "after: 3 joins on top: " .. Titles())
+			t.ok(Titles():find("^Now,3,1,2"), "after: 3 on top: " .. Titles())
 			objectives[1][1][1], objectives[2][1][1] = saved1, saved2
 			objectives[3] = {}
 			wow.advance(31 * 60)

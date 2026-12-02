@@ -192,7 +192,7 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 
 ### Quest Tracker *(beta)*
 NraKit's **own tracker**, in place of the game's (which it hides): **every quest in your log** (no 25-quest limit; hide one, show it again), profession recipes and achievements in one list.
-- **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds). Now **stays steady** while you work on its quests: the one that progressed flashes instead of jumping to the top.
+- **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds). Now **stays steady**: quests you're busy with keep their place (the one that progressed flashes); one you come back to goes on top.
 - **Each section scrolls on its own**: right-click its title to show all of it, up to a few rows, or fill the rest. Now and your hand-ins stay in view while you scroll through Quests.
 - **Number the Route**: this zone's quests numbered in the order to do them (nearest next, hand-ins on the way), in their round icon. The numbers stay put as you move; they change when your quests do.
 - **Your order of sections**: drag them into place in the settings, or Move Up / Move Down from a section's title.

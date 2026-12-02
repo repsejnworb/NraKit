@@ -29,7 +29,7 @@ ns.changelog = {
 			"NraKit's **own quest tracker**, in place of the game's: **every quest in your log** (no 25-quest limit), recipes and achievements in one tidy list.",
 			points = {
 				"**What you're doing now on top**, then **this zone's quests** with those **ready to hand in** here, other finished quests (each saying where it's handed in), then the rest. This zone's quests are **numbered in the order to do them** (nearest next, hand-ins on the way); the numbers stay put as you move.",
-				"**Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest. Point at one for everything. Quests in Now **keep their place** while you work on them: the one that progressed **flashes**.",
+				"**Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest. Point at one for everything. Quests you're busy with **keep their place** in Now: the one that progressed **flashes**.",
 				"**Each section scrolls on its own**: right-click its title for its size (all, up to a few rows, or fill the rest), so what's here stays in view. Put them in **your order**, and **tuck away** the ones you don't need until you point at the header.",
 				"As in the game's tracker: the **round icon** for a waypoint, right-click to share or abandon, **quest item buttons**, tracked **recipes** (what's missing) and **achievements**.",
 				"A **cog** on its header for quick settings, and the settings of NraKit's other lists: header on top or bottom, opacity, size.",

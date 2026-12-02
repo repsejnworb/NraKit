@@ -67,12 +67,14 @@ local module = {
 			end,
 		},
 		{
-			key = "questTrackerNowOrder",
-			type = "choice",
-			name = "Order in Now",
-			description = "As They Joined: a quest keeps its place in Now while you work on it (two quests done together don't swap at every kill); the one that just progressed flashes instead. Latest First: the latest progress on top.",
-			default = "joined",
-			choices = { { "joined", "As They Joined" }, { "latest", "Latest First" } },
+			key = "questTrackerKeepPlaces",
+			type = "number",
+			name = "Keep places in Now for",
+			description = "A quest that progresses goes on top of Now, unless it progressed this recently: then it keeps its place (and flashes), so two quests done together don't swap at every kill. Off: the latest progress always on top.",
+			default = 2, min = 0, max = 10, step = 1,
+			format = function(value)
+				return value == 0 and "Off" or ("%d min"):format(value)
+			end,
 		},
 		{
 			key = "questTrackerFinished",
@@ -346,7 +348,7 @@ local EXPANDED = { now = { now = true, zone = true, all = true }, zone = { zone 
 local NEAR = { now = true, zone = true, ready = true }
 local routeNumbers = {} -- [questID] = its number on the route through this zone (Number the Route)
 local lastNow -- Now as it was shown: kept while the mouse is over the list (nothing moves as you aim)
-local flashAt = {} -- [questID] = when it progressed: its row flashes (Order in Now: it doesn't move)
+local flashAt = {} -- [questID] = when it progressed: its row flashes (it may keep its place)
 local FLASH = 1.2
 
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
@@ -604,7 +606,7 @@ local function SectionLists()
 		local frozen = frame ~= nil and (frame.presence or 0) > 0
 		local doing, finished, rest = progress.Tiers(watched, {
 			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
-			order = ns:GetValue("questTrackerNowOrder") or "joined",
+			keep = (ns:GetValue("questTrackerKeepPlaces") or 2) * 60,
 			finished = mode == "where" and "none" or "always",
 			now = frozen and lastNow or nil,
 		})

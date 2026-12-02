@@ -67,8 +67,8 @@ return {
 			wow.fire("QUEST_LOG_UPDATE")
 			RunTimers()
 		end
-		local function Now(order)
-			local doing = progress.Tiers(log, { minutes = 10, order = order })
+		local function Now(keep)
+			local doing = progress.Tiers(log, { minutes = 10, keep = keep })
 			return table.concat(doing, ",")
 		end
 		local function Forget()
@@ -94,36 +94,36 @@ return {
 			t.equal(Now(), "", "later: no longer")
 		end)
 
-		t.test("As They Joined: two quests done together keep their places; one that left Now joins on top", function()
-			objectives[2][1] = objectives[2][1] + 1
-			Update()
-			wow.advance(5)
-			objectives[4][1] = objectives[4][1] + 1
-			Update()
-			t.equal(Now(), "4,2", "4 joined last: on top")
-			for round = 1, 3 do
+		t.test("Keep places: two quests done together don't swap; one back after a while goes on top", function()
+			local function Progress(questID)
 				wow.advance(5)
-				objectives[2][1] = objectives[2][1] + 1
+				objectives[questID][1] = objectives[questID][1] + 1
 				Update()
-				t.equal(Now(), "4,2", "2 progressed (" .. round .. "): no swap")
-				t.equal(Now("latest"), "2,4", "(Latest First: 2 on top)")
-				wow.advance(5)
-				objectives[4][1] = objectives[4][1] + 1
-				Update()
-				t.equal(Now(), "4,2", "4 progressed: no swap")
 			end
-			-- Over a reload: kept, joining times too.
+			Now(120) -- (2 minutes, the default)
+			Progress(2)
+			Progress(4)
+			t.equal(Now(), "4,2", "4 the latest: on top")
+			for round = 1, 3 do
+				Progress(2)
+				t.equal(Now(), "4,2", "2 progressed (" .. round .. "): busy, it keeps its place")
+				Progress(4)
+				t.equal(Now(), "4,2", "4 progressed: the same")
+			end
+			-- Kept over a reload: when each took its place, too.
 			local joined = NraKitDB.questOrderJoined[ns:PlayerName()]
-			t.ok(joined[2] and joined[4] and joined[4] >= joined[2], "joining times kept")
-			-- 2 gone from Now for a while, then back: on top.
-			wow.advance(11 * 60)
-			objectives[2][1] = objectives[2][1] + 1
-			Update()
-			t.equal(Now(), "2", "4 timed out; 2 back")
-			wow.advance(5)
-			objectives[4][1] = objectives[4][1] + 1
-			Update()
-			t.equal(Now(), "4,2", "4 back: it joins on top")
+			t.ok(joined[2] and joined[4] and joined[4] >= joined[2], "places kept")
+			-- 2 left alone for 3 minutes (still in Now), then progressed: news, on top.
+			wow.advance(3 * 60)
+			Progress(2)
+			t.equal(Now(), "2,4", "back after the timer: on top")
+			-- Off: the latest progress always on top.
+			Now(0)
+			Progress(4)
+			t.equal(Now(), "4,2", "off: 4 on top")
+			Progress(2)
+			t.equal(Now(), "2,4", "off: 2 on top")
+			Now(120)
 			Forget()
 		end)
 
@@ -187,8 +187,7 @@ return {
 			wow.advance(5)
 			wow.fire("PARTY_KILL", "Player-1-1", target.guid)
 			RunTimers()
-			t.equal(Now("latest"), "3,1", "killing it (no drop): up again (Latest First)")
-			t.equal(Now(), "1,3", "As They Joined: each keeps its place")
+			t.equal(Now(), "1,3", "killing it 10 seconds after fighting it: busy, it keeps its place")
 			-- A finished quest doesn't come up for its mobs; a secret GUID is skipped.
 			Forget()
 			finished[3] = true
