@@ -332,10 +332,12 @@ recipes and achievements in one list, like the Goals and Reminders lists.
 
 - **Quests in the order of what you're doing**: **Now** (quests you accepted, progressed or fought a
   mob for lately),
-  **This Zone** (quests whose objectives are where you are, with **Ready to Hand In**: finished quests
+  **This Zone** (quests whose objectives are where you are), **Ready to Hand In** (finished quests
   you hand in here), **Done** (finished quests for other zones), **Quests**, each with a small title
   you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
   (by zone, always on top, or where they are) and the This Zone part are settings.
+- **Your order of sections**: drag them into place in the settings (or use their arrows; Reset
+  Order puts them back), or right-click a section's title for Move Up / Move Down.
 - **Section sizes**: in the settings, a slider per section, **1 to 20 rows or All**, and one choice
   for the section that **fills the rest** of the list. Right-click a section's title (or the cog →
   Section Sizes) for the same as presets (all, 3, 5, 8, 12 rows, fill the rest). Past its rows a
@@ -344,12 +346,17 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   scroll marker beside it. By default This Zone shows up to 8, Done up to 4,
   and Quests fills the rest, so Now and your hand-ins always stay in view. A thin line sets this
   zone's parts apart from the rest.
-- **Focus**: any section can **fade until you point at the list** (a checkbox per section, or
-  right-click its title), to one level (**Faded to**, 30% by default; its title a little less, so you
-  still see what's there). The mouse anywhere over the list brings everything back at once; it fades
-  again a moment after the mouse leaves. Nothing moves, only the opacity, and quest item buttons fade
-  with their row. The cog's **Focus** has presets: Everything, Now and This Zone, Now Only (Ready to
-  Hand In never fades in these). **In combat: fade all but Now** is a setting too. Off by default.
+- **Focus**: any section can be **out of focus** (a checkbox per section, or right-click its title).
+  **Tuck Away** (the default): it leaves the list, and a line at the end says what's there; point at
+  the header (or that line) a moment and it **slides back in**, going again a moment after the mouse
+  leaves the list. The rows you point at never bring it back, so nothing moves while you aim at a
+  quest. **Fade in Place**: faded where it is instead (**Faded to**: 0% to 80%; its title a little
+  less), back while the mouse is over the list. Quest item buttons go with their row. The cog's
+  **Focus** has presets: Everything, Now and This Zone, Now Only (Ready to Hand In stays in focus in
+  these), and the choice of Tuck Away or Fade in Place. **In combat: fade all but Now** is a setting
+  too (in combat the list doesn't change shape, so that one fades). Off by default.
+- **Changes slide into place**: a quest moving to another section, or sections coming back, moves
+  smoothly instead of jumping.
 - **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress;
   Done keeps those for the same zone together, the nearest zone first. A known turn-in place wins
   over the quest log's zone heading.

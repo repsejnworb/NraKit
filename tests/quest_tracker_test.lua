@@ -193,7 +193,7 @@ return {
 			Update()
 			wow.advance(11 * 60)
 			Update()
-			t.equal(titles, "This Zone,Ready to Hand In,1,Done,3,Quests,2", "by zone")
+			t.equal(titles, "Ready to Hand In,1,Done,3,Quests,2", "by zone (Ready to Hand In a section of its own)")
 			t.equal(elsewhere.summary, "|A:common-icon-forwardarrow:10:10|a|cffbfbfbfWestfall|r", "where it's handed in")
 			t.equal(here.summary, "", "here: nothing (its ? says it's done)")
 			t.equal(always, "Done,1,3,Quests,2", "always on top")
@@ -688,13 +688,14 @@ return {
 			-- slider per section (All at its end).
 			local found = {}
 			for _, option in ipairs(ns.modules.questTracker.options) do
-				if option.key:find("^questTrackerSize") or option.key == "questTrackerFill" then
-					table.insert(found, (option.header and option.header .. ": " or "") .. option.name
+				if option.key:find("^questTrackerSize") or option.key == "questTrackerFill"
+					or option.key == "questTrackerSectionOrderControl" then
+					table.insert(found, (option.header and option.header .. ": " or "") .. (option.name or "[order]")
 						.. (option.type == "number" and "~" or ""))
 				end
 			end
-			t.equal(table.concat(found, ", "), "Sections: Fills the rest, Now~, This Zone~, Ready to Hand In~, "
-				.. "Done~, Quests~, Hidden~, Professions~, Achievements~", "a choice, then sliders")
+			t.equal(table.concat(found, ", "), "Sections: [order], Fills the rest, Now~, This Zone~, Ready to Hand In~, "
+				.. "Done~, Quests~, Professions~, Achievements~, Hidden~", "a choice, then sliders")
 			local done
 			for _, option in ipairs(ns.modules.questTracker.options) do
 				done = option.key == "questTrackerSizeDone" and option or done
@@ -743,6 +744,7 @@ return {
 					end
 				end
 			end
+			ns:SetSetting("questTrackerFocusMode", "fade")
 			t.ok(Titles():find("^Now,2,Quests,"), "Now and Quests: " .. Titles())
 			t.equal(Alpha("quest", 1), 1, "nothing fades by default")
 			ns:SetSetting("questTrackerFadeQuests", true)
@@ -780,7 +782,7 @@ return {
 			t.equal(Alpha("quest", 1), 1, "Everything: nothing faded")
 			root = wow.newMenu()
 			tracker.SectionMenu(root, { id = "quests", label = "Quests" })
-			wow.menuEntry(root.entries, "Fade Until Mouseover").onClick()
+			wow.menuEntry(root.entries, "Out of Focus").onClick()
 			t.ok(ns:GetOption("questTrackerFadeQuests"), "from its title's menu")
 			ns:SetSetting("questTrackerFadeQuests", false)
 			-- In combat: all but Now (a setting).
@@ -795,8 +797,106 @@ return {
 			RunTimers()
 			t.equal(Alpha("quest", 1), 1, "after the fight: back")
 			ns:SetSetting("questTrackerCombatFocus", false)
+			ns:SetSetting("questTrackerFocusMode", "tuck")
 			items[1] = nil
 			Update()
+		end)
+
+		t.test("section order: yours, from the title's menu or the settings' list; Reset Order", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			finished[1], turnIn[1] = true, 1429 -- ready here
+			Update()
+			wow.advance(31 * 60)
+			Update()
+			t.ok(Titles():find("^Ready to Hand In,1,Quests"), "Ready to Hand In, a section of its own: " .. Titles())
+			local function Kinds()
+				local list = {}
+				for _, item in ipairs(tracker.rows) do
+					if item.entry.kind == "section" or item.entry.kind == "divider" then
+						table.insert(list, item.entry.kind == "divider" and "|" or item.entry.label)
+					end
+				end
+				return table.concat(list, ",")
+			end
+			t.equal(Kinds(), "Ready to Hand In,|,Quests", "a line after this zone's sections")
+			local root = wow.newMenu()
+			tracker.SectionMenu(root, { id = "quests", label = "Quests" })
+			wow.menuEntry(root.entries, "Move Up").onClick()
+			wow.menuEntry(root.entries, "Move Up").onClick()
+			wow.menuEntry(root.entries, "Move Up").onClick()
+			t.equal(Kinds(), "Quests,Ready to Hand In", "Quests moved up past it: no line (it separates nothing)")
+			-- The settings' list: arrows, dragging, Reset Order.
+			local control = tracker.CreateOrderControl(UIParent)
+			local second = rawget(control, "rows")[2]
+			t.equal(second.key, "quests", "the list follows")
+			second.down.scripts.OnClick(second.down)
+			t.equal(tracker.SectionOrder()[3], "quests", "an arrow moves it down")
+			GetCursorPosition = function()
+				return 0, 100 - 22 * 6.5 -- (the 7th row)
+			end
+			rawset(control, "GetTop", function()
+				return 100
+			end)
+			rawset(control, "GetEffectiveScale", function()
+				return 1
+			end)
+			local row = rawget(control, "rows")[1]
+			row.scripts.OnDragStart(row)
+			row.scripts.OnDragStop(row)
+			t.equal(tracker.SectionOrder()[7], "now", "dragged to the 7th place")
+			control.reset.scripts.OnClick(control.reset)
+			t.equal(table.concat(tracker.SectionOrder(), ","), "now,zone,ready,done,quests,recipes,achievements,hidden",
+				"reset")
+			finished, turnIn = {}, {}
+			Update()
+			wow.advance(31 * 60)
+			Update()
+		end)
+
+		t.test("Tuck Away: sections out of focus leave the list; the header brings them back, sliding in", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			wow.advance(31 * 60)
+			Update()
+			wow.fire("QUEST_ACCEPTED", 2)
+			Update()
+			ns:SetSetting("questTrackerFadeQuests", true)
+			t.equal(Titles(), "Now,2", "Quests tucked away")
+			local more = tracker.rows[#tracker.rows]
+			t.equal(more.entry.kind, "more", "a line saying what's there")
+			t.ok(more.row.text.text:find("Quests", 1, true), more.row.text.text)
+			local list = tracker.frame
+			local header = rawget(list, "header")
+			rawset(header, "IsMouseOver", function()
+				return true
+			end)
+			rawset(list, "IsMouseNear", function()
+				return true
+			end)
+			list.scripts.OnUpdate(list, 0.05)
+			t.equal(Titles(), "Now,2", "pointed at for a moment only: not yet")
+			-- Pointed at long enough: back, sliding in.
+			wow.advance(0.3)
+			list.scripts.OnUpdate(list, 0.01)
+			t.ok(Titles():find("Quests", 1, true), "back: " .. Titles())
+			t.ok(tracker.Sliding(), "sliding in")
+			wow.advance(0.5)
+			t.ok(not tracker.Sliding(), "in place")
+			-- The mouse leaves: faded out, then tucked away again.
+			rawset(header, "IsMouseOver", function()
+				return false
+			end)
+			rawset(list, "IsMouseNear", function()
+				return false
+			end)
+			wow.advance(2)
+			list.scripts.OnUpdate(list, 0.5)
+			list.scripts.OnUpdate(list, 0.5)
+			t.equal(Titles(), "Now,2", "tucked away again")
+			-- A click on the line: back at once.
+			tracker.rows[#tracker.rows].row.scripts.OnClick(tracker.rows[#tracker.rows].row)
+			t.ok(Titles():find("Quests", 1, true), "clicked: back")
+			ns:SetSetting("questTrackerFadeQuests", false)
+			t.ok(not Titles():find("more", 1, true), "nothing out of focus: no line")
 		end)
 
 		t.test("turned off: gone, and the game's tracker back", function()

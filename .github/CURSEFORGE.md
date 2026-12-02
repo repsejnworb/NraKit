@@ -194,7 +194,8 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 NraKit's **own tracker**, in place of the game's (which it hides): **every quest in your log** (no 25-quest limit; hide one, show it again), profession recipes and achievements in one list.
 - **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds).
 - **Each section scrolls on its own**: right-click its title to show all of it, up to a few rows, or fill the rest. Now and your hand-ins stay in view while you scroll through Quests.
-- **Focus**: let any section **fade until you point at the list** (presets on the cog: Now and This Zone, Now Only), and optionally fade all but Now in combat.
+- **Your order of sections**: drag them into place in the settings, or Move Up / Move Down from a section's title.
+- **Focus**: tuck any section away until you point at the header (it slides back in), or fade it in place; presets on the cog (Now and This Zone, Now Only), and optionally fade all but Now in combat.
 - **Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest, with their progress. Point at one for everything. Distances for quests here (or all, or off).
 - As in the game's tracker: the **round icon** makes it your waypoint, click for the map, Shift-click to link, right-click to share, untrack or abandon.
 - **Quest item buttons**, tracked **recipes** with what's missing, tracked **achievements**; optionally tracks quests you make progress on.

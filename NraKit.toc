@@ -35,6 +35,7 @@ Modules\TurnInQuests.lua
 Modules\QuestProgress.lua
 Modules\QuestTracker.lua
 Modules\QuestTrackerItems.lua
+Modules\QuestTrackerSectionOrder.lua
 Modules\BagTithe.lua
 Modules\BagTitheIgnoreList.lua
 Modules\BagTitheList.lua

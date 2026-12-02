@@ -122,6 +122,8 @@ local LINE_HEIGHT = 14
 local SECTION_HEIGHT = 23 -- its title (18) with some room above it
 local HEADER_HEIGHT = 24
 local DIVIDER_HEIGHT = 9
+local MORE_HEIGHT = 16
+local SLIDE = 0.2 -- rows and the list sliding into place after a change
 local INDENT = 24 -- objectives under their quest
 local SETTLE = 0.1 -- a burst of updates is one redraw
 local MAX_CRITERIA = 5 -- an achievement's open criteria shown (the rest on hover)
@@ -145,6 +147,8 @@ local scrolled = {} -- [section] = how far it was scrolled (kept while redrawing
 local beyond = {} -- [section] = how many of its quests are scrolled out of view ("+7")
 local UpdateFocus -- (Focus, below: every frame, from the list's OnUpdate)
 local rows = {} -- the rows shown, top to bottom: { row, entry }
+local placed = {} -- what's placed in the list itself (rows, scrolling sections' clips): to slide
+local slide, SlideStep -- (a slide going on, and its step: below, after Refresh)
 tracker.rows = rows
 local shape -- what was laid out (kinds and ids, in order): in combat only the text can change
 local pending -- a redraw waiting (in combat: until it ends)
@@ -238,8 +242,57 @@ local function QuestItem(logIndex)
 	return { itemID = itemID, link = link, icon = icon, showWhenComplete = showWhenComplete, logIndex = logIndex }
 end
 
+-- The sections, in their default order (questTrackerSectionOrder: yours, "now,zone,...").
+local SECTION_ORDER = { "now", "zone", "ready", "done", "quests", "recipes", "achievements", "hidden" }
+local HERE_SECTIONS = { now = true, zone = true, ready = true } -- (a line after them: the rest)
+local IS_SECTION = {}
+for _, key in ipairs(SECTION_ORDER) do
+	IS_SECTION[key] = true
+end
+
+function tracker.SectionOrder()
+	local list, seen = {}, {}
+	for key in tostring(ns:GetValue("questTrackerSectionOrder") or ""):gmatch("[%a]+") do
+		if not seen[key] and IS_SECTION[key] then
+			seen[key] = true
+			table.insert(list, key)
+		end
+	end
+	-- (a section yours doesn't have yet: where it is by default)
+	for index, key in ipairs(SECTION_ORDER) do
+		if not seen[key] then
+			table.insert(list, math.min(index, #list + 1), key)
+			seen[key] = true
+		end
+	end
+	return list
+end
+
+function tracker.SetSectionOrder(list)
+	NraKitDB.questTrackerSectionOrder = list and table.concat(list, ",") or nil
+	tracker.Reshape()
+end
+
+-- Moves a section up (-1) or down (1).
+function tracker.MoveSection(key, by)
+	local list = tracker.SectionOrder()
+	for index, each in ipairs(list) do
+		if each == key and list[index + by] then
+			list[index], list[index + by] = list[index + by], list[index]
+			tracker.SetSectionOrder(list)
+			return true
+		end
+	end
+	return false
+end
+
+function tracker.SectionLabel(key)
+	return tracker.SECTION_LABELS[key] or key
+end
+
 local SECTION_LABELS = { now = "Now", zone = "This Zone", ready = "Ready to Hand In", done = "Done", quests = "Quests",
 	hidden = "Hidden", recipes = "Professions", achievements = "Achievements" }
+tracker.SECTION_LABELS = SECTION_LABELS
 
 -- The zone you're in, and the quests whose objectives are in it: by the quest's map (a finished
 -- one's is its turn-in), else by its heading in the quest log.
@@ -291,14 +344,15 @@ local function TurnIn(questID, here)
 	return ""
 end
 
--- A section's title (sub: under another, as Ready to Hand In under This Zone). False when it's
--- folded (its quests don't show).
-local function AddSection(entries, key, count, sub)
-	if not (ns:GetOption("questTrackerSections") or key == "hidden") then
+-- A section's title. False when it's folded (its quests don't show).
+local ALWAYS_TITLED = { hidden = true, recipes = true, achievements = true } -- (with Section Titles off too)
+
+local function AddSection(entries, key, count)
+	if not (ns:GetOption("questTrackerSections") or ALWAYS_TITLED[key]) then
 		return true
 	end
 	local folded = Folded(key)
-	table.insert(entries, { kind = "section", id = key, label = SECTION_LABELS[key], count = count, folded = folded, sub = sub })
+	table.insert(entries, { kind = "section", id = key, label = SECTION_LABELS[key], count = count, folded = folded })
 	return not folded
 end
 
@@ -446,15 +500,53 @@ function tracker.Quests()
 	return shown, hidden
 end
 
-function tracker.Entries()
-	local entries = {}
+local function AddRecipes(entries, recipes)
+	if not AddSection(entries, "recipes", #recipes) then
+		return
+	end
+	for _, recipe in ipairs(recipes) do
+		local missing = {}
+		for _, reagent in ipairs(recipe.reagents) do
+			if reagent.have < reagent.need then
+				table.insert(missing, reagent)
+			end
+		end
+		table.insert(entries, { kind = "recipe", id = (recipe.isRecraft and -1 or 1) * recipe.recipeID, recipe = recipe,
+			summary = #missing == 0 and "|cff33dd33Ready|r" or "" })
+		for index, reagent in ipairs(missing) do
+			table.insert(entries, { kind = "line", id = "r" .. recipe.recipeID .. ":" .. index,
+				text = ("%d/%d %s"):format(reagent.have, reagent.need, reagent.name) })
+		end
+	end
+end
+
+local function AddAchievements(entries, achievements)
+	if not AddSection(entries, "achievements", #achievements) then
+		return
+	end
+	for _, achievement in ipairs(achievements) do
+		table.insert(entries, { kind = "achievement", id = achievement.id, achievement = achievement })
+		local shown = 0
+		for index, criteria in ipairs(achievement.criteria) do
+			if not criteria.done and shown < MAX_CRITERIA then
+				shown = shown + 1
+				table.insert(entries, { kind = "line", id = "a" .. achievement.id .. ":" .. index, text = criteria.text })
+			end
+		end
+	end
+end
+
+-- What each section holds (quests, recipes, achievements), by section.
+local function SectionLists()
+	local lists = {}
 	local watched, hidden = tracker.Quests()
 	local inZone, underHere, zoneHere = QuestsHere()
+	lists.hidden = hidden
+	local mode = ns:GetValue("questTrackerFinished") or "zone"
 	if ns:GetValue("questTrackerSort") == "game" then
-		AddQuests(entries, "quests", watched, inZone, zoneHere)
+		lists.quests = watched
 	else
 		-- Finished quests (nearest first), apart unless they stay where they are.
-		local mode = ns:GetValue("questTrackerFinished") or "zone"
 		local doing, finished, rest = progress.Tiers(watched, {
 			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
 			finished = mode == "where" and "none" or "always",
@@ -468,7 +560,6 @@ function tracker.Entries()
 				table.insert((inZone[questID] or underHere[questID]) and ready or done, questID)
 			end
 		end
-		done = ByTurnInZone(done)
 		-- This Zone: the quests whose objectives are where you are.
 		local zone, others = {}, rest
 		if ns:GetOption("questTrackerThisZone") then
@@ -477,70 +568,62 @@ function tracker.Entries()
 				table.insert(inZone[questID] and zone or others, questID)
 			end
 		end
-		AddQuests(entries, "now", doing, inZone, zoneHere)
-		if mode == "always" then
-			AddQuests(entries, "done", done, inZone, zoneHere)
-		end
-		if ns:GetOption("questTrackerThisZone") then
-			if #zone + #ready > 0 and AddSection(entries, "zone", #zone + #ready) then
-				AddRows(entries, "zone", zone, inZone, zoneHere)
-				if #ready > 0 and AddSection(entries, "ready", #ready, true) then
-					AddRows(entries, "ready", ready, inZone, zoneHere)
-				end
-			end
-		else
-			AddQuests(entries, "ready", ready, inZone, zoneHere)
-		end
-		-- A line between this zone's parts and the rest (Done, Quests).
-		local hereShown = #zone + #ready > 0
-		if hereShown and (#others > 0 or (mode ~= "always" and #done > 0)) then
-			table.insert(entries, { kind = "divider", id = "elsewhere" })
-		end
-		if mode ~= "always" then
-			AddQuests(entries, "done", done, inZone, zoneHere)
-		end
-		AddQuests(entries, "quests", others, inZone, zoneHere)
+		lists.now, lists.zone, lists.ready, lists.done, lists.quests = doing, zone, ready, ByTurnInZone(done), others
 	end
-	AddQuests(entries, "hidden", hidden, inZone, zoneHere)
-	local recipes = tracker.Recipes()
-	if #recipes > 0 then
-		local folded = Folded("recipes")
-		table.insert(entries, { kind = "section", id = "recipes", label = SECTION_LABELS.recipes, count = #recipes, folded = folded,
-			always = true })
-		if not folded then
-			for _, recipe in ipairs(recipes) do
-				local missing = {}
-				for _, reagent in ipairs(recipe.reagents) do
-					if reagent.have < reagent.need then
-						table.insert(missing, reagent)
+	lists.recipes = tracker.Recipes()
+	lists.achievements = tracker.Achievements()
+	return lists, inZone, zoneHere, mode
+end
+
+-- Every row, section by section in your order. Sections tucked away (Focus) are left out, with
+-- a line saying what's there; a line also sets this zone's sections apart from the rest when
+-- they come first.
+function tracker.Entries()
+	local entries = {}
+	local lists, inZone, zoneHere, mode = SectionLists()
+	local order = tracker.SectionOrder()
+	if mode == "always" and ns:GetValue("questTrackerSort") ~= "game" then
+		-- (Always on Top: Done right after Now)
+		for index, key in ipairs(order) do
+			if key == "done" then
+				table.remove(order, index)
+				break
+			end
+		end
+		local at = 1
+		for index, key in ipairs(order) do
+			if key == "now" then
+				at = index + 1
+			end
+		end
+		table.insert(order, at, "done")
+	end
+	local tucked, leading, hereSeen = {}, true, false
+	for _, key in ipairs(order) do
+		local list = lists[key] or {}
+		if #list > 0 then
+			if tracker.Tucked and tracker.Tucked(key) then
+				table.insert(tucked, { key = key, count = #list })
+			else
+				if leading and not HERE_SECTIONS[key] then
+					leading = false
+					if hereSeen then
+						table.insert(entries, { kind = "divider", id = "elsewhere" })
 					end
 				end
-				table.insert(entries, { kind = "recipe", id = (recipe.isRecraft and -1 or 1) * recipe.recipeID, recipe = recipe,
-					summary = #missing == 0 and "|cff33dd33Ready|r" or "" })
-				for index, reagent in ipairs(missing) do
-					table.insert(entries, { kind = "line", id = "r" .. recipe.recipeID .. ":" .. index,
-						text = ("%d/%d %s"):format(reagent.have, reagent.need, reagent.name) })
+				hereSeen = hereSeen or key == "zone" or key == "ready"
+				if key == "recipes" then
+					AddRecipes(entries, list)
+				elseif key == "achievements" then
+					AddAchievements(entries, list)
+				else
+					AddQuests(entries, key, list, inZone, zoneHere)
 				end
 			end
 		end
 	end
-	local achievements = tracker.Achievements()
-	if #achievements > 0 then
-		local folded = Folded("achievements")
-		table.insert(entries, { kind = "section", id = "achievements", label = SECTION_LABELS.achievements,
-			count = #achievements, folded = folded, always = true })
-		if not folded then
-			for _, achievement in ipairs(achievements) do
-				table.insert(entries, { kind = "achievement", id = achievement.id, achievement = achievement })
-				local shown = 0
-				for index, criteria in ipairs(achievement.criteria) do
-					if not criteria.done and shown < MAX_CRITERIA then
-						shown = shown + 1
-						table.insert(entries, { kind = "line", id = "a" .. achievement.id .. ":" .. index, text = criteria.text })
-					end
-				end
-			end
-		end
+	if #tucked > 0 then
+		table.insert(entries, { kind = "more", id = "more", tucked = tucked })
 	end
 	return entries
 end
@@ -842,6 +925,22 @@ function CREATE.divider()
 	return row
 end
 
+-- What's tucked away (Focus): pointing at it (or a click) brings it back.
+function CREATE.more()
+	local row = CreateFrame("Button", nil, frame.scroll.content)
+	row:SetHeight(MORE_HEIGHT)
+	row.text = MakeText(row, "GameFontDisableSmall")
+	row.text:SetPoint("LEFT", 8, 0)
+	row.text:SetPoint("RIGHT", -8, 0)
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.04)
+	row:SetScript("OnClick", function()
+		tracker.Open()
+	end)
+	return row
+end
+
 function CREATE.line()
 	local row = CreateFrame("Frame", nil, frame.scroll.content)
 	row:SetHeight(LINE_HEIGHT)
@@ -898,7 +997,7 @@ function CREATE.achievement()
 end
 
 local HEIGHTS = { section = SECTION_HEIGHT, quest = QUEST_HEIGHT, line = LINE_HEIGHT, recipe = QUEST_HEIGHT,
-	achievement = QUEST_HEIGHT, divider = DIVIDER_HEIGHT }
+	achievement = QUEST_HEIGHT, divider = DIVIDER_HEIGHT, more = MORE_HEIGHT }
 
 -- Puts an entry's words (and colours) on its row: all that changes in combat.
 local function Fill(row, entry)
@@ -907,8 +1006,6 @@ local function Fill(row, entry)
 	if kind == "section" then
 		local more = (beyond[entry.id] or 0) > 0 and ("  |cffd9b866+%d more|r"):format(beyond[entry.id]) or ""
 		row.text:SetText(("%s  |cff8c8c8c%d|r%s"):format(entry.label:upper(), entry.count, more))
-		row.text:SetPoint("LEFT", entry.sub and 16 or 6, -2)
-		row.band:SetPoint("BOTTOMLEFT", entry.sub and 10 or 0, 0)
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
 		local title = entry.title
@@ -963,6 +1060,13 @@ local function Fill(row, entry)
 		row.distance:SetPoint("RIGHT", -(itemSpace + RIGHT_PAD), 0)
 		row.title:SetAlpha(entry.hidden and 0.5 or 1)
 		row.poi:SetQuest(entry.id, entry.finished)
+	elseif kind == "more" then
+		local parts = {}
+		for _, each in ipairs(entry.tucked) do
+			table.insert(parts, ("%s %d"):format(SECTION_LABELS[each.key], each.count))
+		end
+		row.text:SetText("+ " .. table.concat(parts, "  ·  "))
+		tracker.moreRow = row
 	elseif kind == "line" then
 		row.text:SetText((entry.done and CHECK or "") .. entry.text)
 		if entry.done then
@@ -1114,6 +1218,9 @@ local function CreateFrameOnce()
 	-- Distances change as you move, and Now's minutes run out.
 	frame.tick = 0
 	frame:HookScript("OnUpdate", function(self, elapsed)
+		if slide then
+			SlideStep()
+		end
 		UpdateFocus(elapsed)
 		-- A section's scroll marker: while the mouse is over it.
 		for _, clip in pairs(clips) do
@@ -1141,7 +1248,6 @@ local PEEK = 8
 local ALL_ROWS = 21 -- a size slider's far end: no limit
 local SIZE_DEFAULTS = { zone = 8, done = 4 } -- the others: all
 local PRESETS = { 3, 5, 8, 12 } -- on the menus (the settings' sliders take any number)
-local SECTION_ORDER = { "now", "zone", "ready", "done", "quests", "hidden", "recipes", "achievements" }
 
 -- Each section's size is a slider (questTrackerSizeZone...: 1 to 20 rows, or All at its end);
 -- which one fills the rest is one choice (questTrackerFill), so only one can. In the settings
@@ -1173,10 +1279,15 @@ function tracker.SetLimit(key, limit)
 end
 
 ------------------------------------------------------------------------------
--- Focus: sections set to fade until mouseover (questTrackerFade<Section>; in combat all but Now
--- too, a setting) are faded to one level, their titles less. The mouse anywhere near the list
--- brings everything back (quickly), and it fades again a moment after it leaves. Only opacity:
--- the rows never move under the mouse. Quest item buttons fade with their row.
+-- Focus: sections out of focus (questTrackerFade<Section>) go one of two ways
+-- (questTrackerFocusMode):
+--   Tuck Away: out of the list, a line at its end saying what's there. Pointing at the header
+--   (or that line) a moment brings them back, sliding in; they go again a moment after the
+--   mouse leaves the list (faded out, then tucked). Rows you point at never bring them back, so
+--   nothing moves under the mouse while you aim at a quest.
+--   Fade in Place: faded to one level (titles less), back while the mouse is near the list.
+-- In combat the list can't change shape (its item buttons): what's tucked stays tucked, and
+-- "In combat: fade all but Now" fades in place. Quest item buttons fade with their row.
 ------------------------------------------------------------------------------
 
 local FADE_KEYS = {}
@@ -1184,26 +1295,48 @@ for _, key in ipairs(SECTION_ORDER) do
 	FADE_KEYS[key] = "questTrackerFade" .. key:gsub("^%l", string.upper)
 end
 local FOCUS_IN, FOCUS_LINGER, FOCUS_OUT = 0.15, 0.5, 0.4
-local focusMix = 0 -- 0: faded sections faded; 1: everything back (the mouse is near)
-local nearAt -- when the mouse was last near
+local OPEN_DELAY = 0.25 -- the header pointed at this long: tucked sections come back
+local focusMix = 0 -- 0: out of focus; 1: everything back
+local nearAt -- when the mouse was last near the list
+local open = false -- tucked sections brought back
+local pointedAt -- since when the header (or the tucked line) is pointed at
+
+local function Tucking()
+	return (ns:GetValue("questTrackerFocusMode") or "tuck") == "tuck"
+end
+
+local function OutOfFocus(key)
+	return key ~= nil and FADE_KEYS[key] ~= nil and ns:GetOption(FADE_KEYS[key]) == true
+end
+
+-- Left out of the list now (Entries).
+function tracker.Tucked(key)
+	return Tucking() and not open and OutOfFocus(key)
+end
+
+local function CombatFaded(key)
+	return inCombat and key ~= nil and key ~= "now" and FADE_KEYS[key] ~= nil and ns:GetOption("questTrackerCombatFocus")
+end
 
 local function Faded(key)
-	return key ~= nil and FADE_KEYS[key] ~= nil and (ns:GetOption(FADE_KEYS[key])
-		or (inCombat and key ~= "now" and ns:GetOption("questTrackerCombatFocus")))
+	return OutOfFocus(key) or CombatFaded(key)
 end
 tracker.Faded = Faded
 
--- A row's opacity: its scroll edge's (CountBeyond) times its section's focus.
+-- A row's opacity: its scroll edge's (CountBeyond), coming in (a new row sliding in), and its
+-- section's focus.
 local function ApplyFocus(item)
 	local focus = 1
 	if Faded(item.section) then
 		local faded = ns:GetValue("questTrackerFadedAlpha") or 0.3
-		if item.entry.kind == "section" then
+		if Tucking() and OutOfFocus(item.section) then
+			faded = 0 -- (brought back: from nothing, and back to nothing before it's tucked)
+		elseif item.entry.kind == "section" then
 			faded = math.min(1, faded + 0.3) -- (a title stays readable: you see what's there)
 		end
 		focus = faded + (1 - faded) * focusMix
 	end
-	item.alpha = (item.edge or 1) * focus
+	item.alpha = (item.edge or 1) * (item.appear or 1) * focus
 	item.row:SetAlpha(item.alpha)
 end
 
@@ -1217,13 +1350,53 @@ local function ApplyAllFocus()
 end
 tracker.ApplyAllFocus = ApplyAllFocus
 
--- Every frame: towards everything back while the mouse is near, faded again after.
+local function AnyOutOfFocus()
+	for _, key in ipairs(SECTION_ORDER) do
+		if OutOfFocus(key) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Brings the tucked sections back (pointing at the header or the tucked line, or clicking it).
+function tracker.Open()
+	if open or inCombat then
+		return
+	end
+	open, pointedAt, focusMix, nearAt = true, nil, 0, GetTime()
+	tracker.Reshape()
+end
+
+-- Every frame: brought back or tucked (Tuck Away), or towards everything back while the mouse
+-- is near and faded again after.
 function UpdateFocus(elapsed)
 	local now = GetTime()
 	if frame:IsMouseNear() then
 		nearAt = now
 	end
-	local target = nearAt and now - nearAt < FOCUS_LINGER and 1 or 0
+	local lingering = nearAt ~= nil and now - nearAt < FOCUS_LINGER
+	if Tucking() and AnyOutOfFocus() and not inCombat then
+		if not open then
+			local more = tracker.moreRow
+			local pointed = (frame.header:IsShown() and frame.header:IsMouseOver())
+				or (more ~= nil and more:IsShown() and more:IsMouseOver())
+			if not pointed then
+				pointedAt = nil
+			elseif not pointedAt then
+				pointedAt = now
+			elseif now - pointedAt >= OPEN_DELAY then
+				tracker.Open()
+			end
+			return
+		end
+		if not lingering and focusMix == 0 then
+			open = false -- faded out: tucked away
+			tracker.Reshape()
+			return
+		end
+	end
+	local target = lingering and 1 or 0
 	if focusMix ~= target then
 		local step = (elapsed or 0) / (target > focusMix and FOCUS_IN or FOCUS_OUT)
 		focusMix = target > focusMix and math.min(1, focusMix + step) or math.max(0, focusMix - step)
@@ -1284,11 +1457,23 @@ function tracker.SectionMenu(root, entry)
 	root:CreateTitle(entry.label)
 	AddLimitChoices(root, entry.id)
 	root:CreateDivider()
-	root:CreateCheckbox("Fade Until Mouseover", function()
+	root:CreateCheckbox("Out of Focus", function()
 		return ns:GetOption(FADE_KEYS[entry.id])
 	end, function()
 		ns:SetSetting(FADE_KEYS[entry.id], not ns:GetOption(FADE_KEYS[entry.id]))
 	end)
+	root:CreateDivider()
+	local order = tracker.SectionOrder()
+	local up = root:CreateButton("Move Up", function()
+		tracker.MoveSection(entry.id, -1)
+	end)
+	local down = root:CreateButton("Move Down", function()
+		tracker.MoveSection(entry.id, 1)
+	end)
+	if up.SetEnabled then
+		up:SetEnabled(order[1] ~= entry.id)
+		down:SetEnabled(order[#order] ~= entry.id)
+	end
 	root:CreateButton(entry.folded and "Unfold" or "Fold", function()
 		tracker.Fold(entry.id, not entry.folded)
 	end)
@@ -1453,6 +1638,14 @@ function tracker.QuickMenu(root)
 			tracker.SetFocus(preset[2])
 		end)
 	end
+	focus:CreateDivider()
+	for _, choice in ipairs(OptionByKey("questTrackerFocusMode").choices) do
+		focus:CreateRadio(choice[2], function()
+			return (ns:GetValue("questTrackerFocusMode") or "tuck") == choice[1]
+		end, function()
+			ns:SetSetting("questTrackerFocusMode", choice[1])
+		end)
+	end
 	local sizes = root:CreateButton("Section Sizes")
 	for _, key in ipairs(SECTION_ORDER) do
 		AddLimitChoices(sizes:CreateButton(SECTION_LABELS[key]), key)
@@ -1560,6 +1753,14 @@ function tracker.Refresh()
 			item.entry = entries[index]
 		end
 	else
+		-- Where everything was (as drawn now, mid-slide too): to slide into its new place.
+		local before = {}
+		for _, each in ipairs(placed) do
+			before[each.key] = each.y or each.offset
+		end
+		local fromHeight = shape and frame:IsShown() and not inCombat and frame:GetHeight()
+		wipe(placed)
+		tracker.moreRow = nil
 		pool:ReleaseAll()
 		clipPool:ReleaseAll()
 		wipe(rows)
@@ -1591,6 +1792,10 @@ function tracker.Refresh()
 			Fill(row, entry)
 			local item = { row = row, entry = entry, clip = clip, offset = y, section = sectionOf[placing] }
 			table.insert(rows, item)
+			if not clip then
+				table.insert(placed, { key = entry.kind .. ":" .. tostring(entry.id), frame = row, parent = parent,
+					offset = y, item = item })
+			end
 			ApplyFocus(item)
 		end
 		local y, index = 2, 1
@@ -1603,6 +1808,7 @@ function tracker.Refresh()
 				holder:SetPoint("TOPLEFT", frame.scroll.content, "TOPLEFT", 0, -y)
 				holder:SetPoint("RIGHT", frame.scroll.content, "RIGHT", 0, 0)
 				holder:SetHeight(block.shown)
+				table.insert(placed, { key = "clip:" .. block.key, frame = holder, parent = frame.scroll.content, offset = y })
 				clip.block = block
 				clip.content:SetWidth(frame.contentWidth or width - 6)
 				clip.content:SetHeight(block.height)
@@ -1624,12 +1830,85 @@ function tracker.Refresh()
 			end
 		end
 		shape = newShape
+		tracker.Slide(before, fromHeight)
 	end
 	frame:ShowFaded()
 	if not inCombat then
 		tracker.PlaceItems()
 	end
 	ApplyAllFocus()
+end
+
+-- Laid out again (the sections, their order or what's tucked changed).
+function tracker.Reshape()
+	shape = nil
+	tracker.Refresh()
+end
+
+-- After a change (out of combat): rows that moved slide from where they were, new ones fade in
+-- where they are, and the list's height follows, over SLIDE.
+-- slide: { start, fromHeight, toHeight }
+function SlideStep()
+	local t = math.min(1, (GetTime() - slide.start) / SLIDE)
+	local eased = 1 - (1 - t) * (1 - t)
+	for _, each in ipairs(placed) do
+		if each.from then
+			each.y = each.from + (each.offset - each.from) * eased
+			each.frame:SetPoint("TOPLEFT", each.parent, "TOPLEFT", 0, -each.y)
+		end
+		if each.item and each.item.appear then
+			each.item.appear = eased
+			ApplyFocus(each.item)
+		end
+	end
+	if slide.fromHeight then
+		frame:SetHeight(slide.fromHeight + (slide.toHeight - slide.fromHeight) * eased)
+	end
+	if t >= 1 then
+		for _, each in ipairs(placed) do
+			each.from, each.y = nil, nil
+			if each.item then
+				each.item.appear = nil
+			end
+		end
+		slide = nil
+		ApplyAllFocus()
+		tracker.PlaceItems()
+	end
+end
+
+function tracker.Sliding()
+	return slide ~= nil
+end
+
+function tracker.Slide(before, fromHeight)
+	slide = nil
+	if inCombat or not next(before) then
+		return
+	end
+	local moving = false
+	for _, each in ipairs(placed) do
+		local was = before[each.key]
+		if was == nil then
+			if each.item then
+				each.item.appear = 0
+				moving = true
+			end
+		elseif math.abs(was - each.offset) > 0.5 then
+			each.from = was
+			moving = true
+		end
+	end
+	local toHeight = frame:GetHeight()
+	if fromHeight and math.abs(fromHeight - toHeight) > 0.5 then
+		moving = true
+	else
+		fromHeight = nil
+	end
+	if moving then
+		slide = { start = GetTime(), fromHeight = fromHeight, toHeight = toHeight }
+		SlideStep()
+	end
 end
 
 local queued = false
@@ -1858,7 +2137,17 @@ function module:OnOptionChanged(key, value)
 	tracker.Refresh()
 end
 
--- Section Sizes: which section fills the rest, then a slider per section.
+-- Sections: their order (a list to drag, QuestTrackerSectionOrder.lua), which fills the rest,
+-- then each one's size and focus.
+table.insert(module.options, {
+	key = "questTrackerSectionOrderControl",
+	type = "custom",
+	header = "Sections",
+	height = 8 * 22 + 30,
+	Create = function(parent)
+		return tracker.CreateOrderControl(parent)
+	end,
+})
 local fillChoices = { { "none", "None" } }
 for _, key in ipairs(SECTION_ORDER) do
 	table.insert(fillChoices, { key, SECTION_LABELS[key] })
@@ -1866,7 +2155,6 @@ end
 table.insert(module.options, {
 	key = "questTrackerFill",
 	type = "choice",
-	header = "Sections",
 	name = "Fills the rest",
 	description = "The section that takes the room the others leave (scrolling on its own past that). Its own size doesn't apply.",
 	default = "quests",
@@ -1894,17 +2182,29 @@ for _, key in ipairs(SECTION_ORDER) do
 	})
 	table.insert(module.options, {
 		key = FADE_KEYS[key],
-		name = ("Fade %s until mouseover"):format(SECTION_LABELS[key]),
-		description = "Faded (Faded to, below) until the mouse is over the list: less to look at, still there. Also on the menu of its title (right-click), and as Focus presets on the cog.",
+		name = ("%s out of focus"):format(SECTION_LABELS[key]),
+		description = "Tucked away or faded (Out of focus, below) until you point at the list: less to look at, still there. Also on the menu of its title (right-click), and as Focus presets on the cog.",
 		default = false,
 	})
 end
 table.insert(module.options, {
+	key = "questTrackerFocusMode",
+	type = "choice",
+	name = "Out of focus",
+	description = "Tuck Away: out of the list (a line says what's there); point at the header a moment to bring them back, sliding in. Fade in Place: faded where they are, back while the mouse is over the list.",
+	default = "tuck",
+	choices = { { "tuck", "Tuck Away" }, { "fade", "Fade in Place" } },
+})
+table.insert(module.options, {
 	key = "questTrackerFadedAlpha",
+	disabledWhen = function()
+		return (ns:GetValue("questTrackerFocusMode") or "tuck") ~= "fade"
+	end,
+	watches = "questTrackerFocusMode",
 	type = "number",
 	name = "Faded to",
-	description = "How faded those sections are (their titles a little less).",
-	default = 0.3, min = 0.1, max = 0.8, step = 0.05,
+	description = "With Fade in Place: how faded they are (their titles a little less; 0%: invisible, still in place).",
+	default = 0.3, min = 0, max = 0.8, step = 0.05,
 	format = function(value)
 		return ("%d%%"):format(math.floor(value * 100 + 0.5))
 	end,
