@@ -520,6 +520,14 @@ return {
 			t.ok(Row(3).distance.text:find("20y", 1, true), "quests here: their distance")
 			ns:SetSetting("questTrackerDistances", "all")
 			t.ok(Row(2).distance.text:find("20y", 1, true), "Every Quest: all of them")
+			local distanceSq = C_QuestLog.GetDistanceSqToQuest
+			C_QuestLog.GetDistanceSqToQuest = function()
+				return 1552 * 1552
+			end
+			Update()
+			t.ok(Row(3).distance.text:find("1.6k", 1, true), "past 1000 yards: short: " .. Row(3).distance.text)
+			C_QuestLog.GetDistanceSqToQuest = distanceSq
+			Update()
 			ns:SetSetting("questTrackerDistances", "off")
 			t.equal(Row(3).distance.text, "", "Off: none")
 			ns:SetSetting("questTrackerDistances", "zone")
@@ -867,7 +875,7 @@ return {
 			t.equal(Titles(), "Now,2", "Quests tucked away")
 			local more = tracker.rows[#tracker.rows]
 			t.equal(more.entry.kind, "more", "a line saying what's there")
-			t.ok(more.row.text.text:find("Quests", 1, true), more.row.text.text)
+			t.ok(more.row.text.text:find("Quests |cffe6dbc2", 1, true), "its counts a step brighter: " .. more.row.text.text)
 			local list = tracker.frame
 			local header = rawget(list, "header")
 			rawset(header, "IsMouseOver", function()
@@ -966,6 +974,7 @@ return {
 			t.ok(Titles():find("This Zone,1,3", 1, true), "This Zone in route order: " .. Titles())
 			t.equal(Number(2) .. Number(1) .. Number(3), "123", "2 (hand it in, nearest), then 1, then 3")
 			t.ok(not Row(2).poi.icon:IsShown(), "its number in place of the \"?\"")
+			t.equal(table.concat({ Row(2).poi.number:GetTextColor() }, ","), "1,1,1,1", "white (finished too)")
 			local _, entry = Row(3)
 			t.equal(entry.number, 3, "on the entry")
 			-- Further along: 3 is moved before 1 (the numbers follow).
@@ -1070,14 +1079,20 @@ return {
 			end
 			Update()
 			text = Title(1)
-			t.ok(text:find("|cff40bf40[10]|r", 1, true), "its level in the level's colour: " .. text)
+			t.ok(text:find("|cff2e8a2e[10]|r", 1, true), "its level in the level's colour, darker: " .. text)
 			ns.IsModuleEnabled = enabled
+			-- In Done (handed in elsewhere, no longer Now): a quieter green.
+			turnIn[1] = 1436
+			wow.advance(31 * 60)
+			Update()
+			_, r, g = Title(1)
+			t.equal(r .. "," .. g, "0.55,0.78", "Done: a quieter green")
 			-- Off: the game's colours.
 			ns:SetSetting("questTrackerFinishedGreen", false)
 			text, r = Title(1)
 			t.ok(not text:find("check", 1, true) and r == 0.25, "off: as the game colours it")
 			ns:SetSetting("questTrackerFinishedGreen", true)
-			finished[1] = nil
+			finished[1], turnIn[1] = nil, nil
 			objectives[1] = { { 3, 8, "Kobold Candle" } }
 			GetQuestDifficultyColor = nil
 			wow.advance(31 * 60)

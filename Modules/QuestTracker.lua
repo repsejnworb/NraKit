@@ -141,7 +141,7 @@ ns.questTracker = tracker
 
 local QUEST_HEIGHT = 18
 local LINE_HEIGHT = 14
-local SECTION_HEIGHT = 23 -- its title (18) with some room above it
+local SECTION_HEIGHT = 26 -- its title (18) with some room above it
 local HEADER_HEIGHT = 24
 local DIVIDER_HEIGHT = 9
 local MORE_HEIGHT = 16
@@ -358,6 +358,19 @@ local flashAt = {} -- [questID] = when it progressed: its row flashes (it may ke
 local FLASH = 1.2
 local flashDone = {} -- [questID] = true: it was just finished (a green flash)
 local FINISHED_GREEN = { 0.35, 1, 0.35 } -- brighter than the game's green for easy quests
+local DONE_GREEN = { 0.55, 0.78, 0.55 } -- Done's: later, elsewhere (quieter than what's here)
+local LEVEL_SHADE = 0.72 -- a quest's level: its colour, darker (behind its title)
+local OBJECTIVE_TEXT = { 0.66, 0.66, 0.66 } -- objectives under a title (the titles lead)
+local OBJECTIVE_DONE = { 0.45, 0.45, 0.45 }
+local FOOTER_TEXT, FOOTER_HOVER = { 0.5, 0.5, 0.5 }, { 0.78, 0.78, 0.78 } -- the tucked line
+
+-- A distance in few characters: "625y", "1.5k" (past 1000 the yards don't matter).
+local function Yards(distance)
+	if distance >= 1000 then
+		return ("%.1fk"):format(distance / 1000)
+	end
+	return ("%dy"):format(distance)
+end
 
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
 -- sub-zone, when its map is one), else nothing (its "?" says it's done).
@@ -405,6 +418,7 @@ local function AddRows(entries, key, quests, inZone, here)
 			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and TurnIn(questID, here)
 				or Summary(questID, objectives),
 			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden,
+			section = key,
 			number = not hidden and routeNumbers[questID] or nil })
 		if expanded and not finished then
 			for index, objective in ipairs(objectives) do
@@ -887,23 +901,22 @@ local function MakePOI(parent)
 	poi.icon:SetPoint("CENTER")
 	poi.number = poi:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
 	poi.number:SetPoint("CENTER", 0, 0)
+	poi.number:SetShadowColor(0, 0, 0, 1)
+	poi.number:SetShadowOffset(1, -1)
 	local glow = poi:CreateTexture(nil, "HIGHLIGHT")
 	glow:SetAtlas("UI-QuestPoi-InnerGlow")
 	glow:SetAllPoints()
 	glow:SetBlendMode("ADD")
-	-- number: its place on the route (Number the Route), in the circle (gold: hand it in there),
-	-- #1 the brightest.
+	-- number: its place on the route (Number the Route), in the circle: white with a shadow
+	-- (readable on the bronze), #1 larger and the brightest (next). Finished: its title says so.
 	function poi:SetQuest(questID, finished, number)
 		self.questID = questID
 		local selected = C_SuperTrack.GetSuperTrackedQuestID() == questID
 		self.normal:SetAtlas(selected and "UI-QuestPoi-QuestNumber-SuperTracked" or "UI-QuestPoi-QuestNumber")
 		self.glow:SetShown(selected)
+		self.number:SetFontObject(number == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
 		self.number:SetText(number and tostring(number) or "")
-		if finished then
-			self.number:SetTextColor(1, 0.82, 0)
-		else
-			self.number:SetTextColor(1, 1, 1)
-		end
+		self.number:SetTextColor(1, 1, 1)
 		-- A finished quest's icon has the turn-in "?" in it (its number instead, on the route).
 		self.icon:SetAtlas("UI-QuestIcon-TurnIn-Normal")
 		self.icon:SetShown(finished == true and not number)
@@ -934,13 +947,13 @@ function CREATE.section()
 	row.band = row:CreateTexture(nil, "BACKGROUND")
 	row.band:SetPoint("BOTTOMLEFT")
 	row.band:SetPoint("RIGHT")
-	row.band:SetHeight(SECTION_HEIGHT - 5)
+	row.band:SetHeight(18)
 	row.band:SetColorTexture(1, 1, 1, 1)
 	if CreateColor then
 		row.band:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
 	end
 	row.text = MakeText(row, "GameFontNormalSmall")
-	row.text:SetPoint("LEFT", 6, -2)
+	row.text:SetPoint("LEFT", row.band, "LEFT", 6, 0)
 	row.text:SetTextColor(0.9, 0.86, 0.76)
 	row.text:SetShadowColor(0, 0, 0, 1)
 	row.text:SetShadowOffset(1, -1)
@@ -1023,11 +1036,19 @@ function CREATE.more()
 	row.text = MakeText(row, "GameFontDisableSmall")
 	row.text:SetPoint("LEFT", 8, 0)
 	row.text:SetPoint("RIGHT", -8, 0)
+	row.text:SetTextColor(unpack(FOOTER_TEXT))
 	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
 	highlight:SetAllPoints()
 	highlight:SetColorTexture(1, 1, 1, 0.04)
 	row:SetScript("OnClick", function()
 		tracker.Open()
+	end)
+	-- (brighter while pointed at: it can be clicked)
+	row:SetScript("OnEnter", function(self)
+		self.text:SetTextColor(unpack(FOOTER_HOVER))
+	end)
+	row:SetScript("OnLeave", function(self)
+		self.text:SetTextColor(unpack(FOOTER_TEXT))
 	end)
 	return row
 end
@@ -1104,18 +1125,19 @@ local function Fill(row, entry)
 		local green = entry.finished and ns:GetOption("questTrackerFinishedGreen")
 		if entry.level and entry.level > 0 and ns:IsModuleEnabled("questLevel") then
 			local level = ("[%d]"):format(entry.level)
-			if green and color then
-				-- (its level keeps the level's colour: an easy quest still shows as one)
-				level = ("|cff%02x%02x%02x%s|r"):format(math.floor(color.r * 255 + 0.5),
-					math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), level)
+			if color then
+				-- (in its colour, darker: behind the title; finished too, so an easy quest still
+				-- shows as one)
+				level = ("|cff%02x%02x%02x%s|r"):format(math.floor(color.r * 255 * LEVEL_SHADE + 0.5),
+					math.floor(color.g * 255 * LEVEL_SHADE + 0.5), math.floor(color.b * 255 * LEVEL_SHADE + 0.5), level)
 			end
 			title = level .. " " .. title
 		end
 		if green then
-			-- Finished: green, and a tick (green alone could be an easy quest).
+			-- Finished: green, and a tick (green alone could be an easy quest). Done's quieter.
 			title = CHECK .. title
 			row.title:SetText(title)
-			row.title:SetTextColor(unpack(FINISHED_GREEN))
+			row.title:SetTextColor(unpack(entry.section == "done" and DONE_GREEN or FINISHED_GREEN))
 		elseif color then
 			row.title:SetText(title)
 			-- (the game's grey for trivial quests, a little lighter: readable on a bright ground)
@@ -1134,7 +1156,7 @@ local function Fill(row, entry)
 		local progressWidth = progress ~= "" and PROGRESS_WIDTH or 0
 		local mode = ns:GetValue("questTrackerDistances") or "zone"
 		local distance = (mode == "all" or (mode == "zone" and entry.near)) and entry.distance
-			and ("%dy"):format(entry.distance) or ""
+			and Yards(entry.distance) or ""
 		-- The item button's room only on a quest with one.
 		local itemSpace = entry.item and ITEM_WIDTH + 2 or 0
 		local contentWidth = frame.contentWidth or (ns:GetValue("questTrackerListWidth") or 260) - 6
@@ -1169,17 +1191,14 @@ local function Fill(row, entry)
 	elseif kind == "more" then
 		local parts = {}
 		for _, each in ipairs(entry.tucked) do
-			table.insert(parts, ("%s %d"):format(SECTION_LABELS[each.key], each.count))
+			-- (the counts a step brighter, in the section titles' colour)
+			table.insert(parts, ("%s |cffe6dbc2%d|r"):format(SECTION_LABELS[each.key], each.count))
 		end
 		row.text:SetText("+ " .. table.concat(parts, "  ·  "))
 		tracker.moreRow = row
 	elseif kind == "line" then
 		row.text:SetText((entry.done and CHECK or "") .. entry.text)
-		if entry.done then
-			row.text:SetTextColor(0.55, 0.55, 0.55)
-		else
-			row.text:SetTextColor(unpack(UI.TEXT))
-		end
+		row.text:SetTextColor(unpack(entry.done and OBJECTIVE_DONE or OBJECTIVE_TEXT))
 	elseif kind == "recipe" then
 		row.title:SetText(entry.recipe.name)
 		row.title:SetTextColor(unpack(UI.GOLD))
