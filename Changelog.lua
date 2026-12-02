@@ -36,7 +36,7 @@ ns.changelog = {
 			},
 			tip = "In combat it doesn't scroll or re-sort (its item buttons have to stay put): it catches up after the fight." },
 		{ "improved", title = "Farm Goals", "The tracker has the **same settings as the Reminders & To-Dos list**: header on top or at the **bottom** (it grows upwards), **hide the header** until the mouse is near, background opacity (also on hover) and overall opacity, and a height past which it **scrolls**, so no goal is left out." },
-		{ "improved", title = "Reminders & To-Dos", "A hidden header stays a moment after the mouse leaves the list, so it's easy to reach." },
+		{ "improved", title = "Lists on Screen", "What the mouse brings up (a hidden header, the hover background, the Quest Tracker's sections out of focus) **stays a moment** after it leaves the list, then **fades out together**. Set how long with **Stays after the mouse leaves**." },
 		{ "improved", title = "Lists on Screen", "The Reminders & To-Dos list and the Farm Goals tracker have a **resize grip** at their corner (gone while locked), and **Grow with its items**: as tall as they need, up to the edge of the screen." },
 	} },
 	{ version = "0.40.0", date = "2026-12-01", entries = {

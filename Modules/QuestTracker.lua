@@ -1221,7 +1221,7 @@ local function CreateFrameOnce()
 		if slide then
 			SlideStep()
 		end
-		UpdateFocus(elapsed)
+		UpdateFocus()
 		-- A section's scroll marker: while the mouse is over it.
 		for _, clip in pairs(clips) do
 			local over = clip:IsMouseOver()
@@ -1282,8 +1282,9 @@ end
 -- Focus: sections out of focus (questTrackerFade<Section>) go one of two ways
 -- (questTrackerFocusMode):
 --   Tuck Away: out of the list, a line at its end saying what's there. Pointing at the header
---   (or that line) a moment brings them back, sliding in; they go again a moment after the
---   mouse leaves the list (faded out, then tucked). Rows you point at never bring them back, so
+--   (or that line) a moment brings them back, sliding in; they go again when the mouse has left
+--   the list (its "Stays after the mouse leaves"): faded out with the hidden header and hover
+--   background, then tucked. Rows you point at never bring them back, so
 --   nothing moves under the mouse while you aim at a quest.
 --   Fade in Place: faded to one level (titles less), back while the mouse is near the list.
 -- In combat the list can't change shape (its item buttons): what's tucked stays tucked, and
@@ -1294,10 +1295,9 @@ local FADE_KEYS = {}
 for _, key in ipairs(SECTION_ORDER) do
 	FADE_KEYS[key] = "questTrackerFade" .. key:gsub("^%l", string.upper)
 end
-local FOCUS_IN, FOCUS_LINGER, FOCUS_OUT = 0.15, 0.5, 0.4
 local OPEN_DELAY = 0.25 -- the header pointed at this long: tucked sections come back
-local focusMix = 0 -- 0: out of focus; 1: everything back
-local nearAt -- when the mouse was last near the list
+local focusMix = 0 -- 0: out of focus; 1: everything back (the list's presence: one clock with
+-- its hidden header and hover background)
 local open = false -- tucked sections brought back
 local pointedAt -- since when the header (or the tucked line) is pointed at
 
@@ -1364,18 +1364,16 @@ function tracker.Open()
 	if open or inCombat then
 		return
 	end
-	open, pointedAt, focusMix, nearAt = true, nil, 0, GetTime()
+	open, pointedAt = true, nil
+	frame.nearAt = GetTime() -- (clicked: it stays like the mouse was there)
 	tracker.Reshape()
 end
 
--- Every frame: brought back or tucked (Tuck Away), or towards everything back while the mouse
--- is near and faded again after.
-function UpdateFocus(elapsed)
+-- Every frame (after the list's own OnUpdate): brought back or tucked (Tuck Away), or faded with
+-- the list's presence, so sections, the hidden header and the hover background go together.
+function UpdateFocus()
 	local now = GetTime()
-	if frame:IsMouseNear() then
-		nearAt = now
-	end
-	local lingering = nearAt ~= nil and now - nearAt < FOCUS_LINGER
+	local presence = frame.presence or 0
 	if Tucking() and AnyOutOfFocus() and not inCombat then
 		if not open then
 			local more = tracker.moreRow
@@ -1390,16 +1388,14 @@ function UpdateFocus(elapsed)
 			end
 			return
 		end
-		if not lingering and focusMix == 0 then
-			open = false -- faded out: tucked away
+		if presence == 0 and not frame:MouseStays() then
+			open = false -- faded out with the header: tucked away
 			tracker.Reshape()
 			return
 		end
 	end
-	local target = lingering and 1 or 0
-	if focusMix ~= target then
-		local step = (elapsed or 0) / (target > focusMix and FOCUS_IN or FOCUS_OUT)
-		focusMix = target > focusMix and math.min(1, focusMix + step) or math.max(0, focusMix - step)
+	if focusMix ~= presence then
+		focusMix = presence
 		ApplyAllFocus()
 	end
 end

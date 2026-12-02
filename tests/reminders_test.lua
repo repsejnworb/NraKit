@@ -526,6 +526,9 @@ return {
 			t.equal(rawget(tracker, "headerBg"):GetAlpha(), 1, "the header (more solid) as it was")
 			over = false
 			tracker.scripts.OnUpdate(tracker, 0.2)
+			t.equal(rawget(tracker, "itemsBg"):GetAlpha(), 0.6 / 0.95, "a moment after the mouse leaves: it stays")
+			wow.now = (wow.now or 1000) + 1.5
+			tracker.scripts.OnUpdate(tracker, 0.5)
 			t.equal(rawget(tracker, "itemsBg"):GetAlpha(), 0, "see-through again")
 			rawset(tracker, "IsMouseOver", nil)
 			t.equal(rawget(tracker, "headerBorder"):GetAlpha(), 1, "the header keeps its border")
@@ -572,6 +575,7 @@ return {
 			tracker.scripts.OnUpdate(tracker, 0.05)
 			t.ok(scroll.thumb:IsShown(), "the mouse on the list: the marker")
 			over = false
+			wow.now = (wow.now or 1000) + 1.5 -- (past the moment it stays)
 			tracker.scripts.OnUpdate(tracker, 0.5)
 			t.ok(not scroll.thumb:IsShown(), "gone again")
 			rawset(tracker, "IsMouseOver", nil)

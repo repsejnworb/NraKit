@@ -766,7 +766,7 @@ return {
 			end)
 			list.scripts.OnUpdate(list, 0.1)
 			t.equal(Alpha("quest", 1), 1, "just left: it lingers")
-			wow.advance(0.6) -- (past the moment it lingers)
+			wow.advance(1.1) -- (past the moment it stays)
 			list.scripts.OnUpdate(list, 0.2)
 			t.ok(Alpha("quest", 1) < 1, "then fades out: " .. tostring(Alpha("quest", 1)))
 			list.scripts.OnUpdate(list, 0.5)
@@ -897,6 +897,47 @@ return {
 			t.ok(Titles():find("Quests", 1, true), "clicked: back")
 			ns:SetSetting("questTrackerFadeQuests", false)
 			t.ok(not Titles():find("more", 1, true), "nothing out of focus: no line")
+		end)
+
+		t.test("a hidden header and the sections out of focus fade together, on one clock", function()
+			ns:SetSetting("questTrackerListHideHeader", true)
+			ns:SetSetting("questTrackerFocusMode", "fade")
+			ns:SetSetting("questTrackerFadedAlpha", 0)
+			ns:SetSetting("questTrackerFadeQuests", true)
+			local function Faded()
+				for _, item in ipairs(tracker.rows) do
+					if item.section == "quests" and item.entry.kind == "quest" then
+						return item.row:GetAlpha()
+					end
+				end
+			end
+			local list = tracker.frame
+			local header = rawget(list, "header")
+			local near = true
+			rawset(list, "IsMouseNear", function()
+				return near
+			end)
+			wow.now = wow.now + 10
+			list.scripts.OnUpdate(list, 0.2)
+			t.equal(header:GetAlpha(), 1, "header in")
+			t.equal(Faded(), 1, "Quests in")
+			near = false
+			local left = wow.now
+			wow.now = left + 0.5
+			list.scripts.OnUpdate(list, 0.1)
+			t.equal(header:GetAlpha(), 1, "a moment after: the header stays")
+			t.equal(Faded(), 1, "and so do Quests (they used to go first)")
+			wow.now = left + 1.1
+			list.scripts.OnUpdate(list, 0.2)
+			t.ok(header:GetAlpha() > 0 and header:GetAlpha() < 1, "fading: " .. header:GetAlpha())
+			t.equal(Faded(), header:GetAlpha(), "Quests at the header's opacity")
+			list.scripts.OnUpdate(list, 0.3)
+			t.ok(not header:IsShown() and Faded() == 0, "gone together")
+			rawset(list, "IsMouseNear", nil)
+			ns:SetSetting("questTrackerFadeQuests", false)
+			ns:SetSetting("questTrackerFadedAlpha", 0.3)
+			ns:SetSetting("questTrackerFocusMode", "tuck")
+			ns:SetSetting("questTrackerListHideHeader", false)
 		end)
 
 		t.test("turned off: gone, and the game's tracker back", function()

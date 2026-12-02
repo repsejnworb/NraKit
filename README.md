@@ -377,7 +377,8 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   Ready. Click one to open it. **Achievements**: tracked ones with what's left to do.
 - The settings of NraKit's other lists: size, background and overall opacity, width, height (it
   scrolls past that) or **grow with its items** (as tall as your quests, up to the screen's edge),
-  header on top or bottom, hide the header, lock, hide in combat, and a **resize grip** at its corner.
+  header on top or bottom, hide the header (and how long it stays after the mouse leaves), lock, hide in
+  combat, and a **resize grip** at its corner.
 - **The title comes first**: a quest showing its objectives gets the whole line for its title, and a
   distance only shows when the whole title fits beside it.
 - **Now is kept** over a reload or logout (per character).
@@ -700,7 +701,7 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
   - Settings for it: size, background opacity (down to just the text; for the header and the items
     together or apart; and a stronger one while the mouse is over it), overall opacity (text too), width and height (with more items than fit, it scrolls), which way it
     grows (down, or up with the header at the bottom), hide the header (it shows while the mouse is
-    over the list), tags on or off, lock in place, hide in combat. A **resize grip** at its corner (gone
+    over the list, and stays as long as you set after it leaves), tags on or off, lock in place, hide in combat. A **resize grip** at its corner (gone
     while it's locked), and **Grow with its items**: as tall as its items, up to the screen's edge.
 - Right-click an item to make a to-do a reminder (or the other way), move it, be reminded again in 15
   minutes, an hour or next login, edit or delete it.
@@ -766,7 +767,7 @@ level or gain an amount).
 - Set up like the Reminders & To-Dos list, with the same settings: size, background opacity (header
   and items together or apart, and on hover), overall opacity, height (it scrolls past that), which
   way it grows (down, or up with the header at the bottom, in every view), hide the header (it shows
-  while the mouse is near), lock in place, hide in combat (it fades out and back). A **resize grip** at
+  while the mouse is near, and stays as long as you set after), lock in place, hide in combat (it fades out and back). A **resize grip** at
   its corner (the width of the view you're in; gone while it's locked), and **Grow with its items**.
 - Right-click a goal to pause, edit, **shelve** (hide it from the tracker, paused, until you bring it
   back from the goals window), reset or remove it.

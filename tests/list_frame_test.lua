@@ -99,9 +99,10 @@ return {
 
 		t.test("Hide the header: it shows while the mouse is near, lingers, then goes", function()
 			local header = rawget(tracker, "header")
+			wow.now = 5000 -- (well after the mouse was last over it)
 			ns:SetSetting("farmGoalsListHideHeader", true)
+			tracker.scripts.OnUpdate(tracker, 1)
 			t.ok(not header:IsShown(), "hidden")
-			wow.now = 5000
 			tracker.mouseOver = true
 			tracker.scripts.OnUpdate(tracker)
 			t.ok(header:IsShown(), "shown with the mouse near")
@@ -115,6 +116,49 @@ return {
 			NraKitDB.farmGoalsCollapsed = nil
 			ns:SetSetting("farmGoalsListHideHeader", false)
 			t.ok(header:IsShown(), "back")
+		end)
+
+		t.test("one clock: the hidden header and the hover background come and go together (Stays after the mouse leaves)", function()
+			local header = rawget(tracker, "header")
+			ns:SetSetting("farmGoalsListHideHeader", true)
+			ns:SetSetting("farmGoalsListBackgroundSplit", true)
+			ns:SetSetting("farmGoalsListItemsBackground", 0)
+			ns:SetSetting("farmGoalsListHoverBackground", 0.6)
+			local near = true
+			rawset(tracker, "IsMouseNear", function()
+				return near
+			end)
+			local function Items()
+				return rawget(tracker, "itemsBg"):GetAlpha() * ns.UI.BG[4]
+			end
+			wow.now = 6000
+			tracker.scripts.OnUpdate(tracker, 0.2)
+			t.equal(header:GetAlpha(), 1, "header in")
+			t.equal(Items(), 0.6, "background up")
+			near = false
+			wow.now = 6000.9
+			tracker.scripts.OnUpdate(tracker, 0.1)
+			t.equal(header:GetAlpha(), 1, "a moment after: the header stays")
+			t.equal(Items(), 0.6, "and so does the background (it used to go at once)")
+			wow.now = 6001.1
+			tracker.scripts.OnUpdate(tracker, 0.2)
+			t.ok(header:GetAlpha() > 0 and header:GetAlpha() < 1, "then both fade: " .. header:GetAlpha())
+			t.ok(math.abs(Items() - 0.6 * header:GetAlpha()) < 0.001, "on the same clock: " .. Items())
+			tracker.scripts.OnUpdate(tracker, 0.3)
+			t.ok(not header:IsShown() and Items() == 0, "gone together")
+			-- Longer: Stays after the mouse leaves.
+			ns:SetSetting("farmGoalsListLinger", 3)
+			near = true
+			tracker.scripts.OnUpdate(tracker, 0.2)
+			near = false
+			wow.now = 6003.5
+			tracker.scripts.OnUpdate(tracker, 0.1)
+			t.equal(header:GetAlpha(), 1, "3s: still there 2.4s later")
+			ns:SetSetting("farmGoalsListLinger", 1)
+			rawset(tracker, "IsMouseNear", nil)
+			ns:SetSetting("farmGoalsListHoverBackground", 0)
+			ns:SetSetting("farmGoalsListBackgroundSplit", false)
+			ns:SetSetting("farmGoalsListHideHeader", false)
 		end)
 
 		t.test("Height: no taller than that; every goal is in it, to scroll to", function()

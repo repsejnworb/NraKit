@@ -25,9 +25,14 @@ local _, ns = ...
 --
 -- Its options (prefix .. suffix): HideHeader (the header shows while the mouse is near), Lock,
 -- HideInCombat, Scale, Background, BackgroundSplit with HeaderBackground and ItemsBackground,
--- HoverBackground (backgrounds come up while the mouse is over it), Alpha, AutoHeight (as tall as
+-- HoverBackground (backgrounds come up while the mouse is over it), Linger (how long what the
+-- mouse brings up stays after it leaves), Alpha, AutoHeight (as tall as
 -- its items, up to the screen's edge), Height, Grow ("down":
 -- header on top; "up": header at the bottom, the list growing upwards).
+--
+-- The mouse near it brings up one thing, list.presence (0 to 1): the hidden header, the hover
+-- background and whatever the list's own items fade with it (the Quest Tracker's sections out of
+-- focus) come and go together, on one clock.
 --
 -- It's held by the corner on the header's side (top-left, or bottom-left growing up), so folding
 -- it or a shorter list leaves the header where it is. Its place is saved in screen units, so a
@@ -35,9 +40,8 @@ local _, ns = ...
 
 local UI = ns.UI
 
-local HEADER_LINGER, HEADER_FADE = 2.5, 0.4 -- a hidden header, after the mouse leaves
 local HOVER_MARGIN = 12 -- the mouse this near counts as over it (reaching for the header)
-local HOVER_SECONDS = 0.15 -- the hover background comes in and goes out this quickly
+local PRESENCE_IN, PRESENCE_OUT = 0.15, 0.4 -- what the mouse brings up: fading in, and out after it stays
 
 local function Percent(value)
 	return math.floor(value * 100 + 0.5) .. "%"
@@ -120,6 +124,16 @@ function ns.ListOptions(prefix, spec)
 			default = Default("HoverBackground", 0.6), min = 0, max = 1, step = 0.05,
 			format = function(value)
 				return value == 0 and "Off" or Percent(value)
+			end,
+		},
+		{
+			key = prefix .. "Linger",
+			type = "number",
+			name = "Stays after the mouse leaves",
+			description = ("How long what the mouse brings up (a hidden header, the hover background, the Quest Tracker's sections out of focus) stays once it leaves the %s. Then it all fades out together."):format(noun),
+			default = Default("Linger", 1), min = 0.25, max = 3, step = 0.25,
+			format = function(value)
+				return ("%gs"):format(value)
 			end,
 		},
 		{
@@ -258,7 +272,7 @@ function UI.CreateListFrame(spec)
 	-- marker: with see-through items, only while the mouse is over the list.
 	frame.scroll = UI.CreateScrollArea(frame)
 	function frame.scroll:ShowMarker()
-		return (frame.itemsAlphaNow or 1) > 0.05 or (frame.hoverMix or 0) > 0
+		return (frame.itemsAlphaNow or 1) > 0.05 or (frame.presence or 0) > 0
 	end
 
 	-- The mouse over the list, or near it where a hidden header shows.
@@ -270,33 +284,34 @@ function UI.CreateListFrame(spec)
 			or (self.header:IsShown() and self.header:IsMouseOver(margin, -margin, -margin, margin))
 	end
 
-	frame:SetScript("OnUpdate", function(self, elapsed)
-		local over = self:IsMouseNear()
-		-- A hidden header: shown while the mouse is near, then it lingers and fades (so it can
-		-- still be reached past a tooltip).
+	-- The mouse near (or near a moment ago, Linger): what it brings up stays.
+	function frame:MouseStays()
+		return GetTime() - (self.nearAt or -math.huge) < (Value("Linger") or 1)
+	end
+
+	-- A hidden header: there while the mouse stays, fading with the rest (so it can still be
+	-- reached past a tooltip).
+	function frame:ApplyHeader()
 		if self.headerHidden then
-			local now = GetTime()
-			if over then
-				self.headerHoverAt = now
-			end
-			local since = now - (self.headerHoverAt or -math.huge)
-			if since < HEADER_LINGER then
-				self.header:SetAlpha(1)
-				self.header:Show()
-			elseif since < HEADER_LINGER + HEADER_FADE then
-				self.header:SetAlpha(1 - (since - HEADER_LINGER) / HEADER_FADE)
-			else
-				self.header:Hide()
-			end
+			local presence = self.presence or 0
+			self.header:SetAlpha(presence)
+			self.header:SetShown(presence > 0 or self:MouseStays())
 		end
-		-- The hover background comes in and goes out quickly.
-		local mix = self.hoverMix or 0
-		local target = over and 1 or 0
+	end
+
+	-- One clock for everything the mouse brings up: in quickly, out after it stays.
+	frame:SetScript("OnUpdate", function(self, elapsed)
+		if self:IsMouseNear() then
+			self.nearAt = GetTime()
+		end
+		local mix = self.presence or 0
+		local target = self:MouseStays() and 1 or 0
 		if mix ~= target then
-			local step = (elapsed or 0) / HOVER_SECONDS
-			self.hoverMix = target > mix and math.min(1, mix + step) or math.max(0, mix - step)
+			local step = (elapsed or 0) / (target > mix and PRESENCE_IN or PRESENCE_OUT)
+			self.presence = target > mix and math.min(1, mix + step) or math.max(0, mix - step)
 			self:ApplyBackgrounds()
 		end
+		self:ApplyHeader()
 	end)
 
 	-- The backgrounds (together or apart), brought up to the hover opacity while the mouse is
@@ -308,7 +323,7 @@ function UI.CreateListFrame(spec)
 			headerAlpha = Value("HeaderBackground") or 0.95
 			itemsAlpha = Value("ItemsBackground") or 0.95
 		end
-		local hover, mix = Value("HoverBackground") or 0, self.hoverMix or 0
+		local hover, mix = Value("HoverBackground") or 0, self.presence or 0
 		if hover > 0 and mix > 0 then
 			headerAlpha = headerAlpha + (math.max(headerAlpha, hover) - headerAlpha) * mix
 			itemsAlpha = itemsAlpha + (math.max(itemsAlpha, hover) - itemsAlpha) * mix
@@ -385,8 +400,8 @@ function UI.CreateListFrame(spec)
 		if not headerHidden then
 			self.header:SetAlpha(1)
 			self.header:Show()
-		elseif not self.headerHoverAt then
-			self.header:Hide()
+		else
+			self:ApplyHeader()
 		end
 		self:ApplyBackgrounds()
 		self.scroll:SetShown(not folded)

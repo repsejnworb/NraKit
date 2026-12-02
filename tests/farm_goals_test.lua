@@ -283,9 +283,9 @@ return {
 			tracker.scripts.OnUpdate(tracker)
 			t.ok(tracker.header:IsShown(), "shown on hover")
 			tracker.mouseOver = false
-			wow.now = 1002
+			wow.now = 1000.5
 			tracker.scripts.OnUpdate(tracker)
-			t.ok(tracker.header:IsShown(), "still there 2 seconds later")
+			t.ok(tracker.header:IsShown(), "still there a moment later")
 			wow.now = 1004
 			tracker.scripts.OnUpdate(tracker)
 			t.ok(not tracker.header:IsShown(), "gone after lingering and fading")
