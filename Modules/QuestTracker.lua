@@ -41,9 +41,9 @@ local module = {
 			key = "questTrackerSort",
 			type = "choice",
 			name = "Quest order",
-			description = "Now: quests you accepted or progressed lately on top, then what you can hand in here, the rest, and hand-ins for other zones at the bottom (as Quest Tracker Order sorts the game's tracker). The game's order: as you tracked them.",
+			description = "Now: quests you accepted or progressed lately on top, then what you can hand in here, the rest, and hand-ins for other zones at the bottom. Or simply in the order you tracked them.",
 			default = "now",
-			choices = { { "now", "What You're Doing First" }, { "game", "The Game's Order" } },
+			choices = { { "now", "What You're Doing First" }, { "game", "As You Tracked Them" } },
 		},
 		{
 			key = "questTrackerRecentMinutes",
@@ -70,6 +70,12 @@ local module = {
 			description = "Which quests show their objectives under them. The others are one line with their progress, and show everything when you point at them.",
 			default = "now",
 			choices = { { "now", "Quests You're Doing Now" }, { "all", "Every Quest" } },
+		},
+		{
+			key = "questTrackerAutoTrack",
+			name = "Track a quest when you progress it",
+			description = "A quest you aren't tracking joins the tracker when you make progress on it.",
+			default = false,
 		},
 		{
 			key = "questTrackerSections",
@@ -971,10 +977,27 @@ local function Toggled(on)
 	tracker.Refresh()
 end
 
-order.OnLook(function()
-	if Enabled() then
-		Soon()
+-- After each look at the quest log: a quest progressed but not tracked joins (setting), and
+-- the list redraws.
+local MAX_WATCHES = type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table"
+	and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25
+order.OnLook(function(progressed)
+	if not Enabled() then
+		return
 	end
+	if ns:GetOption("questTrackerAutoTrack") then
+		local watched = {}
+		for _, questID in ipairs(order.Watched()) do
+			watched[questID] = true
+		end
+		for _, questID in ipairs(progressed or {}) do
+			if not watched[questID] and C_QuestLog.GetNumQuestWatches() < MAX_WATCHES then
+				C_QuestLog.AddQuestWatch(questID)
+				ns:Debug("tracker", "tracked %s", Title(questID))
+			end
+		end
+	end
+	Soon()
 end)
 
 local HELP = {
@@ -1002,6 +1025,9 @@ end
 
 function module:OnEnabledChanged(on)
 	Toggled(on)
+	if on and ns:IsModuleEnabled("questTrackerOrder") then
+		ns:Print("Quest Tracker Order steps aside while the Quest Tracker is on: it sorts itself.")
+	end
 end
 
 function module:OnOptionChanged()

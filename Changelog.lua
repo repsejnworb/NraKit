@@ -31,7 +31,7 @@ ns.changelog = {
 				"**What you're doing now on top**, then what you can hand in here, the rest, and hand-ins for other zones at the bottom.",
 				"**One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.",
 				"The **round icon** makes a quest your waypoint, click to see it on the map, right-click to untrack, share or abandon.",
-				"**Quest item buttons**, tracked **recipes** (what's missing) and **achievements**; it **scrolls** past its height.",
+				"**Quest item buttons**, tracked **recipes** (what's missing) and **achievements**; it **scrolls**, and can track quests you progress.",
 				"The settings of NraKit's other lists: header on top or bottom, opacity, size, hide in combat.",
 			},
 			tip = "In combat it doesn't scroll or re-sort (its item buttons have to stay put): it catches up after the fight." },
@@ -45,7 +45,7 @@ ns.changelog = {
 				"Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever).",
 				"Optionally **tracks a quest** when you make progress on it.",
 			},
-			tip = "Works with the game's own tracker, alongside Questie." },
+			tip = "For the game's own tracker (alongside Questie); it steps aside while NraKit's Quest Tracker is on." },
 	} },
 	{ version = "0.40.0", date = "2026-12-01", entries = {
 		{ "new", title = "Radial Menus", module = "radialMenus", beta = true,

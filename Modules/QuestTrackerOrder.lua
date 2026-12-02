@@ -30,17 +30,19 @@ local module = {
 	key = "questTrackerOrder",
 	section = "Quests",
 	name = "Quest Tracker Order",
-	description = "The quest tracker in a useful order: what you're doing now on top, then what you can hand in where you are, then the rest. Finished quests for other zones wait at the bottom. Optionally sorted by distance when you enter a zone.",
+	description = "The game's quest tracker in a useful order: what you're doing now on top, then what you can hand in where you are, then the rest. Finished quests for other zones wait at the bottom. Optionally sorted by distance when you enter a zone. Steps aside while NraKit's own Quest Tracker is on (it sorts itself).",
 	default = false,
 	options = {
 		{
 			key = "questOrderLatestFirst",
+			disabledBy = "questTracker",
 			name = "Quests you accept or progress go to the top",
 			description = "Accept a quest, or loot an item, kill a mob or use an item for one (or finish it), and it's first in the tracker, above everything else.",
 			default = true,
 		},
 		{
 			key = "questOrderRecentMinutes",
+			disabledBy = "questTracker",
 			parent = "questOrderLatestFirst",
 			type = "number",
 			name = "Stay on top for",
@@ -52,6 +54,7 @@ local module = {
 		},
 		{
 			key = "questOrderFinished",
+			disabledBy = "questTracker",
 			type = "choice",
 			name = "Finished quests",
 			description = "Where quests ready to hand in go. Where you hand them in: on top in their turn-in zone, at the bottom everywhere else (still tracked).",
@@ -60,12 +63,14 @@ local module = {
 		},
 		{
 			key = "questOrderByDistance",
+			disabledBy = "questTracker",
 			name = "Sort by distance when entering a zone",
 			description = "Nearest first (the game's own sort does nothing on Forever). Quests with no known place go last.",
 			default = false,
 		},
 		{
 			key = "questOrderAutoTrack",
+			disabledBy = "questTracker",
 			name = "Track a quest when you progress it",
 			description = "A quest you aren't tracking is added to the tracker when you make progress on it.",
 			default = false,
@@ -88,6 +93,12 @@ local recent = {} -- [questID] = GetTime() of its last progress
 local function Enabled()
 	return ns:IsModuleEnabled(module.key)
 end
+
+-- Sorting the game's tracker: on, and NraKit's own Quest Tracker (which replaces it) off.
+local function Active()
+	return Enabled() and not ns:IsModuleEnabled("questTracker")
+end
+order.Active = Active
 
 local function Title(questID)
 	return C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID) or tostring(questID)
@@ -345,15 +356,18 @@ local function Check()
 		return
 	end
 	local progressed = order.Progressed()
-	for _, listener in ipairs(listeners) do
-		listener(progressed)
-	end
-	if not Enabled() then
-		return -- followed for the Quest Tracker only: the game's tracker is left alone
-	end
+	-- What you're doing now, for both trackers.
 	for _, questID in ipairs(progressed) do
 		ns:Debug("questorder", "progress: %s", Title(questID))
 		recent[questID] = GetTime()
+	end
+	for _, listener in ipairs(listeners) do
+		listener(progressed)
+	end
+	if not Active() then
+		return -- followed for the Quest Tracker only: the game's tracker is left alone
+	end
+	for _, questID in ipairs(progressed) do
 		if not IsWatched(questID) and ns:GetOption("questOrderAutoTrack") then
 			if C_QuestLog.GetNumQuestWatches() < MAX_WATCHES then
 				C_QuestLog.AddQuestWatch(questID)
@@ -442,6 +456,10 @@ local function OnCommand(rest)
 		ns:Print("Quest Tracker Order is off (/nra to turn it on).")
 		return
 	end
+	if not Active() then
+		ns:Print("Quest Tracker Order steps aside while NraKit's Quest Tracker is on (it sorts itself).")
+		return
+	end
 	if (rest or ""):lower():match("^sort") then
 		local moved = order.SortByDistance()
 		ns:Print(moved > 0 and "quest tracker sorted by distance." or "the quest tracker is already in order.")
@@ -451,7 +469,7 @@ local function OnCommand(rest)
 end
 
 ns:AddOptionsButton(module.key, "Sort by Distance Now", "Nearest quest first in the tracker (your top group and hand-ins stay first).", function()
-	if Enabled() then
+	if Active() then
 		order.SortByDistance()
 	end
 end, true)
@@ -464,6 +482,15 @@ function module:Migrate(db)
 	db.questOrderDoneFirst = nil
 end
 
+-- NraKit's Quest Tracker turned off: the game's tracker in order again (it sorted only itself).
+table.insert(ns.moduleToggledCallbacks, function(key, on)
+	if key == "questTracker" and not on and Enabled() then
+		sortByDistance = true
+		pendingAt = nil
+		Soon()
+	end
+end)
+
 function module:OnInitialize()
 	ns:RegisterSlashCommand("questorder", OnCommand, HELP)
 	Toggled(Enabled())
@@ -475,7 +502,7 @@ end
 
 -- A setting changed: the tracker in that order now (by distance, when that's turned on).
 function module:OnOptionChanged(key)
-	if Enabled() then
+	if Active() then
 		sortByDistance = key == "questOrderByDistance"
 		pendingAt = nil
 		Soon()

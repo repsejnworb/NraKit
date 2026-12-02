@@ -233,6 +233,27 @@ return {
 			ns:SetSetting("questOrderByDistance", false)
 		end)
 
+		t.test("it steps aside while NraKit's Quest Tracker is on, and comes back after", function()
+			C_SuperTrack = { GetSuperTrackedQuestID = function()
+				return 0
+			end }
+			ns:SetSetting("questOrderByDistance", false)
+			watched = { 3, 1, 4, 2, 6 }
+			wow.advance(31 * 60)
+			ns:SetSetting("questTracker", true)
+			RunTimers()
+			t.ok(not ns.questTrackerOrder.Active(), "not sorting")
+			moves = 0
+			Progress(4, 9)
+			t.equal(moves, 0, "progress moves nothing in the game's tracker")
+			t.equal(Order(), "3,1,4,2,6", "left as it was")
+			ns:SetSetting("questTracker", false)
+			RunTimers()
+			t.ok(ns.questTrackerOrder.Active(), "sorting again")
+			t.equal(watched[1], 4, "the game's tracker in order again: 4, just progressed, first")
+			Forget()
+		end)
+
 		t.test("the old Finished Quests Stay at the Top setting becomes the new choice", function()
 			local db = { questOrderDoneFirst = false }
 			ns.modules.questTrackerOrder:Migrate(db)

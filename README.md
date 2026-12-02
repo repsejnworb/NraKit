@@ -340,6 +340,8 @@ from the top:
   tracker, at the top.
 - It only changes which order the game's tracker lists your quests in: it works in combat, with the
   game's own tracker, and alongside Questie.
+- It **steps aside while NraKit's [Quest Tracker](#quest-tracker) is on** (that one replaces the
+  game's tracker and sorts itself): its settings grey out, and it's back when you turn that off.
 
 #### Quest Tracker
 
@@ -351,7 +353,8 @@ profession recipes and achievements in one list, like the Goals and Reminders li
 
 - **Quests in the order of what you're doing**: **Now** (quests you accepted or progressed lately),
   **Hand In Here**, **Quests**, **Hand In Elsewhere**, each with a small title you can click to fold
-  it. Or the game's order. Stay on top for, and where finished quests go, are settings.
+  it. Or simply as you tracked them. Stay on top for, and where finished quests go, are settings.
+- **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.
 - **One line per quest**: its title (level-coloured, with its level when Quest Level is on), its
   progress ("3/8", "Done") and how far it is. Quests under Now show their objectives; point at any
   quest to see everything, or show its objectives from its menu (a setting shows them for all).

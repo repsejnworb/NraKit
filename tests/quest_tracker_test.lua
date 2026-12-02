@@ -159,9 +159,22 @@ return {
 			t.ok(Shown("1/1 Talk to Brog"), "all of them (a done one ticked)")
 		end)
 
+		t.test("a quest you make progress on goes under Now too", function()
+			wow.advance(5)
+			objectives[1][1][1] = 4
+			Update()
+			Update()
+			t.equal(Titles(), "Now,1,2,Quests,3", "the latest first")
+			objectives[1][1][1] = 3
+			wow.advance(11 * 60)
+			Update()
+			Update()
+		end)
+
 		t.test("finished quests: hand in here on top, elsewhere at the bottom", function()
 			finished[3], turnIn[3] = true, 1436 -- Westfall
 			finished[1], turnIn[1] = true, 1429 -- here
+			Update() -- (finishing them is progress: under Now for a while)
 			wow.advance(11 * 60)
 			Update()
 			Update()
@@ -169,6 +182,8 @@ return {
 			local _, entry = Row(3)
 			t.equal(entry.summary, "|cff33dd33Done|r", "done")
 			finished, turnIn = {}, {}
+			Update()
+			wow.advance(11 * 60)
 			Update()
 		end)
 
@@ -299,6 +314,7 @@ return {
 			wow.fire("QUEST_ACCEPTED", 3)
 			Update()
 			t.equal(Titles(), before, "the same rows in combat")
+			wow.advance(1)
 			objectives[1][1][1] = 4
 			Update()
 			local _, entry = Row(1)
@@ -308,7 +324,23 @@ return {
 			t.equal(Titles(), before, "and it can't fold (its item button would be left behind)")
 			wow.data.inCombat = false
 			wow.fire("PLAYER_REGEN_ENABLED")
-			t.equal(Titles(), "Now,3,Quests,2,1", "after: the new order")
+			t.equal(Titles(), "Now,1,3,Quests,2", "after: the new order (1 progressed, 3 accepted)")
+		end)
+
+		t.test("Track a quest when you progress it: an untracked quest joins", function()
+			C_QuestLog.RemoveQuestWatch(4)
+			Update()
+			objectives[4][1][1] = 1
+			Update()
+			t.equal(Row(4), nil, "off: left untracked")
+			ns:SetSetting("questTrackerAutoTrack", true)
+			objectives[4][1][1] = 0
+			Update()
+			objectives[4][1][1] = 1
+			Update()
+			Update()
+			t.ok(Row(4), "on: tracked, and shown")
+			ns:SetSetting("questTrackerAutoTrack", false)
 		end)
 
 		t.test("turned off: gone, and the game's tracker back", function()
