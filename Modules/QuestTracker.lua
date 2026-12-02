@@ -85,6 +85,12 @@ local module = {
 			choices = { { "zone", "By Zone" }, { "always", "Always on Top" }, { "where", "Where They Are" } },
 		},
 		{
+			key = "questTrackerFinishedGreen",
+			name = "Finished quests in green",
+			description = "A finished quest's title in green with a tick (wherever it is), so it stands out from the rest. A green title without a tick is still an easy quest. Off: the game's level colours.",
+			default = true,
+		},
+		{
 			key = "questTrackerObjectives",
 			type = "choice",
 			name = "Objectives",
@@ -350,6 +356,8 @@ local routeNumbers = {} -- [questID] = its number on the route through this zone
 local lastNow -- Now as it was shown: kept while the mouse is over the list (nothing moves as you aim)
 local flashAt = {} -- [questID] = when it progressed: its row flashes (it may keep its place)
 local FLASH = 1.2
+local flashDone = {} -- [questID] = true: it was just finished (a green flash)
+local FINISHED_GREEN = { 0.35, 1, 0.35 } -- brighter than the game's green for easy quests
 
 -- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
 -- sub-zone, when its map is one), else nothing (its "?" says it's done).
@@ -1092,17 +1100,30 @@ local function Fill(row, entry)
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
 		local title = entry.title
-		if entry.level and entry.level > 0 and ns:IsModuleEnabled("questLevel") then
-			title = ("[%d] %s"):format(entry.level, title)
-		end
-		row.title:SetText(title)
 		local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
-		if color then
+		local green = entry.finished and ns:GetOption("questTrackerFinishedGreen")
+		if entry.level and entry.level > 0 and ns:IsModuleEnabled("questLevel") then
+			local level = ("[%d]"):format(entry.level)
+			if green and color then
+				-- (its level keeps the level's colour: an easy quest still shows as one)
+				level = ("|cff%02x%02x%02x%s|r"):format(math.floor(color.r * 255 + 0.5),
+					math.floor(color.g * 255 + 0.5), math.floor(color.b * 255 + 0.5), level)
+			end
+			title = level .. " " .. title
+		end
+		if green then
+			-- Finished: green, and a tick (green alone could be an easy quest).
+			title = CHECK .. title
+			row.title:SetText(title)
+			row.title:SetTextColor(unpack(FINISHED_GREEN))
+		elseif color then
+			row.title:SetText(title)
 			-- (the game's grey for trivial quests, a little lighter: readable on a bright ground)
 			local grey = color.r == color.g and color.g == color.b
 			local lift = grey and math.max(color.r, 0.66) or nil
 			row.title:SetTextColor(lift or color.r, lift or color.g, lift or color.b)
 		else
+			row.title:SetText(title)
 			row.title:SetTextColor(unpack(UI.GOLD))
 		end
 		-- The title comes first: progress has a column (empty on a quest showing its objectives,
@@ -2117,12 +2138,19 @@ function tracker.FlashStep()
 		if at then
 			local mix = math.max(0, 1 - (now - at) / FLASH)
 			item.row.flash:SetAlpha(0.22 * mix)
-			item.row.progress:SetTextColor(1, 1 - 0.18 * mix, 1 - mix)
+			if flashDone[item.entry.id] then
+				-- (just finished: green)
+				item.row.flash:SetColorTexture(FINISHED_GREEN[1], FINISHED_GREEN[2], FINISHED_GREEN[3], 1)
+				item.row.progress:SetTextColor(1 - 0.65 * mix, 1, 1 - 0.65 * mix)
+			else
+				item.row.flash:SetColorTexture(1, 0.82, 0, 1)
+				item.row.progress:SetTextColor(1, 1 - 0.18 * mix, 1 - mix)
+			end
 		end
 	end
 	for questID, at in pairs(flashAt) do
 		if now - at >= FLASH then
-			flashAt[questID] = nil
+			flashAt[questID], flashDone[questID] = nil, nil
 		end
 	end
 end
@@ -2133,6 +2161,7 @@ progress.OnLook(function(progressed)
 	end
 	for _, questID in ipairs(progressed or {}) do
 		flashAt[questID] = GetTime()
+		flashDone[questID] = IsFinished(questID) or nil
 	end
 	if ns:GetOption("questTrackerAutoTrack") then
 		local watched = {}

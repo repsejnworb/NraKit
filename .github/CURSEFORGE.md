@@ -197,7 +197,7 @@ NraKit's **own tracker**, in place of the game's (which it hides): **every quest
 - **Number the Route**: this zone's quests numbered in the order to do them (nearest next, hand-ins on the way), in their round icon. The numbers stay put as you move; they change when your quests do.
 - **Your order of sections**: drag them into place in the settings, or Move Up / Move Down from a section's title.
 - **Focus**: tuck any section away until you point at the header (it slides back in), or fade it in place; presets on the cog (Now and This Zone, Now Only), and optionally fade all but Now in combat.
-- **Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest, with their progress. Point at one for everything. Distances for quests here (or all, or off).
+- **Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest, with their progress. Point at one for everything. **Finished quests in green** with a tick. Distances for quests here (or all, or off).
 - As in the game's tracker: the **round icon** makes it your waypoint, click for the map, Shift-click to link, right-click to share, untrack or abandon.
 - **Quest item buttons**, tracked **recipes** with what's missing, tracked **achievements**; optionally tracks quests you make progress on.
 - A **cog** on its header for **quick settings** (right-click it for all of them), and the settings of NraKit's other lists: header on top or bottom (or hidden, and how long it stays after the mouse leaves), opacity, size, width, height (it **scrolls**), hide in combat.

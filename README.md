@@ -364,6 +364,9 @@ recipes and achievements in one list, like the Goals and Reminders lists.
 - **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress;
   Done keeps those for the same zone together, the nearest zone first. A known turn-in place wins
   over the quest log's zone heading.
+- **Finished quests in green**, with a tick before the title, wherever they are (a green title
+  without a tick is still an easy quest; with Quest Level on, the level keeps its colour). A quest
+  that just finished flashes green. A setting, on by default.
 - **Readable on any ground**: section titles sit on a soft dark band, and the round icon of a quest
   that isn't finished stays in the background so the "?" of finished ones stands out.
 - **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.

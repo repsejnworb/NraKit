@@ -134,6 +134,14 @@ local methods = {
 	GetAttribute = function(self, name)
 		return rawget(self, "attributes") and self.attributes[name]
 	end,
+	-- A font string's colour (r, g, b, a), as set.
+	SetTextColor = function(self, r, g, b, a)
+		rawset(self, "textColor", { r, g, b, a or 1 })
+	end,
+	GetTextColor = function(self)
+		local color = rawget(self, "textColor") or { 1, 1, 1, 1 }
+		return color[1], color[2], color[3], color[4]
+	end,
 	-- The clicks a button acts on ("AnyUp", "AnyDown", ...), as a set.
 	RegisterForClicks = function(self, ...)
 		local clicks = {}

@@ -1039,6 +1039,51 @@ return {
 			Update()
 		end)
 
+		t.test("finished quests in green with a tick (an easy quest's green has none); a green flash when one finishes", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			GetQuestDifficultyColor = function()
+				return { r = 0.25, g = 0.75, b = 0.25 } -- (an easy quest)
+			end
+			wow.advance(31 * 60)
+			Update()
+			local function Title(questID)
+				local row = Row(questID)
+				return row.title:GetText(), row.title:GetTextColor()
+			end
+			local text, r, g = Title(1)
+			t.ok(not text:find("check", 1, true) and r == 0.25 and g == 0.75, "not finished: the level's green, no tick")
+			local list = tracker.frame
+			list.presence = 0
+			objectives[1] = { { 8, 8, "Kobold Candle" } }
+			finished[1] = true
+			Update()
+			text, r, g = Title(1)
+			t.ok(text:find("tracker-check", 1, true) == 1 or text:find("^|A:ui%-questtracker%-tracker%-check"), "a tick first: " .. text)
+			t.equal(r .. "," .. g, "0.35,1", "the finished green")
+			list.scripts.OnUpdate(list, 0.01)
+			local _, flashG, flashB = Row(1).progress:GetTextColor()
+			t.ok(Row(1).flash:GetAlpha() > 0 and flashG == 1 and flashB < 1, "just finished: a green flash")
+			-- With Quest Level: the level keeps its colour.
+			local enabled = ns.IsModuleEnabled
+			ns.IsModuleEnabled = function(self, key)
+				return key == "questLevel" or enabled(self, key)
+			end
+			Update()
+			text = Title(1)
+			t.ok(text:find("|cff40bf40[10]|r", 1, true), "its level in the level's colour: " .. text)
+			ns.IsModuleEnabled = enabled
+			-- Off: the game's colours.
+			ns:SetSetting("questTrackerFinishedGreen", false)
+			text, r = Title(1)
+			t.ok(not text:find("check", 1, true) and r == 0.25, "off: as the game colours it")
+			ns:SetSetting("questTrackerFinishedGreen", true)
+			finished[1] = nil
+			objectives[1] = { { 3, 8, "Kobold Candle" } }
+			GetQuestDifficultyColor = nil
+			wow.advance(31 * 60)
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")
