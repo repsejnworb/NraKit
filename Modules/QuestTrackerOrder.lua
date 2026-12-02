@@ -12,9 +12,10 @@ local _, ns = ...
 -- Only the game's watch functions are called: the tracker's frames are never touched (no
 -- taint, works in combat, and with Questie).
 --
--- Progress is a watched (or any, with auto-track) quest's objectives going up: a snapshot of
--- them is compared on QUEST_LOG_UPDATE (QUEST_WATCH_UPDATE comes first, but not for every
--- kind of objective).
+-- Progress is a quest's objectives going up, or the quest becoming complete ("talk to",
+-- "explore": nothing counts up): a snapshot is compared on QUEST_LOG_UPDATE (QUEST_WATCH_UPDATE
+-- comes first, but not for every kind of objective). The order is also put right once (finished
+-- first, by distance if that's on) after logging in, turning it on or changing those settings.
 
 local module = {
 	key = "questTrackerOrder",
@@ -191,7 +192,7 @@ end
 -- Progress: each quest's objectives, compared with how they were.
 ------------------------------------------------------------------------------
 
-local snapshot = {} -- [questID] = { { fulfilled, finished }, ... }
+local snapshot = {} -- [questID] = { objectives = { { fulfilled, finished }, ... }, done }
 
 local function Objectives(questID)
 	local list = {}
@@ -213,22 +214,30 @@ local function LogQuests()
 	return list
 end
 
--- The quests that made progress since the last look, in log order. A quest seen for the first
--- time (just accepted, or its objectives only now loaded) is the baseline, not progress.
+-- Whether `objectives` went up from `before` (the same objectives: not ones only now loaded).
+local function WentUp(before, objectives)
+	if #before ~= #objectives then
+		return false
+	end
+	for index, objective in ipairs(objectives) do
+		if objective[1] > before[index][1] or (objective[2] and not before[index][2]) then
+			return true
+		end
+	end
+	return false
+end
+
+-- The quests that made progress since the last look, in log order: an objective went up, or
+-- the quest became complete. A quest seen for the first time (just accepted) is the baseline.
 function order.Progressed()
 	local progressed, now = {}, {}
 	for _, questID in ipairs(LogQuests()) do
-		local objectives = Objectives(questID)
+		local current = { objectives = Objectives(questID), done = IsFinished(questID) }
 		local before = snapshot[questID]
-		if before and #before == #objectives and #objectives > 0 then
-			for index, objective in ipairs(objectives) do
-				if objective[1] > before[index][1] or (objective[2] and not before[index][2]) then
-					table.insert(progressed, questID)
-					break
-				end
-			end
+		if before and (WentUp(before.objectives, current.objectives) or (current.done and not before.done)) then
+			table.insert(progressed, questID)
 		end
-		now[questID] = objectives
+		now[questID] = current
 	end
 	snapshot = now
 	return progressed
@@ -239,15 +248,20 @@ function order.ResetSnapshot()
 	order.Progressed()
 end
 
-local pending = false
+local pendingAt -- when a look was queued (one at a time; a lost one stops blocking after a while)
+local tidy = false -- put the order right at the next look (logged in, turned on, settings)
 
 local function Check()
-	pending = false
+	pendingAt = nil
 	if not Enabled() then
 		return
 	end
 	local progressed = order.Progressed()
-	if #progressed == 0 then
+	local tidyNow = tidy and C_QuestLog.GetNumQuestWatches() > 0
+	if tidyNow then
+		tidy = false
+	end
+	if #progressed == 0 and not tidyNow then
 		return
 	end
 	local front = {}
@@ -266,12 +280,12 @@ local function Check()
 	if ns:GetValue("questOrderLatestFirst") == false then
 		front = {}
 	end
-	order.Apply(order.Desired(front, false))
+	order.Apply(order.Desired(front, tidyNow and ns:GetOption("questOrderByDistance")))
 end
 
 local function Soon()
-	if not pending then
-		pending = true
+	if not pendingAt or GetTime() - pendingAt > 2 then
+		pendingAt = GetTime()
 		C_Timer.After(SETTLE, Check)
 	end
 end
@@ -301,6 +315,9 @@ local function Toggled(on)
 	end
 	if on then
 		order.ResetSnapshot()
+		-- The quest log may not be there yet after logging in: at its first update, then.
+		tidy = true
+		Soon()
 	end
 end
 
@@ -339,6 +356,14 @@ end
 
 function module:OnEnabledChanged(on)
 	Toggled(on)
+end
+
+-- Finished first or by distance turned on: the tracker in that order now.
+function module:OnOptionChanged(key)
+	if Enabled() and (key == "questOrderDoneFirst" or key == "questOrderByDistance") then
+		tidy = true
+		Soon()
+	end
 end
 
 ns:RegisterModule(module)

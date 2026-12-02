@@ -69,6 +69,7 @@ return {
 			RunTimers()
 		end
 		order.ResetSnapshot()
+		wow.advance(3) -- the look queued at login (with the stand-in's timers, never run) expires
 
 		t.test("the quest you progress goes to the top; the others keep their order", function()
 			moves = 0
@@ -134,11 +135,38 @@ return {
 			t.equal(Order(), "2,4,1,3", "on: sorted")
 		end)
 
-		t.test("turned off: nothing moves", function()
+		t.test("a quest with nothing to count (talk to, explore) finishing counts as progress", function()
+			ns:SetSetting("questOrderByDistance", false)
+			watched = { 1, 2, 3, 4, 6 }
+			table.insert(log, 6)
+			objectives[6] = {}
+			wow.fire("QUEST_LOG_UPDATE")
+			RunTimers()
+			finished[6] = true
+			wow.fire("QUEST_LOG_UPDATE")
+			RunTimers()
+			t.equal(Order(), "6,1,2,3,4", "done: on top")
+		end)
+
+		t.test("finished first is put right when it's turned on, not only at the next progress", function()
+			ns:SetSetting("questOrderDoneFirst", false)
+			watched = { 1, 2, 3, 4, 6 }
+			RunTimers()
+			t.equal(Order(), "1,2,3,4,6", "off: left as it is")
+			ns:SetSetting("questOrderDoneFirst", true)
+			RunTimers()
+			t.equal(Order(), "6,1,2,3,4", "on: the finished one goes up at once")
+		end)
+
+		t.test("turned off: nothing moves; turned on again: the order is put right", function()
 			ns:SetSetting("questTrackerOrder", false)
+			watched = { 1, 2, 3, 4, 6 }
 			local before = Order()
 			Progress(4, 9)
 			t.equal(Order(), before, "left alone")
+			ns:SetSetting("questTrackerOrder", true)
+			RunTimers()
+			t.equal(Order(), "6,1,2,3,4", "on: finished first again")
 			t.noErrors()
 		end)
 	end,
