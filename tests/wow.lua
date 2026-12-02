@@ -134,6 +134,15 @@ local methods = {
 	GetAttribute = function(self, name)
 		return rawget(self, "attributes") and self.attributes[name]
 	end,
+	-- A font string's font: a font object's name, or a font's size (SetFont).
+	SetFontObject = function(self, font)
+		rawset(self, "fontObject", font)
+		rawset(self, "fontSize", nil)
+	end,
+	SetFont = function(self, file, size)
+		rawset(self, "fontSize", size)
+		return true
+	end,
 	-- A font string's colour (r, g, b, a), as set.
 	SetTextColor = function(self, r, g, b, a)
 		rawset(self, "textColor", { r, g, b, a or 1 })

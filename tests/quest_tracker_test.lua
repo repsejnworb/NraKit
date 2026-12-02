@@ -208,6 +208,7 @@ return {
 			local titles = Titles()
 			local _, elsewhere = Row(3)
 			local _, here = Row(1)
+			t.equal(elsewhere.handInAt, "Westfall", "where it's handed in, whole (for its tooltip: the line cuts it short)")
 			ns:SetSetting("questTrackerFinished", "always")
 			local always = Titles()
 			ns:SetSetting("questTrackerFinished", "where")
@@ -1000,6 +1001,18 @@ return {
 			t.equal(Number(2) .. Number(1) .. Number(3), "123", "2 (hand it in, nearest), then 1, then 3")
 			t.ok(not Row(2).poi.icon:IsShown(), "its number in place of the \"?\"")
 			t.equal(table.concat({ Row(2).poi.number:GetTextColor() }, ","), "1,1,1,1", "white (finished too)")
+			t.equal(rawget(Row(2).poi.number, "fontObject"), "GameFontHighlight", "#1: larger")
+			t.equal(rawget(Row(1).poi.number, "fontObject"), "GameFontHighlightSmall", "the others: small")
+			-- Two digits: smaller still, to fit in the circle.
+			local smallFont = GameFontHighlightSmall
+			GameFontHighlightSmall = { GetFont = function()
+				return "Fonts\\FRIZQT__.TTF", 10, ""
+			end }
+			Row(1).poi:SetQuest(1, false, 12)
+			t.equal(rawget(Row(1).poi.number, "fontSize"), 8, "12: smaller")
+			Row(1).poi:SetQuest(1, false, 2)
+			t.equal(rawget(Row(1).poi.number, "fontSize"), nil, "2: as it was")
+			GameFontHighlightSmall = smallFont
 			local _, entry = Row(3)
 			t.equal(entry.number, 3, "on the entry")
 			-- Further along: 3 is moved before 1 (the numbers follow).

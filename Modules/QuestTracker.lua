@@ -157,7 +157,7 @@ local PROGRESS_WIDTH = 44 -- "13/15+", "Done"
 local DISTANCE_WIDTH = 40 -- "2314y"
 local ITEM_WIDTH = 22 -- the quest item button's column (on a quest that has one)
 local TURN_IN_WIDTH = 110 -- the most a finished quest's turn-in place ("Thousand Needles") takes
-local TURN_IN_MIN = 64 -- and the least, when the title wants the room
+local TURN_IN_MIN = 50 -- and the least, when the title wants the room (hover: the whole place)
 local RIGHT_PAD = 2 -- the rows' right end: in line with the header's arrow (the list's 6 plus this)
 
 local frame -- the list (ListFrame)
@@ -380,7 +380,7 @@ local function TurnIn(questID, here)
 	local where = zone ~= here and zone or map ~= zone and map
 	local info = where and C_Map.GetMapInfo(where)
 	if info and type(info.name) == "string" and info.name ~= "" then
-		return TO .. "|cffbfbfbf" .. info.name .. "|r"
+		return TO .. "|cffbfbfbf" .. info.name .. "|r", info.name
 	end
 	return ""
 end
@@ -413,10 +413,14 @@ local function AddRows(entries, key, quests, inZone, here)
 			or DB().expanded[questID] == true
 		local hidden = key == "hidden"
 		expanded = expanded and not hidden and (mode ~= "none" or DB().expanded[questID] == true)
+		local turnIn, handInAt = "", nil
+		if finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) then
+			turnIn, handInAt = TurnIn(questID, here)
+		end
 		table.insert(entries, { kind = "quest", id = questID, title = Title(questID), level = info and info.level,
 			finished = finished, objectives = objectives, item = not hidden and item or nil,
-			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and TurnIn(questID, here)
-				or Summary(questID, objectives),
+			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and turnIn
+				or Summary(questID, objectives), handInAt = handInAt,
 			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden,
 			section = key,
 			number = not hidden and routeNumbers[questID] or nil })
@@ -816,7 +820,8 @@ local function OnQuestEnter(row)
 		GameTooltip:AddLine((objective.done and CHECK or "- ") .. objective.text, shade, shade, shade, true)
 	end
 	if entry.finished then
-		GameTooltip:AddLine("Ready to hand in", 0.2, 0.86, 0.2)
+		GameTooltip:AddLine(entry.handInAt and ("Ready to hand in: %s"):format(entry.handInAt) or "Ready to hand in",
+			0.2, 0.86, 0.2)
 	end
 	if entry.distance then
 		GameTooltip:AddLine(("%d yards away"):format(entry.distance), 0.6, 0.6, 0.6)
@@ -915,6 +920,17 @@ local function MakePOI(parent)
 		self.normal:SetAtlas(selected and "UI-QuestPoi-QuestNumber-SuperTracked" or "UI-QuestPoi-QuestNumber")
 		self.glow:SetShown(selected)
 		self.number:SetFontObject(number == 1 and "GameFontHighlight" or "GameFontHighlightSmall")
+		if number and number >= 10 then
+			-- (two digits: smaller, to fit in the circle)
+			local font = GameFontHighlightSmall
+			local file, _, flags
+			if type(font) == "table" and font.GetFont then
+				file, _, flags = font:GetFont()
+			end
+			if file then
+				self.number:SetFont(file, 8, flags or "")
+			end
+		end
 		self.number:SetText(number and tostring(number) or "")
 		self.number:SetTextColor(1, 1, 1)
 		-- A finished quest's icon has the turn-in "?" in it (its number instead, on the route).
