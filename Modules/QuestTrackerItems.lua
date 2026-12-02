@@ -21,7 +21,9 @@ local function Button(index)
 	button = CreateFrame("Button", "NraKitQuestItem" .. index, UIParent, "SecureActionButtonTemplate")
 	button:SetSize(SIZE, SIZE)
 	button:SetFrameStrata("MEDIUM")
-	button:RegisterForClicks("AnyUp")
+	-- Both: a secure button acts on the press when "cast on key down" is on (the game's default),
+	-- on the release otherwise. Only "AnyUp" did nothing with that setting on.
+	button:RegisterForClicks("AnyUp", "AnyDown")
 	button:SetAttribute("type", "item")
 	button.icon = button:CreateTexture(nil, "ARTWORK")
 	button.icon:SetAllPoints()

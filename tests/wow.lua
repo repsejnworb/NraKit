@@ -134,6 +134,14 @@ local methods = {
 	GetAttribute = function(self, name)
 		return rawget(self, "attributes") and self.attributes[name]
 	end,
+	-- The clicks a button acts on ("AnyUp", "AnyDown", ...), as a set.
+	RegisterForClicks = function(self, ...)
+		local clicks = {}
+		for _, each in ipairs({ ... }) do
+			clicks[each] = true
+		end
+		rawset(self, "clicks", clicks)
+	end,
 	HookScript = function(self, name, fn)
 		local old = self.scripts[name]
 		self.scripts[name] = function(...)

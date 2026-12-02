@@ -392,6 +392,10 @@ return {
 			t.equal(button:GetAttribute("item"), "item:5000", "uses the quest's item, by its id")
 			t.equal(button:GetAttribute("type"), "item", "as an item")
 			t.equal(button.template, "SecureActionButtonTemplate", "a secure button")
+			-- (with "cast on key down", the game's default, a secure button acts on the press: one
+			-- for releases only never used the item)
+			local clicks = rawget(button, "clicks") or {}
+			t.ok(clicks.AnyDown and clicks.AnyUp, "acts on the press and on the release")
 		end)
 
 		t.test("in combat the list doesn't change its rows (or scroll); after the fight it does", function()
