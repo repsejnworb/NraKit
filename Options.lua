@@ -33,6 +33,7 @@ local unseenEntries = {} -- changelog entries new to you, marked until the windo
 local openVersions = {} -- version -> true/false once you've opened or closed it
 local query = ""
 local expanded = {} -- module key -> true
+local focusKey -- a feature to scroll to on the next Render (OpenSettings: its card, not the first match)
 local newModules = {} -- module key -> true for features added since the window was last opened
 local pool = UI.CreatePool()
 
@@ -953,6 +954,9 @@ function Render()
 				heading:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y)
 				y = y - 28
 				for _, card in ipairs(cards) do
+					if card.module.key == focusKey then
+						scroll, focusKey = -y - PAD, nil
+					end
 					y = AddCard(card.module, x, y, width, card.forceOpen)
 					shown = shown + 1
 				end
@@ -967,6 +971,7 @@ function Render()
 		y = y - 30
 	end
 
+	focusKey = nil
 	content:SetHeight(-y + PAD)
 	UpdateNav()
 	SetScroll(scroll)
@@ -1099,6 +1104,7 @@ function ns:OpenSettings(search, expandKey)
 	if search then
 		if expandKey then
 			expanded[expandKey] = true
+			focusKey = expandKey -- (the search can match others before it: Quest Tracker Order)
 		end
 		showWhatsNew = false
 		frame:Show()

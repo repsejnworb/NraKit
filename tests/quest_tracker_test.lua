@@ -481,6 +481,21 @@ return {
 			ns:SetSetting("questTrackerListLock", false)
 			wow.menuEntry(root.entries, "All Settings...").onClick()
 			t.ok(NraKitOptionsFrame:IsShown(), "all settings")
+			-- Its card, not Quest Tracker Order's (the search "Quest Tracker" matches that first).
+			local settings = wow.findAll(function(frame)
+				local parent = rawget(frame, "parent")
+				while parent and parent ~= NraKitOptionsFrame do
+					parent = rawget(parent, "parent")
+				end
+				return parent ~= nil and rawget(frame, "content") ~= nil and rawget(frame, "thumb") ~= nil
+			end)[1]
+			rawset(settings, "GetVerticalScrollRange", function()
+				return 100000
+			end)
+			ns:OpenSettings("Quest Tracker", "questTrackerOrder")
+			local orderAt = settings:GetVerticalScroll()
+			ns:OpenSettings("Quest Tracker", "questTracker")
+			t.ok(settings:GetVerticalScroll() > orderAt, ("scrolled to it: %s past %s"):format(settings:GetVerticalScroll(), orderAt))
 			NraKitOptionsFrame:Hide()
 			cog.scripts.OnClick(cog, "RightButton")
 			t.ok(NraKitOptionsFrame:IsShown(), "right-click: all settings")
