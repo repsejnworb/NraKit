@@ -25,6 +25,16 @@ local _, ns = ...
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
+		{ "new", title = "Quest Tracker", module = "questTracker", beta = true,
+			"NraKit's **own quest tracker**, in place of the game's: your quests, profession recipes and achievements in one tidy list.",
+			points = {
+				"**What you're doing now on top**, then what you can hand in here, the rest, and hand-ins for other zones at the bottom.",
+				"**One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.",
+				"The **round icon** makes a quest your waypoint, click to see it on the map, right-click to untrack, share or abandon.",
+				"**Quest item buttons**, tracked **recipes** (what's missing) and **achievements**; it **scrolls** past its height.",
+				"The settings of NraKit's other lists: header on top or bottom, opacity, size, hide in combat.",
+			},
+			tip = "In combat it doesn't scroll or re-sort (its item buttons have to stay put): it catches up after the fight." },
 		{ "improved", title = "Farm Goals", "The tracker has the **same settings as the Reminders & To-Dos list**: header on top or at the **bottom** (it grows upwards), **hide the header** until the mouse is near, background opacity (also on hover) and overall opacity, and a height past which it **scrolls**, so no goal is left out." },
 		{ "improved", title = "Reminders & To-Dos", "A hidden header stays a moment after the mouse leaves the list, so it's easy to reach." },
 		{ "new", title = "Quest Tracker Order", module = "questTrackerOrder",

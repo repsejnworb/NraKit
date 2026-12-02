@@ -182,13 +182,9 @@ function order.Apply(desired)
 	return 0
 end
 
--- The quests in the top group: progressed within the setting's minutes (or only the latest),
+-- The quests in the top group: accepted or progressed within `minutes` (0: only the latest),
 -- latest first.
-local function DoingNow()
-	if ns:GetValue("questOrderLatestFirst") == false then
-		return {}
-	end
-	local minutes = ns:GetValue("questOrderRecentMinutes") or 10
+local function DoingNow(minutes)
 	local list = {}
 	for questID, at in pairs(recent) do
 		if minutes == 0 or GetTime() - at <= minutes * 60 then
@@ -204,11 +200,12 @@ local function DoingNow()
 	return list
 end
 
--- The order the tracker should have (the tiers above); by distance within the rest if asked.
-function order.Desired(byDistance)
-	local list = order.Watched()
-	local position, distance = {}, {}
-	for index, questID in ipairs(list) do
+-- `quests` in the tiers above: doing, here, rest, elsewhere (lists), with opts = { latestFirst,
+-- minutes, finished ("here", "always", "none"), byDistance }. Also NraKit's own Quest Tracker's.
+function order.Tiers(quests, opts)
+	local list, position, distance = {}, {}, {}
+	for index, questID in ipairs(quests) do
+		list[index] = questID
 		position[questID] = index
 		distance[questID] = Distance(questID)
 	end
@@ -218,15 +215,17 @@ function order.Desired(byDistance)
 		end
 		return position[a] < position[b]
 	end
-	if byDistance then
+	if opts.byDistance then
 		table.sort(list, ByDistance)
 	end
-	local finished = ns:GetValue("questOrderFinished") or "here"
+	local finished = opts.finished or "here"
 	local doing, here, rest, elsewhere, placed = {}, {}, {}, {}, {}
-	for _, questID in ipairs(DoingNow()) do
-		if position[questID] then
-			table.insert(doing, questID)
-			placed[questID] = true
+	if opts.latestFirst ~= false then
+		for _, questID in ipairs(DoingNow(opts.minutes or 10)) do
+			if position[questID] then
+				table.insert(doing, questID)
+				placed[questID] = true
+			end
 		end
 	end
 	for _, questID in ipairs(list) do
@@ -243,6 +242,17 @@ function order.Desired(byDistance)
 		end
 	end
 	table.sort(here, ByDistance) -- the nearest turn-in first
+	return doing, here, rest, elsewhere
+end
+
+-- The order the tracker should have (the tiers above); by distance within the rest if asked.
+function order.Desired(byDistance)
+	local doing, here, rest, elsewhere = order.Tiers(order.Watched(), {
+		latestFirst = ns:GetValue("questOrderLatestFirst") ~= false,
+		minutes = ns:GetValue("questOrderRecentMinutes") or 10,
+		finished = ns:GetValue("questOrderFinished") or "here",
+		byDistance = byDistance,
+	})
 	local desired = doing
 	for _, tier in ipairs({ here, rest, elsewhere }) do
 		for _, questID in ipairs(tier) do
@@ -325,12 +335,23 @@ end
 local pendingAt -- when a look was queued (one at a time; a lost one stops blocking after a while)
 local sortByDistance = false -- at the next look (entered a zone, logged in, setting turned on)
 
+-- Who wants progress followed: this feature, and NraKit's own Quest Tracker (order.Use).
+local users = {}
+local listeners = {} -- called after each look (NraKit's Quest Tracker redraws)
+
 local function Check()
 	pendingAt = nil
-	if not Enabled() or (C_QuestLog.GetNumQuestWatches() or 0) == 0 then
+	if not next(users) or (C_QuestLog.GetNumQuestWatches() or 0) == 0 then
 		return
 	end
-	for _, questID in ipairs(order.Progressed()) do
+	local progressed = order.Progressed()
+	for _, listener in ipairs(listeners) do
+		listener(progressed)
+	end
+	if not Enabled() then
+		return -- followed for the Quest Tracker only: the game's tracker is left alone
+	end
+	for _, questID in ipairs(progressed) do
 		ns:Debug("questorder", "progress: %s", Title(questID))
 		recent[questID] = GetTime()
 		if not IsWatched(questID) and ns:GetOption("questOrderAutoTrack") then
@@ -376,20 +397,35 @@ events:SetScript("OnEvent", function(_, event, questID)
 	Soon()
 end)
 
-local function Toggled(on)
+-- Follows progress for `who` (this feature, or NraKit's Quest Tracker), or stops.
+function order.Use(who, on)
+	local before = next(users) ~= nil
+	users[who] = on or nil
+	local now = next(users) ~= nil
 	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED", "ZONE_CHANGED_NEW_AREA" }) do
-		if on then
+		if now then
 			events:RegisterEvent(event)
 		else
 			events:UnregisterEvent(event)
 		end
 	end
-	if on then
+	if now and not before then
 		order.ResetSnapshot()
+	end
+	if on then
 		-- The quest log may not be there yet after logging in: at its first update, then.
 		sortByDistance = true
 		Soon()
 	end
+end
+
+-- Calls `listener(progressed)` after each look at the quest log.
+function order.OnLook(listener)
+	table.insert(listeners, listener)
+end
+
+local function Toggled(on)
+	order.Use(module.key, on)
 end
 
 ------------------------------------------------------------------------------

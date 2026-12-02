@@ -1,0 +1,321 @@
+-- Quest Tracker: NraKit's own tracker. Quests in tiers (Now, Hand In Here, Quests, Hand In
+-- Elsewhere) with compact lines, the round icon, clicks and menu; tracked recipes and
+-- achievements; quest item buttons (secure, placed out of combat); the list frozen in combat; the
+-- game's tracker hidden.
+
+return {
+	enable = { "questTracker" },
+	run = function(t, ns, wow)
+		local tracker = ns.questTracker
+		local watched = { 1, 2, 3 }
+		local log = { 1, 2, 3, 4 }
+		local titles = { "Kobold Candles", "Wolf Meat", "Speak to Marshal", "Lost Necklace" }
+		local objectives = { [1] = { { 3, 8, "Kobold Candle" } }, [2] = { { 0, 5, "Wolf Meat" }, { 1, 1, "Talk to Brog" } },
+			[3] = {}, [4] = { { 0, 1, "Necklace" } } }
+		local finished, turnIn, items = {}, {}, {}
+		local superTracked = 0
+		local timers = {}
+		C_Timer.After = function(_, callback)
+			table.insert(timers, callback)
+		end
+		local function RunTimers()
+			while #timers > 0 do
+				local pending = timers
+				timers = {}
+				for _, callback in ipairs(pending) do
+					callback()
+				end
+			end
+		end
+		C_QuestLog.GetNumQuestWatches = function()
+			return #watched
+		end
+		C_QuestLog.GetQuestIDForQuestWatchIndex = function(index)
+			return watched[index]
+		end
+		C_QuestLog.RemoveQuestWatch = function(questID)
+			for index, each in ipairs(watched) do
+				if each == questID then
+					table.remove(watched, index)
+				end
+			end
+		end
+		C_QuestLog.AddQuestWatch = function(questID)
+			table.insert(watched, 1, questID)
+		end
+		C_QuestLog.GetNumQuestLogEntries = function()
+			return #log
+		end
+		C_QuestLog.GetInfo = function(index)
+			return { questID = log[index], isHeader = false, level = 10 }
+		end
+		C_QuestLog.GetLogIndexForQuestID = function(questID)
+			for index, each in ipairs(log) do
+				if each == questID then
+					return index
+				end
+			end
+		end
+		C_QuestLog.GetTitleForQuestID = function(questID)
+			return titles[questID]
+		end
+		C_QuestLog.GetQuestObjectives = function(questID)
+			local list = {}
+			for index, each in ipairs(objectives[questID] or {}) do
+				list[index] = { numFulfilled = each[1], numRequired = each[2], finished = each[1] >= each[2],
+					text = ("%d/%d %s"):format(each[1], each[2], each[3]) }
+			end
+			return list
+		end
+		C_QuestLog.IsComplete = function(questID)
+			return finished[questID] == true
+		end
+		C_QuestLog.GetDistanceSqToQuest = function()
+			return 400
+		end
+		C_QuestLog.GetQuestUiMapID = function(questID)
+			return turnIn[questID]
+		end
+		C_Map.GetBestMapForUnit = function()
+			return 1429
+		end
+		C_Map.GetMapInfo = function(mapID)
+			return { mapID = mapID, mapType = 3 }
+		end
+		Enum.UIMapType = { Zone = 3 }
+		GetQuestLogSpecialItemInfo = function(logIndex)
+			local item = items[log[logIndex]]
+			if item then
+				return "|Hitem:" .. item .. "::|h", 134400, 1, false
+			end
+		end
+		C_SuperTrack = {
+			GetSuperTrackedQuestID = function()
+				return superTracked
+			end,
+			SetSuperTrackedQuestID = function(questID)
+				superTracked = questID
+			end,
+		}
+		local game = ObjectiveTrackerFrame
+		local function Update()
+			wow.fire("QUEST_LOG_UPDATE")
+			RunTimers()
+		end
+		local function Shown(text)
+			return wow.findAll(function(frame)
+				local value = rawget(frame, "text")
+				if type(value) == "table" then
+					value = rawget(value, "text")
+				end
+				return type(value) == "string" and value:find(text, 1, true) and wow.visible(frame)
+			end)[1]
+		end
+		local function Row(questID)
+			for _, item in ipairs(tracker.rows) do
+				if item.entry.kind == "quest" and item.entry.id == questID then
+					return item.row, item.entry
+				end
+			end
+		end
+		local function Titles()
+			local list = {}
+			for _, item in ipairs(tracker.rows) do
+				if item.entry.kind == "quest" then
+					table.insert(list, item.entry.id)
+				elseif item.entry.kind == "section" then
+					table.insert(list, item.entry.label)
+				end
+			end
+			return table.concat(list, ",")
+		end
+		wow.advance(3)
+		Update()
+
+		t.test("it shows your tracked quests, one line each with their progress", function()
+			t.ok(NraKitQuestTracker and NraKitQuestTracker:IsShown(), "the tracker")
+			t.equal(Titles(), "Quests,1,2,3", "under Quests")
+			local _, entry = Row(1)
+			t.equal(entry.summary, "3/8", "its progress on its line")
+			t.ok(not Shown("3/8 Kobold Candle"), "no objective lines for quests you're not doing now")
+			t.ok(Shown("QUESTS"), "the header")
+		end)
+
+		t.test("the game's tracker is hidden while it's on (and the setting is)", function()
+			t.equal(game:GetAlpha(), 0, "invisible")
+			t.ok(not game:IsShown(), "hidden")
+			ns:SetSetting("questTrackerHideGame", false)
+			t.ok(game:IsShown() and game:GetAlpha() == 1, "the setting off: back")
+			ns:SetSetting("questTrackerHideGame", true)
+			t.ok(not game:IsShown(), "hidden again")
+		end)
+
+		t.test("a quest you accept goes under Now, with its objectives", function()
+			wow.advance(5)
+			wow.fire("QUEST_ACCEPTED", 2)
+			Update()
+			t.equal(Titles(), "Now,2,Quests,1,3", "Now on top")
+			t.ok(Shown("0/5 Wolf Meat"), "its objectives")
+			t.ok(Shown("1/1 Talk to Brog"), "all of them (a done one ticked)")
+		end)
+
+		t.test("finished quests: hand in here on top, elsewhere at the bottom", function()
+			finished[3], turnIn[3] = true, 1436 -- Westfall
+			finished[1], turnIn[1] = true, 1429 -- here
+			wow.advance(11 * 60)
+			Update()
+			Update()
+			t.equal(Titles(), "Hand In Here,1,Quests,2,Hand In Elsewhere,3", "the tiers")
+			local _, entry = Row(3)
+			t.equal(entry.summary, "|cff33dd33Done|r", "done")
+			finished, turnIn = {}, {}
+			Update()
+		end)
+
+		t.test("the round icon makes a quest your waypoint; clicks and the menu", function()
+			local row = Row(2)
+			row.poi.scripts.OnClick(row.poi)
+			t.equal(superTracked, 2, "your waypoint")
+			row.poi.scripts.OnClick(row.poi)
+			t.equal(superTracked, 0, "again: cleared")
+			local root = wow.newMenu()
+			local _, entry = Row(2)
+			tracker.QuestMenu(root, entry)
+			wow.menuEntry(root.entries, "Show Objectives").onClick()
+			t.ok(Shown("0/5 Wolf Meat"), "shown under it")
+			root = wow.newMenu()
+			_, entry = Row(2)
+			tracker.QuestMenu(root, entry)
+			wow.menuEntry(root.entries, "Hide Objectives").onClick()
+			t.ok(not Shown("0/5 Wolf Meat"), "and hidden again")
+			root = wow.newMenu()
+			tracker.QuestMenu(root, entry)
+			wow.menuEntry(root.entries, "Untrack").onClick()
+			Update()
+			t.equal(Titles(), "Quests,1,3", "untracked")
+			C_QuestLog.AddQuestWatch(2)
+			Update()
+		end)
+
+		t.test("a section folds with a click on its title", function()
+			local section = tracker.rows[1].row
+			section.scripts.OnClick(section)
+			t.equal(Titles(), "Quests", "just its title")
+			section = tracker.rows[1].row
+			section.scripts.OnClick(section)
+			t.equal(Titles(), "Quests,2,1,3", "back")
+		end)
+
+		t.test("tracked recipes: what's missing, or Ready", function()
+			C_TradeSkillUI.GetRecipesTracked = function(isRecraft)
+				return isRecraft and {} or { 2963, 3915 }
+			end
+			C_TradeSkillUI.GetRecipeSchematic = function(recipeID)
+				if recipeID == 2963 then
+					return { name = "Bolt of Linen Cloth", reagentSlotSchematics = {
+						{ reagents = { { itemID = 2589 } }, quantityRequired = 2 } } }
+				end
+				return { name = "Brown Linen Shirt", reagentSlotSchematics = {
+					{ reagents = { { itemID = 2996 } }, quantityRequired = 1 } } }
+			end
+			wow.data.items[2589] = { name = "Linen Cloth", bags = 1, bank = 0 }
+			wow.data.items[2996] = { name = "Bolt of Linen Cloth", bags = 3, bank = 0 }
+			wow.fire("TRACKED_RECIPE_UPDATE")
+			RunTimers()
+			t.ok(Shown("PROFESSIONS"), "a Professions part")
+			t.ok(Shown("1/2 Linen Cloth"), "what's missing")
+			t.ok(Shown("Ready"), "a recipe with everything: Ready")
+			C_TradeSkillUI.GetRecipesTracked = function()
+				return {}
+			end
+			wow.fire("TRACKED_RECIPE_UPDATE")
+			RunTimers()
+		end)
+
+		t.test("tracked achievements: their open criteria", function()
+			C_ContentTracking = { GetTrackedIDs = function()
+				return { 46 }
+			end }
+			Enum.ContentTrackingType = { Achievement = 2 }
+			GetAchievementInfo = function()
+				return 46, "Explore Elwynn Forest", 10, false, nil, nil, nil, "Explore it", nil, 236851
+			end
+			GetAchievementNumCriteria = function()
+				return 2
+			end
+			GetAchievementCriteriaInfo = function(_, index)
+				return index == 1 and "Goldshire" or "Northshire Abbey", 0, index == 1
+			end
+			wow.fire("CRITERIA_UPDATE")
+			RunTimers()
+			t.ok(Shown("ACHIEVEMENTS"), "an Achievements part")
+			t.ok(Shown("Northshire Abbey"), "what's left to do")
+			t.ok(not Shown("Goldshire"), "not what's done")
+			C_ContentTracking = nil
+			wow.fire("CRITERIA_UPDATE")
+			RunTimers()
+		end)
+
+		-- Where things are on screen (the stand-in has no layout).
+		local function Place()
+			local scroll = tracker.frame.scroll
+			rawset(scroll, "GetTop", function()
+				return 700
+			end)
+			rawset(scroll, "GetBottom", function()
+				return 300
+			end)
+			for index, item in ipairs(tracker.rows) do
+				local top = 690 - index * 18
+				rawset(item.row, "GetTop", function()
+					return top
+				end)
+				rawset(item.row, "GetBottom", function()
+					return top - 18
+				end)
+				rawset(item.row, "GetRight", function()
+					return 1200
+				end)
+			end
+			tracker.PlaceItems()
+		end
+
+		t.test("a quest with an item gets a button to use it", function()
+			items[1] = 5000
+			Update()
+			Place()
+			local button = NraKitQuestItem1
+			t.ok(button and button:IsShown(), "a button")
+			t.equal(button:GetAttribute("item"), "item:5000", "uses the quest's item, by its id")
+			t.equal(button:GetAttribute("type"), "item", "as an item")
+			t.equal(button.template, "SecureActionButtonTemplate", "a secure button")
+		end)
+
+		t.test("in combat the list doesn't change its rows (or scroll); after the fight it does", function()
+			wow.data.inCombat = true
+			wow.fire("PLAYER_REGEN_DISABLED")
+			local before = Titles()
+			wow.advance(5)
+			wow.fire("QUEST_ACCEPTED", 3)
+			Update()
+			t.equal(Titles(), before, "the same rows in combat")
+			objectives[1][1][1] = 4
+			Update()
+			local _, entry = Row(1)
+			t.equal(entry.summary, "4/8", "but their words are up to date")
+			local section = tracker.rows[1].row
+			section.scripts.OnClick(section)
+			t.equal(Titles(), before, "and it can't fold (its item button would be left behind)")
+			wow.data.inCombat = false
+			wow.fire("PLAYER_REGEN_ENABLED")
+			t.equal(Titles(), "Now,3,Quests,2,1", "after: the new order")
+		end)
+
+		t.test("turned off: gone, and the game's tracker back", function()
+			ns:SetSetting("questTracker", false)
+			t.ok(not NraKitQuestTracker:IsShown(), "gone")
+			t.ok(game:IsShown() and game:GetAlpha() == 1, "the game's tracker back")
+			t.noErrors()
+		end)
+	end,
+}

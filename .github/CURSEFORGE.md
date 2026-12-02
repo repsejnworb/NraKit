@@ -24,6 +24,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Quest Level**: quest levels in front of their titles
   - **Quests to Turn In**: finished quests by where you hand them in
   - **Quest Tracker Order**: what you're doing on top of the tracker, then hand-ins here
+  - **Quest Tracker** *(beta)*: NraKit's own tracker for quests, recipes and achievements
 - **Bags & Items**
   - **Bag Tithe**: your least valuable slots, to sell or delete
   - **Potential Upgrades**: arrows on gear that beats what you wear
@@ -199,6 +200,15 @@ The game's quest tracker in a **useful order**, instead of the order you picked 
 - Optionally **tracks a quest** you make progress on.
 - Works in combat, with the game's own tracker, and alongside Questie.
 
+
+### Quest Tracker *(beta)*
+NraKit's **own tracker**, in place of the game's (which it hides): your quests, profession recipes and achievements in one list.
+- **What you're doing now on top**, then what you can hand in here, the rest, and hand-ins for other zones at the bottom (each part folds).
+- **One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.
+- As in the game's tracker: the **round icon** makes it your waypoint, click for the map, Shift-click to link, right-click to share, untrack or abandon.
+- **Quest item buttons**, tracked **recipes** with what's missing, tracked **achievements**.
+- The settings of NraKit's other lists: header on top or bottom, opacity, size, width, height (it **scrolls**), hide in combat.
+- In combat it doesn't scroll or re-sort (its item buttons have to stay put); it catches up after the fight.
 ## Bags & Items
 
 ### Bag Tithe

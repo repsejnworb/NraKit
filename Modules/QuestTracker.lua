@@ -1,0 +1,1032 @@
+local _, ns = ...
+
+-- Quest Tracker: NraKit's own tracker, in place of the game's (which it can hide): your tracked
+-- quests, profession recipes and achievements in one list like the Goals and Reminders lists
+-- (ListFrame.lua: the same frame and settings, scrolling past its height).
+--
+-- Quests come in the tiers of Quest Tracker Order (QuestTrackerOrder.lua: order.Tiers), sorted
+-- here without touching the watch list: Now (accepted or progressed lately), Hand In Here,
+-- Quests, Hand In Elsewhere; or the game's order. To save room, only quests you're on now show
+-- their objectives (a setting); the others are one line with their progress, and show it all on
+-- hover (or when expanded from their menu).
+--
+-- What the game's tracker does, it does too: the round icon makes a quest your waypoint
+-- (C_SuperTrack), a click opens it on the map, Shift-click links it, right-click has untrack,
+-- share and abandon; a recipe opens in its profession window, an achievement in the
+-- achievements window. Quest items get buttons (QuestTrackerItems.lua): secure buttons, placed
+-- out of combat, so in combat the list doesn't scroll or change order (it's redrawn after).
+-- Nothing of the game's tracker is changed except its visibility (as Questie does it: invisible
+-- at once, hidden out of combat).
+
+local UI = ns.UI
+local order = ns.questTrackerOrder
+
+local module = {
+	key = "questTracker",
+	section = "Quests",
+	name = "Quest Tracker",
+	description = "NraKit's own tracker for your quests, profession recipes and achievements, in place of the game's: what you're doing now on top, compact lines that show the rest on hover, scrolling, quest item buttons, and the settings of NraKit's other lists.",
+	default = false,
+	stage = "beta",
+	debugName = "tracker",
+	options = {
+		{
+			key = "questTrackerHideGame",
+			header = "Quest Tracker",
+			name = "Hide the game's tracker",
+			description = "NraKit's tracker shows the same quests, recipes and achievements. Turn this off to keep both.",
+			default = true,
+		},
+		{
+			key = "questTrackerSort",
+			type = "choice",
+			name = "Quest order",
+			description = "Now: quests you accepted or progressed lately on top, then what you can hand in here, the rest, and hand-ins for other zones at the bottom (as Quest Tracker Order sorts the game's tracker). The game's order: as you tracked them.",
+			default = "now",
+			choices = { { "now", "What You're Doing First" }, { "game", "The Game's Order" } },
+		},
+		{
+			key = "questTrackerRecentMinutes",
+			type = "number",
+			name = "Stay on top for",
+			description = "How long a quest you accepted or progressed stays under Now. Only the latest: just the last one.",
+			default = 10, min = 0, max = 30, step = 1,
+			format = function(value)
+				return value == 0 and "Only the latest" or ("%d min"):format(value)
+			end,
+		},
+		{
+			key = "questTrackerFinished",
+			type = "choice",
+			name = "Finished quests",
+			description = "Where quests ready to hand in go. Where you hand them in: on top in their turn-in zone, at the bottom everywhere else.",
+			default = "here",
+			choices = { { "here", "On Top Where You Hand Them In" }, { "always", "Always on Top" }, { "none", "Where They Are" } },
+		},
+		{
+			key = "questTrackerObjectives",
+			type = "choice",
+			name = "Objectives",
+			description = "Which quests show their objectives under them. The others are one line with their progress, and show everything when you point at them.",
+			default = "now",
+			choices = { { "now", "Quests You're Doing Now" }, { "all", "Every Quest" } },
+		},
+		{
+			key = "questTrackerSections",
+			name = "Section titles",
+			description = "Now, Hand In Here, Quests, Professions... above each part (click one to fold it).",
+			default = true,
+		},
+		{
+			key = "questTrackerDistance",
+			name = "Show distances",
+			description = "How far each quest is (to its turn-in, once it's finished).",
+			default = true,
+		},
+	},
+}
+
+ns:RegisterDebug("tracker", "Quest Tracker: what it shows, quest item buttons and the game's tracker")
+
+local tracker = {}
+ns.questTracker = tracker
+
+local QUEST_HEIGHT = 18
+local LINE_HEIGHT = 14
+local SECTION_HEIGHT = 18
+local HEADER_HEIGHT = 24
+local INDENT = 24 -- objectives under their quest
+local SETTLE = 0.1 -- a burst of updates is one redraw
+local MAX_CRITERIA = 5 -- an achievement's open criteria shown (the rest on hover)
+
+local frame -- the list (ListFrame)
+local pool = UI.CreatePool()
+local rows = {} -- the rows shown, top to bottom: { row, entry }
+tracker.rows = rows
+local shape -- what was laid out (kinds and ids, in order): in combat only the text can change
+local pending -- a redraw waiting (in combat: until it ends)
+local inCombat = false
+local hiddenThisSession = false
+
+local function Enabled()
+	return ns:IsModuleEnabled(module.key)
+end
+
+local function DB()
+	NraKitDB.questTrackerData = NraKitDB.questTrackerData or { folded = {}, expanded = {} }
+	return NraKitDB.questTrackerData
+end
+
+------------------------------------------------------------------------------
+-- What's tracked, as entries: sections, quests and their objectives, recipes and their
+-- reagents, achievements and their criteria.
+------------------------------------------------------------------------------
+
+local function Title(questID)
+	return C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID) or ("Quest " .. questID)
+end
+
+local function LogInfo(questID)
+	local index = C_QuestLog.GetLogIndexForQuestID(questID)
+	return index and C_QuestLog.GetInfo(index), index
+end
+
+local function IsFinished(questID)
+	return C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true
+end
+
+local function Distance(questID)
+	local distance = C_QuestLog.GetDistanceSqToQuest and C_QuestLog.GetDistanceSqToQuest(questID)
+	if type(distance) ~= "number" then
+		return nil
+	end
+	return math.floor(math.sqrt(distance) + 0.5)
+end
+
+local function Objectives(questID)
+	local list = {}
+	for _, objective in ipairs(C_QuestLog.GetQuestObjectives(questID) or {}) do
+		local text = objective.text
+		if objective.type == "progressbar" and GetQuestProgressBarPercent then
+			text = ("%s (%d%%)"):format(text or "", GetQuestProgressBarPercent(questID) or 0)
+		end
+		table.insert(list, { text = text or "", done = objective.finished == true,
+			have = tonumber(objective.numFulfilled), need = tonumber(objective.numRequired) })
+	end
+	return list
+end
+
+-- A quest's progress in a few characters: "3/8" (its first open objective), "Done", "Failed".
+local function Summary(questID, objectives)
+	if C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID) then
+		return "|cffff4444Failed|r"
+	end
+	if IsFinished(questID) then
+		return "|cff33dd33Done|r"
+	end
+	local open, total = 0, #objectives
+	for _, objective in ipairs(objectives) do
+		if not objective.done then
+			open = open + 1
+			if open == 1 and objective.need and objective.need > 1 then
+				return ("%d/%d"):format(objective.have or 0, objective.need) .. (total > 1 and "+" or "")
+			end
+		end
+	end
+	return total > 0 and ("%d/%d"):format(total - open, total) or ""
+end
+
+-- The quest item a quest has (its button): { itemID, link, icon }.
+local function QuestItem(logIndex)
+	if not (logIndex and GetQuestLogSpecialItemInfo) then
+		return nil
+	end
+	local link, icon, _, showWhenComplete = GetQuestLogSpecialItemInfo(logIndex)
+	local itemID = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+	if not itemID then
+		return nil
+	end
+	return { itemID = itemID, link = link, icon = icon, showWhenComplete = showWhenComplete, logIndex = logIndex }
+end
+
+local SECTION_LABELS = { now = "Now", here = "Hand In Here", quests = "Quests", elsewhere = "Hand In Elsewhere",
+	recipes = "Professions", achievements = "Achievements" }
+
+local function AddQuests(entries, key, quests, expandAll)
+	if #quests == 0 then
+		return
+	end
+	local folded = DB().folded[key]
+	if ns:GetOption("questTrackerSections") then
+		table.insert(entries, { kind = "section", id = key, label = SECTION_LABELS[key], count = #quests, folded = folded })
+		if folded then
+			return
+		end
+	end
+	for _, questID in ipairs(quests) do
+		local info, logIndex = LogInfo(questID)
+		local objectives = Objectives(questID)
+		local finished = IsFinished(questID)
+		local item = QuestItem(logIndex)
+		if item and finished and not item.showWhenComplete then
+			item = nil
+		end
+		local expanded = expandAll or key == "now" or DB().expanded[questID] == true
+		table.insert(entries, { kind = "quest", id = questID, title = Title(questID), level = info and info.level,
+			finished = finished, objectives = objectives, summary = Summary(questID, objectives), item = item,
+			distance = Distance(questID), expanded = expanded, logIndex = logIndex })
+		if expanded and not finished then
+			for index, objective in ipairs(objectives) do
+				table.insert(entries, { kind = "line", id = questID .. ":" .. index, text = objective.text, done = objective.done })
+			end
+		end
+		if expanded and finished then
+			local text = logIndex and GetQuestLogCompletionText and GetQuestLogCompletionText(logIndex)
+			table.insert(entries, { kind = "line", id = questID .. ":done", done = true,
+				text = type(text) == "string" and text ~= "" and text or "Ready to hand in" })
+		end
+	end
+end
+
+-- Tracked recipes: { recipeID, isRecraft, name, icon, reagents = { { name, have, need } } }.
+function tracker.Recipes()
+	local list = {}
+	if type(C_TradeSkillUI) ~= "table" or not C_TradeSkillUI.GetRecipesTracked then
+		return list
+	end
+	for _, isRecraft in ipairs({ false, true }) do
+		for _, recipeID in ipairs(C_TradeSkillUI.GetRecipesTracked(isRecraft) or {}) do
+			local schematic = C_TradeSkillUI.GetRecipeSchematic(recipeID, isRecraft)
+			if schematic then
+				local recipe = { recipeID = recipeID, isRecraft = isRecraft, name = schematic.name or ("Recipe " .. recipeID),
+					icon = schematic.icon, reagents = {} }
+				for _, slot in ipairs(schematic.reagentSlotSchematics or {}) do
+					local reagent = slot.reagents and slot.reagents[1]
+					local basic = slot.reagentType == nil or (Enum.CraftingReagentType and slot.reagentType == Enum.CraftingReagentType.Basic)
+					if reagent and reagent.itemID and slot.required ~= false and basic then
+						local have = 0
+						for _, each in ipairs(slot.reagents) do
+							have = have + (each.itemID and C_Item.GetItemCount(each.itemID, false, false, true) or 0)
+						end
+						local name = C_Item.GetItemNameByID(reagent.itemID)
+						if not name and C_Item.RequestLoadItemDataByID then
+							C_Item.RequestLoadItemDataByID(reagent.itemID)
+						end
+						table.insert(recipe.reagents, { name = name or ("item " .. reagent.itemID), have = have,
+							need = slot.quantityRequired or 1 })
+					end
+				end
+				table.insert(list, recipe)
+			end
+		end
+	end
+	return list
+end
+
+-- Tracked achievements: { id, name, icon, criteria = { { text, done } } }.
+function tracker.Achievements()
+	local list = {}
+	if type(C_ContentTracking) ~= "table" or not C_ContentTracking.GetTrackedIDs or not GetAchievementInfo
+		or type(Enum.ContentTrackingType) ~= "table" then
+		return list
+	end
+	for _, id in ipairs(C_ContentTracking.GetTrackedIDs(Enum.ContentTrackingType.Achievement) or {}) do
+		local _, name, _, completed, _, _, _, description, _, icon = GetAchievementInfo(id)
+		if name then
+			local achievement = { id = id, name = name, icon = icon, completed = completed, criteria = {}, description = description }
+			for index = 1, GetAchievementNumCriteria and GetAchievementNumCriteria(id) or 0 do
+				local text, _, done, quantity, total = GetAchievementCriteriaInfo(id, index)
+				if text and text ~= "" then
+					if total and total > 1 then
+						text = ("%d/%d %s"):format(quantity or 0, total, text)
+					end
+					table.insert(achievement.criteria, { text = text, done = done == true })
+				end
+			end
+			table.insert(list, achievement)
+		end
+	end
+	return list
+end
+
+-- Everything to show, top to bottom.
+function tracker.Entries()
+	local entries = {}
+	local watched = order.Watched()
+	local expandAll = ns:GetValue("questTrackerObjectives") == "all"
+	if ns:GetValue("questTrackerSort") == "game" then
+		AddQuests(entries, "quests", watched, expandAll)
+	else
+		local doing, here, rest, elsewhere = order.Tiers(watched, {
+			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
+			finished = ns:GetValue("questTrackerFinished") or "here",
+		})
+		AddQuests(entries, "now", doing, expandAll)
+		AddQuests(entries, "here", here, expandAll)
+		AddQuests(entries, "quests", rest, expandAll)
+		AddQuests(entries, "elsewhere", elsewhere, expandAll)
+	end
+	local recipes = tracker.Recipes()
+	if #recipes > 0 then
+		local folded = DB().folded.recipes
+		table.insert(entries, { kind = "section", id = "recipes", label = SECTION_LABELS.recipes, count = #recipes, folded = folded,
+			always = true })
+		if not folded then
+			for _, recipe in ipairs(recipes) do
+				local missing = {}
+				for _, reagent in ipairs(recipe.reagents) do
+					if reagent.have < reagent.need then
+						table.insert(missing, reagent)
+					end
+				end
+				table.insert(entries, { kind = "recipe", id = (recipe.isRecraft and -1 or 1) * recipe.recipeID, recipe = recipe,
+					summary = #missing == 0 and "|cff33dd33Ready|r" or "" })
+				for index, reagent in ipairs(missing) do
+					table.insert(entries, { kind = "line", id = "r" .. recipe.recipeID .. ":" .. index,
+						text = ("%d/%d %s"):format(reagent.have, reagent.need, reagent.name) })
+				end
+			end
+		end
+	end
+	local achievements = tracker.Achievements()
+	if #achievements > 0 then
+		local folded = DB().folded.achievements
+		table.insert(entries, { kind = "section", id = "achievements", label = SECTION_LABELS.achievements,
+			count = #achievements, folded = folded, always = true })
+		if not folded then
+			for _, achievement in ipairs(achievements) do
+				table.insert(entries, { kind = "achievement", id = achievement.id, achievement = achievement })
+				local shown = 0
+				for index, criteria in ipairs(achievement.criteria) do
+					if not criteria.done and shown < MAX_CRITERIA then
+						shown = shown + 1
+						table.insert(entries, { kind = "line", id = "a" .. achievement.id .. ":" .. index, text = criteria.text })
+					end
+				end
+			end
+		end
+	end
+	return entries
+end
+
+------------------------------------------------------------------------------
+-- Clicks and menus (as the game's tracker).
+------------------------------------------------------------------------------
+
+local function ToggleWaypoint(questID)
+	local current = C_SuperTrack.GetSuperTrackedQuestID()
+	C_SuperTrack.SetSuperTrackedQuestID(current == questID and 0 or questID)
+	PlaySound(current == questID and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	tracker.Refresh()
+end
+
+local function ShowOnMap(questID)
+	if InCombatLockdown() then
+		ns:Print("The map can't be opened by addons in combat.")
+		return
+	end
+	if QuestMapFrame_OpenToQuestDetails then
+		QuestMapFrame_OpenToQuestDetails(questID)
+	end
+end
+
+local function Link(link)
+	if link and not ChatFrameUtil.InsertLink(link) then
+		ChatFrameUtil.OpenChat(link)
+	end
+end
+
+local function SetExpanded(questID, expanded)
+	DB().expanded[questID] = expanded or nil
+	tracker.Refresh()
+end
+
+function tracker.QuestMenu(root, entry)
+	local questID = entry.id
+	local superTracked = C_SuperTrack.GetSuperTrackedQuestID() == questID
+	root:CreateTitle(entry.title)
+	if not entry.expanded or DB().expanded[questID] then
+		root:CreateButton(entry.expanded and "Hide Objectives" or "Show Objectives", function()
+			SetExpanded(questID, not entry.expanded)
+		end)
+	end
+	root:CreateButton(superTracked and "Stop Waypoint" or "Make Waypoint", function()
+		ToggleWaypoint(questID)
+	end)
+	root:CreateButton("Show on Map", function()
+		ShowOnMap(questID)
+	end)
+	if C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(questID) and IsInGroup() then
+		root:CreateButton("Share", function()
+			C_QuestLog.SetSelectedQuest(questID)
+			QuestLogPushQuest()
+		end)
+	end
+	root:CreateButton("Untrack", function()
+		C_QuestLog.RemoveQuestWatch(questID)
+	end)
+	root:CreateButton("|cffff5555Abandon...|r", function()
+		C_QuestLog.SetSelectedQuest(questID)
+		C_QuestLog.SetAbandonQuest()
+		local title = C_QuestLog.GetTitleForQuestID(questID) or ""
+		StaticPopup_Show("ABANDON_QUEST", title)
+	end)
+end
+
+local function OnQuestClick(row, mouseButton)
+	local entry = row.entry
+	if not entry then
+		return
+	end
+	if mouseButton == "RightButton" then
+		MenuUtil.CreateContextMenu(row, function(_, root)
+			tracker.QuestMenu(root, entry)
+		end)
+	elseif IsModifiedClick("CHATLINK") then
+		Link(GetQuestLink and GetQuestLink(entry.id))
+	else
+		ShowOnMap(entry.id)
+	end
+end
+
+local function OnQuestEnter(row)
+	local entry = row.entry
+	if not entry then
+		return
+	end
+	GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+	local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
+	GameTooltip:AddLine(entry.title, color and color.r or 1, color and color.g or 0.82, color and color.b or 0)
+	for _, objective in ipairs(entry.objectives) do
+		local shade = objective.done and 0.5 or 1
+		GameTooltip:AddLine((objective.done and "|cff33dd33✓|r " or "- ") .. objective.text, shade, shade, shade, true)
+	end
+	if entry.finished then
+		GameTooltip:AddLine("Ready to hand in", 0.2, 0.86, 0.2)
+	end
+	if entry.distance then
+		GameTooltip:AddLine(("%d yards away"):format(entry.distance), 0.6, 0.6, 0.6)
+	end
+	GameTooltip_AddInstructionLine(GameTooltip, "Click: show on the map.  Shift-click: link.")
+	GameTooltip_AddInstructionLine(GameTooltip, "Right-click: more.  Its round icon: make it your waypoint.")
+	GameTooltip:Show()
+end
+
+local function OnRecipeClick(row, mouseButton)
+	local recipe = row.entry and row.entry.recipe
+	if not recipe then
+		return
+	end
+	if mouseButton == "RightButton" then
+		MenuUtil.CreateContextMenu(row, function(_, root)
+			root:CreateTitle(recipe.name)
+			root:CreateButton("Open Recipe", function()
+				C_TradeSkillUI.OpenRecipe(recipe.recipeID)
+			end)
+			root:CreateButton("Untrack", function()
+				C_TradeSkillUI.SetRecipeTracked(recipe.recipeID, false, recipe.isRecraft)
+			end)
+		end)
+	elseif IsModifiedClick("CHATLINK") then
+		Link(C_TradeSkillUI.GetRecipeLink(recipe.recipeID))
+	elseif not recipe.isRecraft then
+		C_TradeSkillUI.OpenRecipe(recipe.recipeID)
+	end
+end
+
+local function OnAchievementClick(row, mouseButton)
+	local achievement = row.entry and row.entry.achievement
+	if not achievement then
+		return
+	end
+	if mouseButton == "RightButton" then
+		MenuUtil.CreateContextMenu(row, function(_, root)
+			root:CreateTitle(achievement.name)
+			root:CreateButton("Untrack", function()
+				C_ContentTracking.StopTracking(Enum.ContentTrackingType.Achievement, achievement.id,
+					Enum.ContentTrackingStopType and Enum.ContentTrackingStopType.Manual or 0)
+			end)
+		end)
+	elseif IsModifiedClick("CHATLINK") then
+		Link(GetAchievementLink and GetAchievementLink(achievement.id))
+	elseif OpenAchievementFrameToAchievement then
+		if InCombatLockdown() then
+			ns:Print("The achievements window can't be opened by addons in combat.")
+		else
+			OpenAchievementFrameToAchievement(achievement.id)
+		end
+	end
+end
+
+------------------------------------------------------------------------------
+-- Rows
+------------------------------------------------------------------------------
+
+local function MakeText(parent, font)
+	local text = parent:CreateFontString(nil, "OVERLAY", font)
+	text:SetJustifyH("LEFT")
+	text:SetWordWrap(false)
+	return text
+end
+
+-- The tracker's round quest icon (as in the game's tracker), lit while it's your waypoint.
+local function MakePOI(parent)
+	local poi = CreateFrame("Button", nil, parent)
+	poi:SetSize(18, 18)
+	poi.glow = poi:CreateTexture(nil, "BACKGROUND")
+	poi.glow:SetAtlas("UI-QuestPoi-OuterGlow")
+	poi.glow:SetSize(30, 30)
+	poi.glow:SetPoint("CENTER")
+	poi.normal = poi:CreateTexture(nil, "ARTWORK")
+	poi.normal:SetAllPoints()
+	poi.icon = poi:CreateTexture(nil, "OVERLAY")
+	poi.icon:SetSize(14, 14)
+	poi.icon:SetPoint("CENTER")
+	local glow = poi:CreateTexture(nil, "HIGHLIGHT")
+	glow:SetAtlas("UI-QuestPoi-InnerGlow")
+	glow:SetAllPoints()
+	glow:SetBlendMode("ADD")
+	function poi:SetQuest(questID, finished)
+		self.questID = questID
+		local selected = C_SuperTrack.GetSuperTrackedQuestID() == questID
+		self.normal:SetAtlas(selected and "UI-QuestPoi-QuestNumber-SuperTracked" or "UI-QuestPoi-QuestNumber")
+		self.glow:SetShown(selected)
+		-- A finished quest's icon has the turn-in "?" in it.
+		self.icon:SetAtlas("UI-QuestIcon-TurnIn-Normal")
+		self.icon:SetShown(finished == true)
+	end
+	poi:SetScript("OnClick", function(self)
+		ToggleWaypoint(self.questID)
+	end)
+	poi:SetScript("OnEnter", function(self)
+		OnQuestEnter(self:GetParent())
+	end)
+	poi:SetScript("OnLeave", GameTooltip_Hide)
+	return poi
+end
+
+local CREATE = {}
+
+function CREATE.section()
+	local row = CreateFrame("Button", nil, frame.scroll.content)
+	row:SetHeight(SECTION_HEIGHT)
+	row.text = MakeText(row, "GameFontNormalSmall")
+	row.text:SetPoint("LEFT", 6, 0)
+	row.text:SetTextColor(unpack(UI.TEXT_DIM))
+	row.arrow = row:CreateTexture(nil, "ARTWORK")
+	row.arrow:SetSize(10, 10)
+	row.arrow:SetPoint("LEFT", row.text, "RIGHT", 4, 0)
+	row.arrow:SetAtlas("common-icon-forwardarrow")
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.04)
+	row:SetScript("OnClick", function(self)
+		tracker.Fold(self.entry.id, not self.entry.folded)
+	end)
+	return row
+end
+
+function CREATE.quest()
+	local row = CreateFrame("Button", nil, frame.scroll.content)
+	row:SetHeight(QUEST_HEIGHT)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.05)
+	row.poi = MakePOI(row)
+	row.poi:SetPoint("LEFT", 2, 0)
+	row.right = MakeText(row, "GameFontHighlightSmall")
+	row.right:SetJustifyH("RIGHT")
+	row.title = MakeText(row, "GameFontNormal")
+	row.title:SetPoint("LEFT", INDENT, 0)
+	row.title:SetPoint("RIGHT", row.right, "LEFT", -4, 0)
+	row:SetScript("OnClick", OnQuestClick)
+	row:SetScript("OnEnter", OnQuestEnter)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	return row
+end
+
+function CREATE.line()
+	local row = CreateFrame("Frame", nil, frame.scroll.content)
+	row:SetHeight(LINE_HEIGHT)
+	row.text = MakeText(row, "GameFontHighlightSmall")
+	row.text:SetPoint("LEFT", INDENT + 2, 0)
+	row.text:SetPoint("RIGHT", -4, 0)
+	return row
+end
+
+local function CreateIconRow(onClick)
+	local row = CreateFrame("Button", nil, frame.scroll.content)
+	row:SetHeight(QUEST_HEIGHT)
+	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.05)
+	row.icon = row:CreateTexture(nil, "ARTWORK")
+	row.icon:SetSize(14, 14)
+	row.icon:SetPoint("LEFT", 4, 0)
+	row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	row.right = MakeText(row, "GameFontHighlightSmall")
+	row.right:SetPoint("RIGHT", -4, 0)
+	row.right:SetJustifyH("RIGHT")
+	row.title = MakeText(row, "GameFontNormal")
+	row.title:SetPoint("LEFT", INDENT, 0)
+	row.title:SetPoint("RIGHT", row.right, "LEFT", -4, 0)
+	row:SetScript("OnClick", onClick)
+	return row
+end
+
+function CREATE.recipe()
+	return CreateIconRow(OnRecipeClick)
+end
+
+function CREATE.achievement()
+	local row = CreateIconRow(OnAchievementClick)
+	row:SetScript("OnEnter", function(self)
+		local achievement = self.entry and self.entry.achievement
+		if achievement then
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			GameTooltip:AddLine(achievement.name, 1, 0.82, 0)
+			if achievement.description then
+				GameTooltip:AddLine(achievement.description, 1, 1, 1, true)
+			end
+			for _, criteria in ipairs(achievement.criteria) do
+				local shade = criteria.done and 0.5 or 1
+				GameTooltip:AddLine((criteria.done and "|cff33dd33✓|r " or "- ") .. criteria.text, shade, shade, shade, true)
+			end
+			GameTooltip:Show()
+		end
+	end)
+	row:SetScript("OnLeave", GameTooltip_Hide)
+	return row
+end
+
+local HEIGHTS = { section = SECTION_HEIGHT, quest = QUEST_HEIGHT, line = LINE_HEIGHT, recipe = QUEST_HEIGHT,
+	achievement = QUEST_HEIGHT }
+
+-- Puts an entry's words (and colours) on its row: all that changes in combat.
+local function Fill(row, entry)
+	row.entry = entry
+	local kind = entry.kind
+	if kind == "section" then
+		row.text:SetText(("%s  |cff666666%d|r"):format(entry.label:upper(), entry.count))
+		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
+	elseif kind == "quest" then
+		local title = entry.title
+		if entry.level and entry.level > 0 and ns:IsModuleEnabled("questLevel") then
+			title = ("[%d] %s"):format(entry.level, title)
+		end
+		row.title:SetText(title)
+		local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
+		if color then
+			row.title:SetTextColor(color.r, color.g, color.b)
+		else
+			row.title:SetTextColor(unpack(UI.GOLD))
+		end
+		local right = entry.expanded and not entry.finished and "" or entry.summary
+		if entry.distance and ns:GetOption("questTrackerDistance") then
+			right = right .. (right ~= "" and "  " or "") .. ("|cff888888%dy|r"):format(entry.distance)
+		end
+		row.right:SetText(right)
+		row.right:ClearAllPoints()
+		row.right:SetPoint("RIGHT", entry.item and -26 or -4, 0)
+		row.poi:SetQuest(entry.id, entry.finished)
+	elseif kind == "line" then
+		row.text:SetText((entry.done and "|cff33dd33✓|r " or "") .. entry.text)
+		if entry.done then
+			row.text:SetTextColor(0.55, 0.55, 0.55)
+		else
+			row.text:SetTextColor(unpack(UI.TEXT))
+		end
+	elseif kind == "recipe" then
+		row.title:SetText(entry.recipe.name)
+		row.title:SetTextColor(unpack(UI.GOLD))
+		row.icon:SetTexture(entry.recipe.icon)
+		row.right:SetText(entry.summary)
+	elseif kind == "achievement" then
+		row.title:SetText(entry.achievement.name)
+		row.title:SetTextColor(unpack(UI.GOLD))
+		row.icon:SetTexture(entry.achievement.icon)
+		row.right:SetText("")
+	end
+end
+
+local function Shape(entries)
+	local parts = {}
+	for _, entry in ipairs(entries) do
+		table.insert(parts, entry.kind .. ":" .. tostring(entry.id) .. (entry.item and "i" or ""))
+	end
+	return table.concat(parts, ",")
+end
+
+------------------------------------------------------------------------------
+-- The list
+------------------------------------------------------------------------------
+
+-- "QUESTS 12/25": tracked, of the most the game tracks.
+local function HeaderTitle()
+	return ("QUESTS  |cff808080%d/%d|r"):format(C_QuestLog.GetNumQuestWatches() or 0,
+		type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table" and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25)
+end
+
+local function CreateFrameOnce()
+	frame = UI.CreateListFrame({
+		name = "NraKitQuestTracker",
+		prefix = "questTrackerList",
+		positionKey = "questTrackerPosition",
+		defaultPoint = { "TOPRIGHT", "TOPRIGHT", -90, -260 },
+		headerHeight = HEADER_HEIGHT,
+	})
+	tracker.frame = frame
+	local header = frame.header
+	frame.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+	frame.title:SetPoint("LEFT", 8, 0)
+	frame.title:SetTextColor(unpack(UI.ACCENT))
+	frame.arrow = header:CreateTexture(nil, "ARTWORK")
+	frame.arrow:SetSize(12, 12)
+	frame.arrow:SetPoint("RIGHT", -8, 0)
+	frame.arrow:SetAtlas("common-icon-forwardarrow")
+	-- Click: fold. Right-click: settings. Shift-click: hide until the next login.
+	header:SetScript("OnClick", function(_, button)
+		GameTooltip:Hide()
+		if button == "RightButton" then
+			ns:OpenSettings("Quest Tracker", module.key)
+		elseif IsShiftKeyDown() then
+			hiddenThisSession = true
+			tracker.Refresh()
+			ns:Print("The quest tracker is hidden until your next login. /nra tracker show brings it back.")
+		else
+			tracker.Fold("all", not DB().folded.all)
+		end
+	end)
+	header:SetScript("OnEnter", function(self)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip_SetTitle(GameTooltip, "Quest Tracker")
+		GameTooltip_AddInstructionLine(GameTooltip, DB().folded.all and "Click: unfold" or "Click: fold")
+		GameTooltip_AddInstructionLine(GameTooltip, "Shift-click: hide until your next login")
+		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: settings")
+		if not ns:GetOption("questTrackerListLock") then
+			GameTooltip_AddInstructionLine(GameTooltip, "Drag to move")
+		end
+		GameTooltip:Show()
+	end)
+	header:SetScript("OnLeave", GameTooltip_Hide)
+	-- Quest item buttons sit over the rows (secure: placed out of combat), so in combat the list
+	-- doesn't move: no dragging, no scrolling.
+	local drag = frame:GetScript("OnDragStart")
+	frame:SetScript("OnDragStart", function(self)
+		if not InCombatLockdown() then
+			drag(self)
+		end
+	end)
+	frame:HookScript("OnDragStop", function()
+		tracker.PlaceItems()
+	end)
+	frame.scroll:HookScript("OnVerticalScroll", function()
+		tracker.PlaceItems()
+	end)
+	frame.scroll:HookScript("OnMouseWheel", function()
+		tracker.PlaceItems()
+	end)
+	-- Distances change as you move, and Now's minutes run out.
+	frame.tick = 0
+	frame:HookScript("OnUpdate", function(self, elapsed)
+		self.tick = self.tick + (elapsed or 0)
+		if self.tick >= 1 then
+			self.tick = 0
+			tracker.Refresh()
+		end
+	end)
+end
+
+-- Folds a section ("all": the whole list); not in combat while item buttons are out.
+function tracker.Fold(key, folded)
+	if inCombat and tracker.ItemsShown and tracker.ItemsShown() then
+		ns:Print("The tracker can't fold in combat while it has quest item buttons.")
+		return
+	end
+	DB().folded[key] = folded or nil
+	PlaySound(folded and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	tracker.Refresh()
+end
+
+-- Draws the list. In combat only the words change; anything that would move a row (and a quest
+-- item button) waits until the fight ends.
+function tracker.Refresh()
+	pending = false
+	if not Enabled() then
+		if frame then
+			frame:Hide()
+		end
+		tracker.HideItems()
+		return
+	end
+	local entries = tracker.Entries()
+	local hideInCombat = inCombat and ns:GetOption("questTrackerListHideInCombat")
+	if #entries == 0 or hiddenThisSession or hideInCombat then
+		if frame and frame:IsShown() then
+			if hideInCombat then
+				UI.FadeOut(frame)
+			else
+				UI.StopFade(frame)
+				frame:Hide()
+			end
+		end
+		if not inCombat then
+			tracker.HideItems()
+		end
+		shape = nil
+		return
+	end
+	if not frame then
+		CreateFrameOnce()
+	end
+	local folded = DB().folded.all == true
+	local newShape = folded and "folded" or Shape(entries)
+	if inCombat and shape and newShape ~= shape then
+		-- Different rows: after the fight (the words of the rows that stay are updated).
+		pending = true
+		for index, item in ipairs(rows) do
+			for _, entry in ipairs(entries) do
+				if entry.kind == item.entry.kind and entry.id == item.entry.id then
+					Fill(item.row, entry)
+					rows[index].entry = entry
+					break
+				end
+			end
+		end
+		return
+	end
+	frame.title:SetText(HeaderTitle())
+	frame.arrow:SetRotation(folded and 0 or -math.pi / 2)
+	local width = ns:GetValue("questTrackerListWidth") or 260
+	if newShape == shape and not folded then
+		-- The same rows: just their words.
+		for index, item in ipairs(rows) do
+			Fill(item.row, entries[index])
+			item.entry = entries[index]
+		end
+	else
+		pool:ReleaseAll()
+		wipe(rows)
+		local y = 2
+		if not folded then
+			for _, entry in ipairs(entries) do
+				local row = pool:Acquire(entry.kind, CREATE[entry.kind])
+				row:SetPoint("TOPLEFT", 0, -y)
+				row:SetPoint("RIGHT", frame.scroll.content, "RIGHT", 0, 0)
+				Fill(row, entry)
+				table.insert(rows, { row = row, entry = entry })
+				y = y + HEIGHTS[entry.kind]
+			end
+		end
+		frame:Layout({ width = width, folded = folded, contentHeight = y + 2, minItemsHeight = QUEST_HEIGHT * 2 })
+		shape = newShape
+	end
+	frame:ShowFaded()
+	if not inCombat then
+		tracker.PlaceItems()
+	end
+end
+
+local queued = false
+local function Soon()
+	if not queued then
+		queued = true
+		C_Timer.After(SETTLE, function()
+			queued = false
+			tracker.Refresh()
+		end)
+	end
+end
+tracker.Soon = Soon
+
+------------------------------------------------------------------------------
+-- The game's tracker: hidden while this one's on (and the setting is), as Questie does it:
+-- invisible at once (allowed in combat), hidden when it may be, and again if it shows itself.
+------------------------------------------------------------------------------
+
+local gameHooked = false
+local gameWaiting = CreateFrame("Frame")
+
+local function HideGame()
+	return Enabled() and ns:GetOption("questTrackerHideGame")
+end
+
+function tracker.ApplyGameTracker()
+	local game = _G.ObjectiveTrackerFrame
+	if type(game) ~= "table" or not game.SetAlpha then
+		return
+	end
+	local hide = HideGame()
+	if hide and not gameHooked then
+		gameHooked = true
+		game:HookScript("OnShow", function()
+			if HideGame() then
+				tracker.ApplyGameTracker()
+			end
+		end)
+	end
+	if hide then
+		game:SetAlpha(0)
+	end
+	if InCombatLockdown() and (not hide or game:IsProtected()) then
+		gameWaiting:RegisterEvent("PLAYER_REGEN_ENABLED") -- the rest when the fight ends
+		return
+	end
+	gameWaiting:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	if hide then
+		game:Hide()
+	elseif tracker.gameHidden then
+		game:SetAlpha(1)
+		game:Show()
+	end
+	tracker.gameHidden = hide
+	ns:Debug("tracker", "the game's tracker %s", hide and "hidden" or "shown")
+end
+gameWaiting:SetScript("OnEvent", tracker.ApplyGameTracker)
+
+------------------------------------------------------------------------------
+
+local events = CreateFrame("Frame")
+events:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_REGEN_DISABLED" then
+		inCombat = true
+		if frame then
+			frame.scroll:EnableMouseWheel(false)
+		end
+		-- Still allowed now: the item buttons go with a list hidden in combat.
+		if ns:GetOption("questTrackerListHideInCombat") then
+			tracker.HideItems()
+		end
+		tracker.Refresh()
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		inCombat = false
+		if frame then
+			frame.scroll:EnableMouseWheel(true)
+			frame.fadeIn = true
+		end
+		shape = nil -- whatever waited: drawn now
+		tracker.Refresh()
+	else
+		Soon()
+	end
+end)
+
+local EVENTS = { "QUEST_LOG_UPDATE", "QUEST_WATCH_LIST_CHANGED", "QUEST_REMOVED", "SUPER_TRACKING_CHANGED",
+	"TRACKED_RECIPE_UPDATE", "BAG_UPDATE_DELAYED", "TRACKED_ACHIEVEMENT_UPDATE", "CONTENT_TRACKING_UPDATE",
+	"CRITERIA_UPDATE", "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "GET_ITEM_INFO_RECEIVED" }
+
+local function Toggled(on)
+	for _, event in ipairs(EVENTS) do
+		if on then
+			pcall(events.RegisterEvent, events, event) -- (an event this client doesn't have)
+		else
+			events:UnregisterEvent(event)
+		end
+	end
+	order.Use(module.key, on)
+	tracker.ApplyGameTracker()
+	shape = nil
+	tracker.Refresh()
+end
+
+order.OnLook(function()
+	if Enabled() then
+		Soon()
+	end
+end)
+
+local HELP = {
+	summary = "Quest Tracker: NraKit's own quest tracker",
+	usage = {
+		"/nra tracker show - bring it back (after Shift-clicking its header to hide it)",
+	},
+}
+
+local function OnCommand(rest)
+	if (rest or ""):lower():match("^show") then
+		hiddenThisSession = false
+		DB().folded.all = nil
+		tracker.Refresh()
+	else
+		ns:Print(HELP.usage[1])
+	end
+end
+
+function module:OnInitialize()
+	ns:RegisterSlashCommand("tracker", OnCommand, HELP)
+	inCombat = InCombatLockdown()
+	Toggled(Enabled())
+end
+
+function module:OnEnabledChanged(on)
+	Toggled(on)
+end
+
+function module:OnOptionChanged()
+	tracker.ApplyGameTracker()
+	shape = nil
+	tracker.Refresh()
+end
+
+-- The list on screen: the same options as every list (ListFrame.lua), with its width.
+for _, option in ipairs(ns.ListOptions("questTrackerList", {
+	noun = "tracker",
+	header = "On Screen",
+	defaults = { BackgroundSplit = true, HeaderBackground = 0.9, ItemsBackground = 0, HoverBackground = 0.6, Height = 420 },
+	after = {
+		{
+			key = "questTrackerListWidth",
+			type = "number",
+			name = "Width",
+			description = "How wide the tracker is (longer lines are cut short; point at a quest to read it all).",
+			default = 260, min = 180, max = 480, step = 10,
+		},
+	},
+})) do
+	table.insert(module.options, option)
+end
+
+ns:RegisterModule(module)
+

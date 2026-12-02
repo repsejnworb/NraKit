@@ -33,6 +33,8 @@ Modules\QuestRewardValue.lua
 Modules\QuestLevel.lua
 Modules\TurnInQuests.lua
 Modules\QuestTrackerOrder.lua
+Modules\QuestTracker.lua
+Modules\QuestTrackerItems.lua
 Modules\BagTithe.lua
 Modules\BagTitheIgnoreList.lua
 Modules\BagTitheList.lua

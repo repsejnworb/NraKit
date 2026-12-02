@@ -80,6 +80,10 @@ A World of Warcraft **Forever** addon: a collection of small, independent QoL fe
   in your bags / here, then what you've had or seen before, then everything the game knows), with icons. Don't wait
   to be asked; a mistyped name is a feature that silently never works. Notifications has the helpers
   (`notify.Suggest`, `notify.Memory`, `notify.SuggestItem`, `notify.SuggestZone`).
+- `ListFrame.lua` – a list on screen (`UI.CreateListFrame{ name, prefix, positionKey, defaultPoint, headerHeight }`
+  and `ns.ListOptions(prefix, { noun, header, defaults, after })`): header on top or bottom, hidden header, background
+  and overall opacity, height with scrolling, lock, hide in combat, saved place. The Reminders list, the Farm Goals
+  tracker and the Quest Tracker use it; a new list on screen should too (the same settings, in the same words).
 - `Toast.lua` – NraKit's messages on screen (`ns.toast.Show{ heading/eyebrow, text/title, detail/body, icon/atlas,
   lines, duration, onClick, skipIfBusy, key, mood = "neutral"|"good"|"warning", celebrate, tag, note, meters, countdown,
   card }`). Two looks (the Alerts feature, `Modules/Alerts.lua`, always on): Cards (default: translucent cards in one

@@ -30,6 +30,7 @@ Grouped as in the NraKit window.
   - [Quest Level](#quest-level): quest levels in front of their titles
   - [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
   - [Quest Tracker Order](#quest-tracker-order): what you're doing on top of the tracker, then hand-ins here
+  - [Quest Tracker](#quest-tracker) *(beta)*: NraKit's own tracker for quests, recipes and achievements
 - **Bags & Items**
   - [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
   - [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
@@ -339,6 +340,32 @@ from the top:
   tracker, at the top.
 - It only changes which order the game's tracker lists your quests in: it works in combat, with the
   game's own tracker, and alongside Questie.
+
+#### Quest Tracker
+
+*Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
+are welcome (`/nra debug tracker`, then `/nra debug copy`, shows what it did).*
+
+NraKit's **own tracker**, in place of the game's (which it hides; a setting): your tracked quests,
+profession recipes and achievements in one list, like the Goals and Reminders lists.
+
+- **Quests in the order of what you're doing**: **Now** (quests you accepted or progressed lately),
+  **Hand In Here**, **Quests**, **Hand In Elsewhere**, each with a small title you can click to fold
+  it. Or the game's order. Stay on top for, and where finished quests go, are settings.
+- **One line per quest**: its title (level-coloured, with its level when Quest Level is on), its
+  progress ("3/8", "Done") and how far it is. Quests under Now show their objectives; point at any
+  quest to see everything, or show its objectives from its menu (a setting shows them for all).
+- As in the game's tracker: the **round icon** makes it your waypoint, a **click** shows it on the
+  map, **Shift-click** links it, **right-click** has waypoint, map, share, untrack and abandon.
+- **Quest item buttons** on a quest's line, to use its item.
+- **Professions**: tracked recipes with the reagents you're still missing ("1/2 Linen Cloth"), or
+  Ready. Click one to open it. **Achievements**: tracked ones with what's left to do.
+- The settings of NraKit's other lists: size, background and overall opacity, width, height (it
+  scrolls past that), header on top or bottom, hide the header, lock, hide in combat.
+- **In combat** it doesn't scroll, move or change its rows (its item buttons have to stay put, a rule
+  of the game); progress still updates, and it catches up after the fight.
+- Its header: click to fold, Shift-click to hide until your next login (`/nra tracker show` brings
+  it back), right-click for its settings.
 
 [Back to the overview](#features-at-a-glance)
 
