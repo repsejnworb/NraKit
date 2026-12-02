@@ -5,8 +5,9 @@ local _, ns = ...
 -- (ListFrame.lua: the same frame and settings, scrolling past its height).
 --
 -- Quests come in the tiers of Quest Tracker Order (QuestTrackerOrder.lua: order.Tiers), sorted
--- here without touching the watch list: Now (accepted or progressed lately), Hand In Here,
--- Quests, Hand In Elsewhere; or the game's order. To save room, only quests you're on now show
+-- here without touching the watch list: Now (accepted or progressed lately), This Zone (with
+-- Ready to Hand In: finished quests handed in here), Done (other finished quests), Quests; or
+-- the game's order. To save room, only quests you're on now show
 -- their objectives (a setting); the others are one line with their progress, and show it all on
 -- hover (or when expanded from their menu).
 --
@@ -67,9 +68,9 @@ local module = {
 			key = "questTrackerFinished",
 			type = "choice",
 			name = "Finished quests",
-			description = "Where quests ready to hand in go. Where you hand them in: on top in their turn-in zone, at the bottom everywhere else.",
-			default = "here",
-			choices = { { "here", "On Top Where You Hand Them In" }, { "always", "Always on Top" }, { "none", "Where They Are" } },
+			description = "Where quests ready to hand in go. By Zone: Ready to Hand In under This Zone when you hand them in here, the others in Done (above Quests). Each shows where it's handed in.",
+			default = "zone",
+			choices = { { "zone", "By Zone" }, { "always", "Always on Top" }, { "where", "Where They Are" } },
 		},
 		{
 			key = "questTrackerObjectives",
@@ -89,20 +90,20 @@ local module = {
 		{
 			key = "questTrackerSections",
 			name = "Section titles",
-			description = "Now, Hand In Here, Quests, Professions... above each part (click one to fold it).",
+			description = "Now, This Zone, Done, Quests, Professions... above each part (click one to fold it).",
 			default = true,
 		},
 		{
 			key = "questTrackerThisZone",
 			name = "Group the quests in this zone",
-			description = "A This Zone part (after Now and Hand In Here) for unfinished quests whose objectives are in the zone you're in.",
+			description = "A This Zone part (after Now) for quests whose objectives are in the zone you're in, with Ready to Hand In: the finished quests you hand in here.",
 			default = true,
 		},
 		{
 			key = "questTrackerDistances",
 			type = "choice",
 			name = "Distances",
-			description = "How far quests are (to their turn-in, once finished). Quests in This Zone: also Now and Hand In Here; far-off quests keep their room for their title.",
+			description = "How far quests are (to their turn-in, once finished). Quests in This Zone: also Now; far-off quests keep their room for their title.",
 			default = "zone",
 			choices = { { "zone", "Quests in This Zone" }, { "all", "Every Quest" }, { "off", "Off" } },
 		},
@@ -123,9 +124,13 @@ local SETTLE = 0.1 -- a burst of updates is one redraw
 local MAX_CRITERIA = 5 -- an achievement's open criteria shown (the rest on hover)
 -- The game's tracker's tick for a done objective (the font has no ✓ of its own).
 local CHECK = "|A:ui-questtracker-tracker-check:12:12|a "
+-- Where a finished quest is handed in: an arrow (the font has no → either), then the place.
+local TO = "|A:common-icon-forwardarrow:10:10|a"
 local PROGRESS_WIDTH = 44 -- "13/15+", "Done"
 local DISTANCE_WIDTH = 40 -- "2314y"
-local ITEM_WIDTH = 22 -- the quest item button's column (when a quest shown has one)
+local ITEM_WIDTH = 22 -- the quest item button's column (on a quest that has one)
+local TURN_IN_WIDTH = 110 -- the most a finished quest's turn-in place ("Thousand Needles") takes
+local RIGHT_PAD = 2 -- the rows' right end: in line with the header's arrow (the list's 6 plus this)
 
 local frame -- the list (ListFrame)
 local pool = UI.CreatePool()
@@ -221,7 +226,7 @@ local function QuestItem(logIndex)
 	return { itemID = itemID, link = link, icon = icon, showWhenComplete = showWhenComplete, logIndex = logIndex }
 end
 
-local SECTION_LABELS = { now = "Now", here = "Hand In Here", zone = "This Zone", quests = "Quests", elsewhere = "Hand In Elsewhere",
+local SECTION_LABELS = { now = "Now", zone = "This Zone", ready = "Ready to Hand In", done = "Done", quests = "Quests",
 	hidden = "Hidden", recipes = "Professions", achievements = "Achievements" }
 
 -- The zone you're in, and the quests whose objectives are in it: by the quest's map (a finished
@@ -229,21 +234,22 @@ local SECTION_LABELS = { now = "Now", here = "Hand In Here", zone = "This Zone",
 local function QuestsHere()
 	local here = order.ZoneOf(C_Map.GetBestMapForUnit("player"))
 	local zoneName = GetRealZoneText and GetRealZoneText()
-	local inZone, heading = {}, nil
+	local inZone, underHere, heading = {}, {}, nil
 	for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
 		local info = C_QuestLog.GetInfo(index)
 		if info and info.isHeader then
 			heading = info.title
 		elseif info and info.questID and info.questID > 0 then
-			local map = C_QuestLog.GetQuestUiMapID and C_QuestLog.GetQuestUiMapID(info.questID)
-			if map and map ~= 0 then
+			underHere[info.questID] = heading ~= nil and heading == zoneName
+			local map = order.QuestMap(info.questID)
+			if map then
 				inZone[info.questID] = here ~= nil and order.ZoneOf(map) == here
 			else
 				inZone[info.questID] = heading ~= nil and heading == zoneName
 			end
 		end
 	end
-	return inZone
+	return inZone, underHere, here
 end
 
 -- Whether a section is folded (Hidden starts folded).
@@ -257,19 +263,33 @@ end
 
 -- Which parts show their quests' objectives (Objectives), and their distance (Distances).
 local EXPANDED = { now = { now = true, zone = true, all = true }, zone = { zone = true, all = true } }
-local NEAR = { now = true, here = true, zone = true }
+local NEAR = { now = true, zone = true, ready = true }
 
-local function AddQuests(entries, key, quests, inZone)
-	if #quests == 0 then
-		return
+-- A finished quest's right column: where it's handed in (an arrow and "Feralas"; here: the
+-- sub-zone, when its map is one), else "Done".
+local function TurnIn(questID, here)
+	local map = order.QuestMap(questID)
+	local zone = map and order.ZoneOf(map)
+	local where = zone ~= here and zone or map ~= zone and map
+	local info = where and C_Map.GetMapInfo(where)
+	if info and type(info.name) == "string" and info.name ~= "" then
+		return TO .. "|cff33dd33" .. info.name .. "|r"
+	end
+	return "|cff33dd33Done|r"
+end
+
+-- A section's title (sub: under another, as Ready to Hand In under This Zone). False when it's
+-- folded (its quests don't show).
+local function AddSection(entries, key, count, sub)
+	if not (ns:GetOption("questTrackerSections") or key == "hidden") then
+		return true
 	end
 	local folded = Folded(key)
-	if ns:GetOption("questTrackerSections") or key == "hidden" then
-		table.insert(entries, { kind = "section", id = key, label = SECTION_LABELS[key], count = #quests, folded = folded })
-		if folded then
-			return
-		end
-	end
+	table.insert(entries, { kind = "section", id = key, label = SECTION_LABELS[key], count = count, folded = folded, sub = sub })
+	return not folded
+end
+
+local function AddRows(entries, key, quests, inZone, here)
 	for _, questID in ipairs(quests) do
 		local info, logIndex = LogInfo(questID)
 		local objectives = Objectives(questID)
@@ -286,7 +306,9 @@ local function AddQuests(entries, key, quests, inZone)
 		local hidden = key == "hidden"
 		expanded = expanded and not hidden and (mode ~= "none" or DB().expanded[questID] == true)
 		table.insert(entries, { kind = "quest", id = questID, title = Title(questID), level = info and info.level,
-			finished = finished, objectives = objectives, summary = Summary(questID, objectives), item = not hidden and item or nil,
+			finished = finished, objectives = objectives, item = not hidden and item or nil,
+			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and TurnIn(questID, here)
+				or Summary(questID, objectives),
 			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden })
 		if expanded and not finished then
 			for index, objective in ipairs(objectives) do
@@ -298,6 +320,12 @@ local function AddQuests(entries, key, quests, inZone)
 			table.insert(entries, { kind = "line", id = questID .. ":done", done = true,
 				text = type(text) == "string" and text ~= "" and text or "Ready to hand in" })
 		end
+	end
+end
+
+local function AddQuests(entries, key, quests, inZone, here)
+	if #quests > 0 and AddSection(entries, key, #quests) then
+		AddRows(entries, key, quests, inZone, here)
 	end
 end
 
@@ -385,15 +413,26 @@ end
 function tracker.Entries()
 	local entries = {}
 	local watched, hidden = tracker.Quests()
-	local inZone = QuestsHere()
+	local inZone, underHere, zoneHere = QuestsHere()
 	if ns:GetValue("questTrackerSort") == "game" then
-		AddQuests(entries, "quests", watched, inZone)
+		AddQuests(entries, "quests", watched, inZone, zoneHere)
 	else
-		local doing, here, rest, elsewhere = order.Tiers(watched, {
+		-- Finished quests (nearest first), apart unless they stay where they are.
+		local mode = ns:GetValue("questTrackerFinished") or "zone"
+		local doing, finished, rest = order.Tiers(watched, {
 			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
-			finished = ns:GetValue("questTrackerFinished") or "here",
+			finished = mode == "where" and "none" or "always",
 		})
-		-- This Zone: the unfinished quests whose objectives are where you are.
+		-- By Zone: the ones handed in here (or under this zone in the quest log) are ready to hand
+		-- in; the others are Done.
+		local ready, done = {}, finished
+		if mode == "zone" then
+			done = {}
+			for _, questID in ipairs(finished) do
+				table.insert((inZone[questID] or underHere[questID]) and ready or done, questID)
+			end
+		end
+		-- This Zone: the quests whose objectives are where you are.
 		local zone, others = {}, rest
 		if ns:GetOption("questTrackerThisZone") then
 			others = {}
@@ -401,13 +440,26 @@ function tracker.Entries()
 				table.insert(inZone[questID] and zone or others, questID)
 			end
 		end
-		AddQuests(entries, "now", doing, inZone)
-		AddQuests(entries, "here", here, inZone)
-		AddQuests(entries, "zone", zone, inZone)
-		AddQuests(entries, "quests", others, inZone)
-		AddQuests(entries, "elsewhere", elsewhere, inZone)
+		AddQuests(entries, "now", doing, inZone, zoneHere)
+		if mode == "always" then
+			AddQuests(entries, "done", done, inZone, zoneHere)
+		end
+		if ns:GetOption("questTrackerThisZone") then
+			if #zone + #ready > 0 and AddSection(entries, "zone", #zone + #ready) then
+				AddRows(entries, "zone", zone, inZone, zoneHere)
+				if #ready > 0 and AddSection(entries, "ready", #ready, true) then
+					AddRows(entries, "ready", ready, inZone, zoneHere)
+				end
+			end
+		else
+			AddQuests(entries, "ready", ready, inZone, zoneHere)
+		end
+		if mode ~= "always" then
+			AddQuests(entries, "done", done, inZone, zoneHere)
+		end
+		AddQuests(entries, "quests", others, inZone, zoneHere)
 	end
-	AddQuests(entries, "hidden", hidden, inZone)
+	AddQuests(entries, "hidden", hidden, inZone, zoneHere)
 	local recipes = tracker.Recipes()
 	if #recipes > 0 then
 		local folded = Folded("recipes")
@@ -776,6 +828,7 @@ local function Fill(row, entry)
 	local kind = entry.kind
 	if kind == "section" then
 		row.text:SetText(("%s  |cff666666%d|r"):format(entry.label:upper(), entry.count))
+		row.text:SetPoint("LEFT", entry.sub and 16 or 6, 0)
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
 		local title = entry.title
@@ -792,15 +845,24 @@ local function Fill(row, entry)
 		-- The title comes first: progress has a column (empty on a quest showing its objectives,
 		-- which then gives the title its room), and the distance only shows when the whole title
 		-- fits beside it.
+		-- A finished quest's turn-in place is as wide as it is (up to TURN_IN_WIDTH; the arrow 10).
 		local progress = entry.expanded and not entry.finished and "" or entry.summary
+		local progressWidth = progress ~= "" and PROGRESS_WIDTH or 0
+		if entry.finished and progress ~= "" then
+			local arrow = progress:find(TO, 1, true) and 10 or 0
+			tracker.measure:SetText((progress:gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+			progressWidth = math.min(TURN_IN_WIDTH,
+				math.max(PROGRESS_WIDTH, math.ceil(tracker.measure:GetStringWidth()) + arrow + 2))
+		end
 		row.progress:SetText(progress)
-		row.progress:SetWidth(progress ~= "" and PROGRESS_WIDTH or 0.1)
+		row.progress:SetWidth(math.max(progressWidth, 0.1))
 		local mode = ns:GetValue("questTrackerDistances") or "zone"
 		local distance = (mode == "all" or (mode == "zone" and entry.near)) and entry.distance
 			and ("%dy"):format(entry.distance) or ""
-		local itemSpace = tracker.itemColumn and ITEM_WIDTH + 2 or 0
-		local room = (ns:GetValue("questTrackerListWidth") or 260) - 12 - INDENT - itemSpace
-			- (progress ~= "" and PROGRESS_WIDTH + 2 or 0) - 4
+		-- The item button's room only on a quest with one.
+		local itemSpace = entry.item and ITEM_WIDTH + 2 or 0
+		local contentWidth = frame.contentWidth or (ns:GetValue("questTrackerListWidth") or 260) - 6
+		local room = contentWidth - INDENT - itemSpace - (progressWidth > 0 and progressWidth or 0) - 4 - RIGHT_PAD
 		tracker.measure:SetText(distance)
 		local distanceWidth = distance ~= "" and math.ceil(tracker.measure:GetStringWidth()) + 6 or 0
 		tracker.measure:SetText(title)
@@ -810,7 +872,7 @@ local function Fill(row, entry)
 		row.distance:SetText(distance ~= "" and ("|cff888888%s|r"):format(distance) or "")
 		row.distance:SetWidth(math.max(distanceWidth, 0.1))
 		row.distance:ClearAllPoints()
-		row.distance:SetPoint("RIGHT", -(itemSpace + 2), 0)
+		row.distance:SetPoint("RIGHT", -(itemSpace + RIGHT_PAD), 0)
 		row.title:SetAlpha(entry.hidden and 0.5 or 1)
 		row.poi:SetQuest(entry.id, entry.finished)
 	elseif kind == "line" then
@@ -1088,10 +1150,6 @@ function tracker.Refresh()
 	end
 	local folded = DB().folded.all == true
 	local newShape = folded and "folded" or Shape(entries)
-	tracker.itemColumn = false
-	for _, entry in ipairs(entries) do
-		tracker.itemColumn = tracker.itemColumn or entry.item ~= nil
-	end
 	if inCombat and shape and newShape ~= shape then
 		-- Different rows: after the fight (the words of the rows that stay are updated).
 		pending = true
@@ -1118,18 +1176,21 @@ function tracker.Refresh()
 	else
 		pool:ReleaseAll()
 		wipe(rows)
-		local y = 2
-		if not folded then
-			for _, entry in ipairs(entries) do
-				local row = pool:Acquire(entry.kind, CREATE[entry.kind])
-				row:SetPoint("TOPLEFT", 0, -y)
-				row:SetPoint("RIGHT", frame.scroll.content, "RIGHT", 0, 0)
-				Fill(row, entry)
-				table.insert(rows, { row = row, entry = entry })
-				y = y + HEIGHTS[entry.kind]
-			end
+		-- Laid out first: whether it scrolls sets how wide the rows are (their titles' room).
+		local height = 2
+		for _, entry in ipairs(folded and {} or entries) do
+			height = height + HEIGHTS[entry.kind]
 		end
-		frame:Layout({ width = width, folded = folded, contentHeight = y + 2, minItemsHeight = QUEST_HEIGHT * 2 })
+		frame:Layout({ width = width, folded = folded, contentHeight = height + 2, minItemsHeight = QUEST_HEIGHT * 2 })
+		local y = 2
+		for _, entry in ipairs(folded and {} or entries) do
+			local row = pool:Acquire(entry.kind, CREATE[entry.kind])
+			row:SetPoint("TOPLEFT", 0, -y)
+			row:SetPoint("RIGHT", frame.scroll.content, "RIGHT", 0, 0)
+			Fill(row, entry)
+			table.insert(rows, { row = row, entry = entry })
+			y = y + HEIGHTS[entry.kind]
+		end
 		shape = newShape
 	end
 	frame:ShowFaded()
@@ -1283,6 +1344,12 @@ end
 -- Show distances was a checkbox (now: which quests), and Objectives' default is now Now and This
 -- Zone (it came before it existed).
 function module:Migrate(db)
+	-- Finished quests: "here" (on top where you hand them in) is now By Zone; "none" Where They Are.
+	if db.questTrackerFinished == "here" then
+		db.questTrackerFinished = "zone"
+	elseif db.questTrackerFinished == "none" then
+		db.questTrackerFinished = "where"
+	end
 	if db.questTrackerDistance ~= nil and db.questTrackerDistances == nil then
 		db.questTrackerDistances = db.questTrackerDistance and "zone" or "off"
 	end

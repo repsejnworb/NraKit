@@ -203,7 +203,7 @@ The game's quest tracker in a **useful order**, instead of the order you picked 
 
 ### Quest Tracker *(beta)*
 NraKit's **own tracker**, in place of the game's (which it hides): **every quest in your log** (no 25-quest limit; hide one, show it again), profession recipes and achievements in one list.
-- **What you're doing now on top**, then what you can hand in here, **this zone's quests**, the rest, and hand-ins for other zones at the bottom (each part folds).
+- **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds).
 - **Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest, with their progress. Point at one for everything. Distances for quests here (or all, or off).
 - As in the game's tracker: the **round icon** makes it your waypoint, click for the map, Shift-click to link, right-click to share, untrack or abandon.
 - **Quest item buttons**, tracked **recipes** with what's missing, tracked **achievements**; optionally tracks quests you make progress on.

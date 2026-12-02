@@ -1,5 +1,5 @@
--- Quest Tracker: NraKit's own tracker. Quests in tiers (Now, Hand In Here, Quests, Hand In
--- Elsewhere) with compact lines, the round icon, clicks and menu; tracked recipes and
+-- Quest Tracker: NraKit's own tracker. Quests in tiers (Now, This Zone with Ready to Hand In,
+-- Done, Quests) with compact lines, the round icon, clicks and menu; tracked recipes and
 -- achievements; quest item buttons (secure, placed out of combat); the list frozen in combat; the
 -- game's tracker hidden.
 
@@ -73,14 +73,15 @@ return {
 		C_QuestLog.GetDistanceSqToQuest = function()
 			return 400
 		end
-		C_QuestLog.GetQuestUiMapID = function(questID)
+		GetQuestUiMapID = function(questID)
 			return turnIn[questID]
 		end
 		C_Map.GetBestMapForUnit = function()
 			return 1429
 		end
+		local mapNames = { [1429] = "Elwynn Forest", [1436] = "Westfall" }
 		C_Map.GetMapInfo = function(mapID)
-			return { mapID = mapID, mapType = 3 }
+			return { mapID = mapID, mapType = 3, name = mapNames[mapID] }
 		end
 		Enum.UIMapType = { Zone = 3 }
 		GetQuestLogSpecialItemInfo = function(logIndex)
@@ -173,20 +174,62 @@ return {
 			Update()
 		end)
 
-		t.test("finished quests: hand in here on top, elsewhere at the bottom", function()
+		t.test("finished quests: Ready to Hand In under This Zone, the others Done above Quests", function()
 			finished[3], turnIn[3] = true, 1436 -- Westfall
 			finished[1], turnIn[1] = true, 1429 -- here
 			Update() -- (finishing them is progress: under Now for a while)
 			wow.advance(11 * 60)
 			Update()
 			Update()
-			t.equal(Titles(), "Hand In Here,1,Quests,2,Hand In Elsewhere,3", "the tiers")
-			local _, entry = Row(3)
-			t.equal(entry.summary, "|cff33dd33Done|r", "done")
+			local titles = Titles()
+			local _, elsewhere = Row(3)
+			local _, here = Row(1)
+			ns:SetSetting("questTrackerFinished", "always")
+			local always = Titles()
+			ns:SetSetting("questTrackerFinished", "where")
+			local where = Titles()
+			ns:SetSetting("questTrackerFinished", "zone")
 			finished, turnIn = {}, {}
 			Update()
 			wow.advance(11 * 60)
 			Update()
+			t.equal(titles, "This Zone,Ready to Hand In,1,Done,3,Quests,2", "by zone")
+			t.equal(elsewhere.summary, "|A:common-icon-forwardarrow:10:10|a|cff33dd33Westfall|r", "where it's handed in")
+			t.equal(here.summary, "|cff33dd33Done|r", "here: just done")
+			t.equal(always, "Done,1,3,Quests,2", "always on top")
+			t.equal(where, "This Zone,1,Quests,2,3", "where they are")
+		end)
+
+		t.test("a finished quest under this zone's heading in the log is ready to hand in here", function()
+			GetRealZoneText = function()
+				return "Elwynn Forest"
+			end
+			C_QuestLog.GetInfo = function(index)
+				if index == 1 then
+					return { isHeader = true, title = "Elwynn Forest" }
+				end
+				return { questID = log[index - 1], isHeader = false, level = 10 }
+			end
+			C_QuestLog.GetNumQuestLogEntries = function()
+				return #log + 1
+			end
+			finished[2] = true -- no map known
+			Update()
+			wow.advance(11 * 60)
+			Update()
+			Update()
+			local titles = Titles()
+			finished = {}
+			C_QuestLog.GetInfo = function(index)
+				return { questID = log[index], isHeader = false, level = 10 }
+			end
+			C_QuestLog.GetNumQuestLogEntries = function()
+				return #log
+			end
+			Update()
+			wow.advance(11 * 60)
+			Update()
+			t.ok(titles:find("Ready to Hand In,2", 1, true), "ready here: " .. titles)
 		end)
 
 		t.test("the round icon makes a quest your waypoint; clicks and the menu", function()
@@ -482,9 +525,29 @@ return {
 			titles[1] = "A Very Long Quest Title That Goes On And On"
 			Update()
 			t.equal(Row(1).distance.text, "", "a long one: no distance, the title gets the room")
-			titles[1] = "Kobold Candles"
+			-- The item button's room only on its own row (24 characters: fit beside the distance
+			-- without an item, not with one).
+			local had = items[1]
+			titles[1], titles[2], items[1], items[2] = ("x"):rep(24), ("x"):rep(24), 5000, nil
+			Update()
+			local withItem, without = Row(1).distance.text, Row(2).distance.text
+			titles[1], titles[2], items[1] = "Kobold Candles", "Wolf Meat", had
 			ns:SetSetting("questTrackerDistances", "zone")
 			Update()
+			t.equal(withItem, "", "beside an item: the title gets the room")
+			t.ok(without:find("20y", 1, true), "no item: no room kept for one")
+		end)
+
+		t.test("Finished quests' old choices carry over", function()
+			local db = { questTrackerFinished = "here" }
+			ns.modules.questTracker:Migrate(db)
+			t.equal(db.questTrackerFinished, "zone", "on top where you hand them in: By Zone")
+			db.questTrackerFinished = "none"
+			ns.modules.questTracker:Migrate(db)
+			t.equal(db.questTrackerFinished, "where", "Where They Are")
+			db.questTrackerFinished = "always"
+			ns.modules.questTracker:Migrate(db)
+			t.equal(db.questTrackerFinished, "always", "Always on Top stays")
 		end)
 
 		t.test("turned off: gone, and the game's tracker back", function()

@@ -18,7 +18,8 @@ local _, ns = ...
 --   list:Layout({ width, contentHeight, folded, alwaysHideHeader, headerWidth, minItemsHeight,
 --                 contentWidth, gutter })
 --                  after drawing the items: size, header, backgrounds, height (past which the
---                  items scroll)
+--                  items scroll, with room for the scroll marker on the right only then);
+--                  list.contentWidth is then the items' width
 --   list:ShowFaded(alpha)   show (fading in after combat); UI.FadeOut(list) hides it for combat
 --
 -- Its options (prefix .. suffix): HideHeader (the header shows while the mouse is near), Lock,
@@ -345,14 +346,6 @@ function UI.CreateListFrame(spec)
 		self.folded = folded
 		self.itemsBorder:SetShown(not folded)
 		local up = GrowsUp()
-		-- The items' scroll area, with room on the right for its scroll marker (none: Icons).
-		local gutter = state.gutter or 9
-		if gutter ~= self.gutter then
-			self.gutter = gutter
-			self.scroll:ClearAllPoints()
-			self.scroll:SetPoint("TOPLEFT", self.itemsBg, "TOPLEFT", 0, -2)
-			self.scroll:SetPoint("BOTTOMRIGHT", self.itemsBg, "BOTTOMRIGHT", -gutter, 2)
-		end
 		local layout = (up and "up" or "down") .. (headerHidden and " hidden" or "")
 		if layout ~= self.layout then
 			local growChanged = self.layout == nil or (self.layout:find("^up") ~= nil) ~= up
@@ -403,8 +396,6 @@ function UI.CreateListFrame(spec)
 		end
 		-- As tall as the items, up to the list's height; past that they scroll.
 		local itemsHeight = state.contentHeight or 0
-		self.scroll.content:SetWidth(state.contentWidth or (width - 12))
-		self.scroll.content:SetHeight(math.max(itemsHeight, 1))
 		local top = headerHidden and 0 or headerHeight
 		local maxHeight = Value("Height") or 300
 		if Option("AutoHeight") then
@@ -416,6 +407,19 @@ function UI.CreateListFrame(spec)
 			maxHeight = room / scale - 8
 		end
 		maxHeight = math.max(maxHeight, top + (state.minItemsHeight or 24))
+		-- Room on the right for the scroll marker only when they scroll (none: Icons); the items
+		-- end 6 in otherwise. self.contentWidth: how wide they are.
+		self.scrolls = top + itemsHeight + 4 > maxHeight
+		local gutter = self.scrolls and (state.gutter or 9) or 0
+		if gutter ~= self.gutter then
+			self.gutter = gutter
+			self.scroll:ClearAllPoints()
+			self.scroll:SetPoint("TOPLEFT", self.itemsBg, "TOPLEFT", 0, -2)
+			self.scroll:SetPoint("BOTTOMRIGHT", self.itemsBg, "BOTTOMRIGHT", -gutter, 2)
+		end
+		self.contentWidth = state.contentWidth or (width - (self.scrolls and gutter + 3 or 6))
+		self.scroll.content:SetWidth(self.contentWidth)
+		self.scroll.content:SetHeight(math.max(itemsHeight, 1))
 		self:SetHeight(math.min(top + itemsHeight + 4, maxHeight))
 		self.scroll:SetScroll(self.scroll:GetVerticalScroll())
 	end

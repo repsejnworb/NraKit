@@ -129,6 +129,16 @@ return {
 			ns:SetSetting("farmGoalsListHeight", 320)
 		end)
 
+		t.test("room for the scroll marker only when the items scroll", function()
+			local scroll = rawget(tracker, "scroll")
+			tracker:Layout({ width = 200, contentHeight = 40 })
+			t.equal(scroll.content:GetWidth(), 194, "they fit: the items reach 6 in")
+			t.equal(rawget(tracker, "scrolls"), false, "no scrolling")
+			tracker:Layout({ width = 200, contentHeight = 5000 })
+			t.equal(scroll.content:GetWidth(), 188, "they scroll: the marker's strip beside them")
+			ns:SetSetting("farmGoalsListHeight", 320)
+		end)
+
 		t.test("a grip resizes it (not while it's locked); Grow with its items: only the width", function()
 			local grip = rawget(tracker, "grip")
 			t.ok(grip and grip:IsShown(), "a grip")

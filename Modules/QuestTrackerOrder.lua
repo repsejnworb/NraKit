@@ -184,9 +184,16 @@ end
 order.ZoneOf = ZoneOf
 
 -- A finished quest you hand in in the zone you're in.
+-- A quest's map (a finished one's: where it's handed in), or nil. A global on Forever: there's
+-- no C_QuestLog.GetQuestUiMapID.
+function order.QuestMap(questID)
+	local map = GetQuestUiMapID and GetQuestUiMapID(questID)
+	return type(map) == "number" and map ~= 0 and map or nil
+end
 function order.HandInHere(questID)
 	local here = ZoneOf(C_Map.GetBestMapForUnit("player"))
-	local turnIn = C_QuestLog.GetQuestUiMapID and ZoneOf(C_QuestLog.GetQuestUiMapID(questID))
+	local map = order.QuestMap(questID)
+	local turnIn = map and ZoneOf(map)
 	return here ~= nil and turnIn ~= nil and here == turnIn
 end
 

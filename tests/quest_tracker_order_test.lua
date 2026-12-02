@@ -62,7 +62,7 @@ return {
 		C_QuestLog.GetDistanceSqToQuest = function(questID)
 			return distance[questID]
 		end
-		C_QuestLog.GetQuestUiMapID = function(questID)
+		GetQuestUiMapID = function(questID)
 			return turnIn[questID]
 		end
 		Enum.UIMapType = { Continent = 2, Zone = 3, Dungeon = 4, Micro = 5 }

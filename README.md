@@ -362,16 +362,18 @@ recipes and achievements in one list, like the Goals and Reminders lists.
 
 - **Quests in the order of what you're doing**: **Now** (quests you accepted, progressed or fought a
   mob for lately),
-  **Hand In Here**, **This Zone** (unfinished quests whose objectives are where you are), **Quests**,
-  **Hand In Elsewhere**, each with a small title you can click to fold it. Or simply as you tracked
-  them. Stay on top for, where finished quests go and the This Zone part are settings.
+  **This Zone** (quests whose objectives are where you are, with **Ready to Hand In**: finished quests
+  you hand in here), **Done** (finished quests for other zones), **Quests**, each with a small title
+  you can click to fold it. Or simply as you tracked them. Stay on top for, where finished quests go
+  (by zone, always on top, or where they are) and the This Zone part are settings.
+- **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress.
 - **Track a quest when you progress it** (off by default): an untracked quest joins the tracker.
 - **The quests that matter get two lines**: the full title, then the objectives (with the game's tick
   for done ones). **Objectives**: for Now and This Zone (default), only Now, every quest, or none.
   The others are **one line** each: the title (level-coloured, with its level when Quest Level is on)
-  and progress ("3/8", "Done"), in columns that line up. Point at any quest to see everything, or show
+  and progress ("3/8"), in columns that line up, up to the list's right edge. Point at any quest to see everything, or show
   its objectives from its menu.
-- **Distances**: for quests in this zone (and Now and Hand In Here; the default), every quest, or off.
+- **Distances**: for quests in this zone (and Now; the default), every quest, or off.
   Far-off quests keep the room for their title.
 - As in the game's tracker: the **round icon** makes it your waypoint, a **click** shows it on the
   map, **Shift-click** links it, **right-click** has waypoint, map, share, untrack and abandon.
