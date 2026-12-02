@@ -129,6 +129,42 @@ return {
 			ns:SetSetting("farmGoalsListHeight", 320)
 		end)
 
+		t.test("a grip resizes it (not while it's locked); Grow with its items: only the width", function()
+			local grip = rawget(tracker, "grip")
+			t.ok(grip and grip:IsShown(), "a grip")
+			ns:SetSetting("farmGoalsListLock", true)
+			t.ok(not grip:IsShown(), "locked: no grip")
+			ns:SetSetting("farmGoalsListLock", false)
+			t.ok(grip:IsShown(), "back")
+			ns.goals.SetView("full")
+			rawset(tracker, "GetEffectiveScale", function()
+				return 1
+			end)
+			local cursor = { 500, 500 }
+			GetCursorPosition = function()
+				return cursor[1], cursor[2]
+			end
+			local width, height = ns:GetValue("farmGoalsWidth"), ns:GetValue("farmGoalsListHeight")
+			grip.scripts.OnMouseDown(grip, "LeftButton")
+			cursor = { 540, 470 }
+			grip.scripts.OnUpdate(grip)
+			grip.scripts.OnMouseUp(grip)
+			t.equal(ns:GetValue("farmGoalsWidth"), width + 40, "wider (the Full view's width)")
+			t.equal(ns:GetValue("farmGoalsListHeight"), height + 30, "taller (dragged down)")
+			ns:SetSetting("farmGoalsListAutoHeight", true)
+			grip.scripts.OnMouseDown(grip, "LeftButton")
+			cursor = { 560, 400 }
+			grip.scripts.OnUpdate(grip)
+			grip.scripts.OnMouseUp(grip)
+			t.equal(ns:GetValue("farmGoalsListHeight"), height + 30, "growing with its items: the height isn't set")
+			ns:SetSetting("farmGoalsListHeight", 100)
+			t.ok(tracker:GetHeight() > 100, "and the Height setting doesn't cap it")
+			ns:SetSetting("farmGoalsListAutoHeight", false)
+			t.equal(tracker:GetHeight(), 100, "off: capped again")
+			ns:SetSetting("farmGoalsListHeight", 320)
+			ns:SetSetting("farmGoalsWidth", width)
+		end)
+
 		t.test("Hide in combat: fades out as the fight starts, back after", function()
 			wow.fire("PLAYER_REGEN_DISABLED")
 			wow.advance(0.3)

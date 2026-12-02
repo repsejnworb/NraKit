@@ -451,6 +451,42 @@ return {
 			t.equal(db.questTrackerObjectives, "now", "once: a later choice of Now stays")
 		end)
 
+		t.test("Now is kept over a reload (per character, in real time)", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			wow.advance(31 * 60)
+			wow.fire("QUEST_ACCEPTED", 2)
+			Update()
+			local saved = NraKitDB.questOrderRecent[ns:PlayerName()]
+			t.ok(saved and saved[2], "kept")
+			-- A reload: nothing followed, then followed again with what was kept.
+			ns:SetSetting("questTracker", false)
+			-- (earlier tests' marks are recent in real time too: only these two)
+			wipe(saved)
+			saved[2] = time()
+			saved[1] = time() - 60 -- a minute ago, before the reload
+			ns:SetSetting("questTracker", true)
+			Update()
+			t.ok(Titles():find("^Now,2,1,") ~= nil, "both back under Now, the latest first: " .. Titles())
+			saved[1] = time() - 25 * 60 * 60
+			ns:SetSetting("questTracker", false)
+			ns:SetSetting("questTracker", true)
+			t.equal(saved[1], nil, "older than a day: let go")
+			wow.advance(31 * 60)
+			Update()
+		end)
+
+		t.test("the title comes first: a distance shows only when the whole title fits beside it", function()
+			ns:SetSetting("questTrackerDistances", "all")
+			Update()
+			t.ok(Row(1).distance.text:find("20y", 1, true), "a short title: its distance")
+			titles[1] = "A Very Long Quest Title That Goes On And On"
+			Update()
+			t.equal(Row(1).distance.text, "", "a long one: no distance, the title gets the room")
+			titles[1] = "Kobold Candles"
+			ns:SetSetting("questTrackerDistances", "zone")
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

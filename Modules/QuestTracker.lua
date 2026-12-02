@@ -702,7 +702,7 @@ function CREATE.quest()
 	row.progress = MakeText(row, "GameFontHighlightSmall")
 	row.progress:SetJustifyH("RIGHT")
 	row.progress:SetWidth(PROGRESS_WIDTH)
-	row.progress:SetPoint("RIGHT", row.distance, "LEFT", -4, 0)
+	row.progress:SetPoint("RIGHT", row.distance, "LEFT", 0, 0)
 	row.title = MakeText(row, "GameFontNormal")
 	row.title:SetPoint("LEFT", INDENT, 0)
 	row.title:SetPoint("RIGHT", row.progress, "LEFT", -4, 0)
@@ -789,13 +789,28 @@ local function Fill(row, entry)
 		else
 			row.title:SetTextColor(unpack(UI.GOLD))
 		end
-		row.progress:SetText(entry.expanded and not entry.finished and "" or entry.summary)
+		-- The title comes first: progress has a column (empty on a quest showing its objectives,
+		-- which then gives the title its room), and the distance only shows when the whole title
+		-- fits beside it.
+		local progress = entry.expanded and not entry.finished and "" or entry.summary
+		row.progress:SetText(progress)
+		row.progress:SetWidth(progress ~= "" and PROGRESS_WIDTH or 0.1)
 		local mode = ns:GetValue("questTrackerDistances") or "zone"
-		local distance = mode == "all" or (mode == "zone" and entry.near)
-		row.distance:SetText(distance and entry.distance and ("|cff888888%dy|r"):format(entry.distance) or "")
-		row.distance:SetWidth(distance and DISTANCE_WIDTH or 1)
+		local distance = (mode == "all" or (mode == "zone" and entry.near)) and entry.distance
+			and ("%dy"):format(entry.distance) or ""
+		local itemSpace = tracker.itemColumn and ITEM_WIDTH + 2 or 0
+		local room = (ns:GetValue("questTrackerListWidth") or 260) - 12 - INDENT - itemSpace
+			- (progress ~= "" and PROGRESS_WIDTH + 2 or 0) - 4
+		tracker.measure:SetText(distance)
+		local distanceWidth = distance ~= "" and math.ceil(tracker.measure:GetStringWidth()) + 6 or 0
+		tracker.measure:SetText(title)
+		if distanceWidth > 0 and tracker.measure:GetStringWidth() > room - distanceWidth then
+			distance, distanceWidth = "", 0
+		end
+		row.distance:SetText(distance ~= "" and ("|cff888888%s|r"):format(distance) or "")
+		row.distance:SetWidth(math.max(distanceWidth, 0.1))
 		row.distance:ClearAllPoints()
-		row.distance:SetPoint("RIGHT", tracker.itemColumn and -(ITEM_WIDTH + 2) or -4, 0)
+		row.distance:SetPoint("RIGHT", -(itemSpace + 2), 0)
 		row.title:SetAlpha(entry.hidden and 0.5 or 1)
 		row.poi:SetQuest(entry.id, entry.finished)
 	elseif kind == "line" then
@@ -852,8 +867,12 @@ local function CreateFrameOnce()
 		positionKey = "questTrackerPosition",
 		defaultPoint = { "TOPRIGHT", "TOPRIGHT", -90, -260 },
 		headerHeight = HEADER_HEIGHT,
+		resize = { widthKey = "questTrackerListWidth", widthMin = 180, widthMax = 480 },
 	})
 	tracker.frame = frame
+	-- Measures a title's whole width (no width of its own to cut it short).
+	tracker.measure = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+	tracker.measure:Hide()
 	local header = frame.header
 	frame.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	frame.title:SetPoint("LEFT", 8, 0)

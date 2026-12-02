@@ -1415,6 +1415,7 @@ local function CreateTracker()
 		positionKey = "remindersTrackerPosition",
 		defaultPoint = { "TOPRIGHT", "TOPRIGHT", -260, -420 },
 		headerHeight = TRACKER_HEADER,
+		resize = { widthKey = "remindersListWidth", widthMin = 200, widthMax = 600 },
 	})
 	local header = tracker.header
 	tracker.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")

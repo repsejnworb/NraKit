@@ -90,6 +90,41 @@ local MAX_WATCHES = type(Constants) == "table" and type(Constants.QuestWatchCons
 
 local recent = {} -- [questID] = GetTime() of its last progress
 
+-- Kept over a reload or logout, per character: as real time (the game's clock, GetTime, starts
+-- again with the client). NraKitDB.questOrderRecent[character][questID] = time().
+local KEEP_SAVED = 24 * 60 * 60
+
+local function Saved()
+	NraKitDB.questOrderRecent = NraKitDB.questOrderRecent or {}
+	local name = ns:PlayerName()
+	NraKitDB.questOrderRecent[name] = NraKitDB.questOrderRecent[name] or {}
+	return NraKitDB.questOrderRecent[name]
+end
+
+-- A quest you're doing now (accepted, progressed, fought for): its time, kept.
+local function Mark(questID, at)
+	at = at or GetTime()
+	recent[questID] = at
+	Saved()[questID] = math.floor(time() - (GetTime() - at) + 0.5)
+end
+
+local function Forget(questID)
+	recent[questID] = nil
+	Saved()[questID] = nil
+end
+
+-- What was kept, back into the game's clock (once, when following starts).
+local function LoadSaved()
+	local saved, now = Saved(), time()
+	for questID, at in pairs(saved) do
+		if now - at > KEEP_SAVED then
+			saved[questID] = nil
+		else
+			recent[questID] = math.max(recent[questID] or -math.huge, GetTime() - (now - at))
+		end
+	end
+end
+
 local function Enabled()
 	return ns:IsModuleEnabled(module.key)
 end
@@ -346,7 +381,7 @@ function order.Progressed()
 	snapshot = now
 	for questID in pairs(recent) do
 		if not now[questID] then
-			recent[questID] = nil
+			Forget(questID)
 		end
 	end
 	return progressed
@@ -373,7 +408,7 @@ local function Check()
 	-- What you're doing now, for both trackers.
 	for _, questID in ipairs(progressed) do
 		ns:Debug("questorder", "progress: %s", Title(questID))
-		recent[questID] = GetTime()
+		Mark(questID)
 	end
 	for _, listener in ipairs(listeners) do
 		listener(progressed)
@@ -471,7 +506,7 @@ local function Fought(guid, why)
 	local marked = false
 	for _, questID in ipairs(guid and mobs[guid] or {}) do
 		if C_QuestLog.GetLogIndexForQuestID(questID) and not IsFinished(questID) then
-			recent[questID] = GetTime()
+			Mark(questID)
 			marked = true
 			ns:Debug("questorder", "%s a mob for %s", why, Title(questID))
 		end
@@ -514,7 +549,7 @@ events:SetScript("OnEvent", function(_, event, questID, victim)
 	if event == "QUEST_ACCEPTED" then
 		-- Just accepted: what you're about to do (if it's tracked, at the next look).
 		if questID then
-			recent[questID] = GetTime()
+			Mark(questID)
 			ns:Debug("questorder", "accepted: %s", Title(questID))
 		end
 		Soon()
@@ -545,6 +580,7 @@ function order.Use(who, on)
 		end
 	end
 	if now and not before then
+		LoadSaved()
 		order.ResetSnapshot()
 	end
 	if on then

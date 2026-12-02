@@ -381,6 +381,7 @@ return {
 			watched = { 1, 2, 3, 4, 6 }
 			Progress(4, 9)
 			t.equal(Order(), "1,2,3,4,6", "left alone")
+			NraKitDB.questOrderRecent = nil -- (earlier tests' marks are recent in real time: the stand-in's clocks differ)
 			ns:SetSetting("questTrackerOrder", true)
 			RunTimers()
 			t.equal(Order(), "2,1,3,4,6", "on: the hand-in here first")

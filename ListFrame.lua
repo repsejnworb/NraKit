@@ -10,6 +10,8 @@ local _, ns = ...
 --       defaultPoint = { "TOPRIGHT", "TOPRIGHT", -260, -420 },
 --       headerHeight = 28,
 --       oldPosition = function(frame) ... end, -- optional: places it from an older saved place
+--       resize = { widthKey, widthMin, widthMax }, -- optional: a grip to resize it (widthKey: its
+--                                              -- width option, or a function returning it)
 --   })
 --   list.header    the header (a Button: put the title and buttons on it; drags the list)
 --   list.scroll    the items' scroll area: fill list.scroll.content
@@ -21,7 +23,8 @@ local _, ns = ...
 --
 -- Its options (prefix .. suffix): HideHeader (the header shows while the mouse is near), Lock,
 -- HideInCombat, Scale, Background, BackgroundSplit with HeaderBackground and ItemsBackground,
--- HoverBackground (backgrounds come up while the mouse is over it), Alpha, Height, Grow ("down":
+-- HoverBackground (backgrounds come up while the mouse is over it), Alpha, AutoHeight (as tall as
+-- its items, up to the screen's edge), Height, Grow ("down":
 -- header on top; "up": header at the bottom, the list growing upwards).
 --
 -- It's held by the corner on the header's side (top-left, or bottom-left growing up), so folding
@@ -129,7 +132,14 @@ function ns.ListOptions(prefix, spec)
 		table.insert(options, option)
 	end
 	table.insert(options, {
+		key = prefix .. "AutoHeight",
+		name = "Grow with its items",
+		description = ("No height of its own: the %s is as tall as its items, up to the edge of the screen (then it scrolls). Only its width is yours to set."):format(noun),
+		default = Default("AutoHeight", false),
+	})
+	table.insert(options, {
 		key = prefix .. "Height",
+		disabledBy = prefix .. "AutoHeight",
 		type = "number",
 		name = "Height",
 		description = ("The most the %s grows to. With fewer items it's smaller; with more, scroll it with the mouse wheel."):format(noun),
@@ -386,6 +396,7 @@ function UI.CreateListFrame(spec)
 		end
 		self:ApplyBackgrounds()
 		self.scroll:SetShown(not folded)
+		self:PlaceGrip(folded)
 		if folded then
 			self:SetHeight(headerHeight)
 			return
@@ -395,9 +406,92 @@ function UI.CreateListFrame(spec)
 		self.scroll.content:SetWidth(state.contentWidth or (width - 12))
 		self.scroll.content:SetHeight(math.max(itemsHeight, 1))
 		local top = headerHidden and 0 or headerHeight
-		local maxHeight = math.max(Value("Height") or 300, top + (state.minItemsHeight or 24))
+		local maxHeight = Value("Height") or 300
+		if Option("AutoHeight") then
+			-- As tall as it needs, up to the screen's edge on its growing side.
+			local saved, scale = NraKitDB[spec.positionKey], self:GetScale()
+			-- (its saved place is in screen units: the list's own times its size)
+			local edge = saved and saved.screen and saved[4] or (up and 0 or UIParent:GetHeight())
+			local room = up and (UIParent:GetHeight() - edge) or edge
+			maxHeight = room / scale - 8
+		end
+		maxHeight = math.max(maxHeight, top + (state.minItemsHeight or 24))
 		self:SetHeight(math.min(top + itemsHeight + 4, maxHeight))
 		self.scroll:SetScroll(self.scroll:GetVerticalScroll())
+	end
+
+	-- The resize grip: at the corner away from the header (bottom-right, or top-right growing up),
+	-- while it isn't locked. Dragging sets its width (spec.resize.widthKey: its option; a
+	-- function for one that changes) and, unless it grows with its items, its height.
+	local resize = spec.resize
+	if resize then
+		local grip = CreateFrame("Button", nil, frame)
+		grip:SetSize(16, 16)
+		grip:SetFrameLevel(frame:GetFrameLevel() + 10)
+		grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+		grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+		grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+		local function WidthKey()
+			return type(resize.widthKey) == "function" and resize.widthKey() or resize.widthKey
+		end
+		local function Clamp(value, low, high)
+			return math.max(low, math.min(high, value))
+		end
+		grip:SetScript("OnMouseDown", function(self, button)
+			if button ~= "LeftButton" then
+				return
+			end
+			local x, y = GetCursorPosition()
+			local key = WidthKey()
+			self.start = { x = x, y = y, width = key and ns:GetValue(key) or frame:GetWidth(),
+				height = Value("Height") or frame:GetHeight(), up = GrowsUp() }
+			self:SetScript("OnUpdate", function(grabber)
+				local start = grabber.start
+				local cursorX, cursorY = GetCursorPosition()
+				local units = frame:GetEffectiveScale()
+				local dx, dy = (cursorX - start.x) / units, (cursorY - start.y) / units
+				local widthKey = WidthKey()
+				if widthKey then
+					local width = math.floor(Clamp(start.width + dx, resize.widthMin or 150, resize.widthMax or 600) + 0.5)
+					if width ~= ns:GetValue(widthKey) then
+						ns:SetSetting(widthKey, width)
+					end
+				end
+				if not Option("AutoHeight") then
+					local height = math.floor(Clamp(start.height + (start.up and dy or -dy), 80, 800) + 0.5)
+					if height ~= Value("Height") then
+						ns:SetSetting(prefix .. "Height", height)
+					end
+				end
+			end)
+		end)
+		grip:SetScript("OnMouseUp", function(self)
+			self:SetScript("OnUpdate", nil)
+			self.start = nil
+		end)
+		grip:SetScript("OnEnter", function(self)
+			UI.ShowTooltip(self, "Resize", Option("AutoHeight") and "Drag to set its width (its height follows its items)."
+				or "Drag to set its width and height.")
+		end)
+		grip:SetScript("OnLeave", GameTooltip_Hide)
+		frame.grip = grip
+	end
+
+	function frame:PlaceGrip(folded)
+		local grip = self.grip
+		if not grip then
+			return
+		end
+		grip:SetShown(not folded and not Option("Lock"))
+		local up = GrowsUp()
+		grip:ClearAllPoints()
+		grip:SetPoint(up and "TOPRIGHT" or "BOTTOMRIGHT", up and -1 or -1, up and -1 or 1)
+		-- The grabber's picture points down-right: flipped for the top-right corner.
+		for _, texture in ipairs({ grip:GetNormalTexture(), grip:GetHighlightTexture(), grip:GetPushedTexture() }) do
+			if texture then
+				texture:SetTexCoord(0, 1, up and 1 or 0, up and 0 or 1)
+			end
+		end
 	end
 
 	-- Coming back after combat (or while fading out for it): fade in. Otherwise just show.

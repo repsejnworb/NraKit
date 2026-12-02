@@ -1534,6 +1534,11 @@ local function CreateTracker()
 		positionKey = "farmGoalsTrackerPosition",
 		defaultPoint = { "TOPLEFT", "CENTER", 300, 200 },
 		headerHeight = HEADER_HEIGHT,
+		-- The grip sets the width of the view you're in (Icons has none: its tiles decide).
+		resize = { widthKey = function()
+			local view = GetView()
+			return view == "full" and "farmGoalsWidth" or view == "compact" and "farmGoalsCompactWidth" or nil
+		end, widthMin = 150, widthMax = 420 },
 		-- Where it was before it was a list like the others.
 		oldPosition = function(frame)
 			local old = NraKitDB.farmGoalsPosition
