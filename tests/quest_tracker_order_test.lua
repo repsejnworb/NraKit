@@ -233,6 +233,98 @@ return {
 			ns:SetSetting("questOrderByDistance", false)
 		end)
 
+		t.test("fighting a quest's mob puts the quest on top, even when its item doesn't drop", function()
+			watched = { 1, 2, 3, 4, 6 }
+			finished = {}
+			Forget()
+			C_QuestLog.GetLogIndexForQuestID = function(questID)
+				for index, each in ipairs(log) do
+					if each == questID then
+						return index
+					end
+				end
+			end
+			local target = { guid = "Creature-0-1-0-1-259046-0001", quests = { 3 } }
+			UnitExists = function(unit)
+				return unit == "target" and target.guid ~= nil
+			end
+			UnitCanAttack = function()
+				return true
+			end
+			UnitIsPlayer = function()
+				return false
+			end
+			UnitGUID = function(unit)
+				return unit == "target" and target.guid or nil
+			end
+			Enum.TooltipDataLineType = { QuestTitle = 17, QuestObjective = 8 }
+			C_TooltipInfo.GetUnit = function()
+				local lines = { { type = 2, leftText = "Freshwater Crocolisk" } }
+				for _, questID in ipairs(target.quests) do
+					table.insert(lines, { type = 17, leftText = "It Takes Guts", id = questID })
+				end
+				return { lines = lines }
+			end
+			wow.fire("PLAYER_TARGET_CHANGED")
+			RunTimers()
+			t.equal(Order(), "1,2,3,4,6", "just targeting it: nothing yet")
+			wow.fire("PLAYER_REGEN_DISABLED")
+			RunTimers()
+			t.equal(Order(), "3,1,2,4,6", "in combat with it: its quest first")
+			wow.fire("PLAYER_REGEN_ENABLED")
+			wow.advance(5)
+			Progress(1, 1)
+			t.equal(Order(), "1,3,2,4,6", "another quest progressed")
+			wow.advance(5)
+			wow.fire("PARTY_KILL", "Player-1-1", target.guid)
+			RunTimers()
+			t.equal(Order(), "3,1,2,4,6", "killing it (no drop): up again")
+			-- A finished quest doesn't come up for its mobs; a secret GUID is skipped.
+			finished[3] = true
+			Settle()
+			wow.advance(5)
+			wow.fire("PARTY_KILL", "Player-1-1", target.guid)
+			RunTimers()
+			t.ok(Order():find("^3") == nil, "finished: left where it is")
+			finished[3] = nil
+			Forget()
+			local secret = issecretvalue
+			issecretvalue = function(value)
+				return value == "Creature-secret"
+			end
+			target.guid = "Creature-secret"
+			watched = { 1, 2, 3, 4, 6 }
+			wow.fire("PLAYER_TARGET_CHANGED")
+			wow.fire("PLAYER_REGEN_DISABLED")
+			RunTimers()
+			t.equal(Order(), "1,2,3,4,6", "a secret GUID: nothing")
+			wow.fire("PLAYER_REGEN_ENABLED")
+			issecretvalue = secret
+		end)
+
+		t.test("no quest lines on its tooltip: Questie's mob data, when it's there", function()
+			Forget()
+			watched = { 1, 2, 3, 4, 6 }
+			UnitGUID = function(unit)
+				return unit == "target" and "Creature-0-1-0-1-777-0002" or nil
+			end
+			C_TooltipInfo.GetUnit = function()
+				return { lines = { { type = 2, leftText = "Murloc" } } }
+			end
+			QuestieLoader = { ImportModule = function(_, name)
+				if name == "QuestieTooltips" then
+					return { lookupByKey = { m_777 = { ["4 1"] = { questId = 4 } } } }
+				end
+			end }
+			wow.fire("PLAYER_TARGET_CHANGED")
+			wow.fire("PLAYER_REGEN_DISABLED")
+			RunTimers()
+			t.equal(watched[1], 4, "Questie's quest for it, first")
+			wow.fire("PLAYER_REGEN_ENABLED")
+			QuestieLoader = nil
+			Forget()
+		end)
+
 		t.test("it steps aside while NraKit's Quest Tracker is on, and comes back after", function()
 			C_SuperTrack = { GetSuperTrackedQuestID = function()
 				return 0

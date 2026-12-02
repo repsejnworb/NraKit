@@ -193,7 +193,7 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 
 ### Quest Tracker Order
 The game's quest tracker in a **useful order**, instead of the order you picked the quests up in.
-- **What you're doing now on top**: accept a quest, or loot, kill or use an item for one (or finish it), and it's first, for 10 minutes (or as long as you like).
+- **What you're doing now on top**: accept a quest, loot, kill or use an item for one (or finish it), or **fight its mobs** even when nothing drops, and it's first, for 10 minutes (or as long as you like).
 - Then **what you can hand in here**: finished quests whose turn-in is in your zone, nearest first.
 - Then the rest, and **finished quests for other zones at the bottom**, still tracked, until you get there. Or keep finished quests always on top, or where they are.
 - Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever), or right away with **/nra questorder sort**.

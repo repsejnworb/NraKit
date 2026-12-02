@@ -40,7 +40,7 @@ ns.changelog = {
 		{ "new", title = "Quest Tracker Order", module = "questTrackerOrder",
 			"The quest tracker in a **useful order**: what you're doing now on top, then what you can hand in where you are.",
 			points = {
-				"Accept a quest, or loot, kill or use an item for one, and it's **first** in the tracker, for 10 minutes (a setting).",
+				"Accept a quest, loot, kill or use an item for one, or **fight its mobs** (even with no drop), and it's **first**, for 10 minutes.",
 				"Finished quests come up **in the zone you hand them in**; elsewhere they wait at the **bottom**, still tracked.",
 				"Optionally **sorted by distance** when you enter a zone (the game's own sort does nothing on Forever).",
 				"Optionally **tracks a quest** when you make progress on it.",

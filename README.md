@@ -326,6 +326,9 @@ from the top:
 1. **What you're doing now:** accept a quest, loot a quest item, kill a quest mob, use a quest item or
    finish a quest, and it's first. Quests you accepted or progressed in the last **10 minutes** stay up
    there, the latest first (**Stay on top for**: up to 30 minutes, or only the latest).
+   **Fighting a quest's mob counts too**, even when its item doesn't drop: in combat with it as
+   your target, or when you or your group kill it (the game's tooltip says which quest a mob is for;
+   Questie's data when it doesn't).
 2. **What you can hand in here:** finished quests whose turn-in is in the zone you're in, the nearest
    first.
 3. **The rest you're working on**, in their order.
@@ -357,7 +360,8 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   Again**. Or show only the quests you track (a setting). The header says how many quests are in your
   log, of the most you can have ("30/40", amber when nearly full).
 
-- **Quests in the order of what you're doing**: **Now** (quests you accepted or progressed lately),
+- **Quests in the order of what you're doing**: **Now** (quests you accepted, progressed or fought a
+  mob for lately),
   **Hand In Here**, **This Zone** (unfinished quests whose objectives are where you are), **Quests**,
   **Hand In Elsewhere**, each with a small title you can click to fold it. Or simply as you tracked
   them. Stay on top for, where finished quests go and the This Zone part are settings.

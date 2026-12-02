@@ -404,8 +404,113 @@ local function Soon(delay)
 	end
 end
 
+------------------------------------------------------------------------------
+-- Fighting a quest's mob is working on that quest, even when its item doesn't drop: the quest
+-- goes under Now when you're in combat with it as your target, and again when you (or your
+-- group) kill it. Which quests a mob is for: its tooltip's quest titles (they carry the quest's
+-- id; Questie's mob data when they're missing). Mobs are noted when you target them, point at
+-- them or see their nameplate (a dead mob can't be asked), by GUID; secret GUIDs are skipped.
+------------------------------------------------------------------------------
+
+local MOBS_KEPT = 200
+local mobs, mobOrder = {}, {} -- [guid] = { questIDs }, oldest first
+
+local function IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value)
+end
+
+-- The quests a unit is for, from its tooltip (or Questie); nil: none, or can't tell.
+local function QuestsOfUnit(unit)
+	if not UnitExists(unit) or not UnitCanAttack("player", unit) or UnitIsPlayer(unit) then
+		return nil
+	end
+	local guid = UnitGUID(unit)
+	if not guid or IsSecret(guid) then
+		return nil
+	end
+	local quests = {}
+	local questTitle = type(Enum.TooltipDataLineType) == "table" and Enum.TooltipDataLineType.QuestTitle or 17
+	local data = type(C_TooltipInfo) == "table" and C_TooltipInfo.GetUnit and C_TooltipInfo.GetUnit(unit)
+	for _, line in ipairs(data and data.lines or {}) do
+		if line.type == questTitle and type(line.id) == "number" and not IsSecret(line.id) then
+			table.insert(quests, line.id)
+		end
+	end
+	if #quests == 0 and type(QuestieLoader) == "table" and QuestieLoader.ImportModule then
+		local npcID = select(6, strsplit("-", guid))
+		local ok, tooltips = pcall(QuestieLoader.ImportModule, QuestieLoader, "QuestieTooltips")
+		local entries = ok and type(tooltips) == "table" and type(tooltips.lookupByKey) == "table"
+			and tooltips.lookupByKey["m_" .. tostring(npcID)]
+		for _, entry in pairs(type(entries) == "table" and entries or {}) do
+			if type(entry) == "table" and type(entry.questId) == "number" then
+				table.insert(quests, entry.questId)
+			end
+		end
+	end
+	return guid, quests
+end
+
+local function NoteMob(unit)
+	local guid, quests = QuestsOfUnit(unit)
+	if not guid or #quests == 0 then
+		return guid
+	end
+	if not mobs[guid] then
+		table.insert(mobOrder, guid)
+		if #mobOrder > MOBS_KEPT then
+			mobs[table.remove(mobOrder, 1)] = nil
+		end
+	end
+	mobs[guid] = quests
+	return guid
+end
+order.NoteMob = NoteMob
+
+-- The mob's quests (not finished ones) go under Now.
+local function Fought(guid, why)
+	local marked = false
+	for _, questID in ipairs(guid and mobs[guid] or {}) do
+		if C_QuestLog.GetLogIndexForQuestID(questID) and not IsFinished(questID) then
+			recent[questID] = GetTime()
+			marked = true
+			ns:Debug("questorder", "%s a mob for %s", why, Title(questID))
+		end
+	end
+	if marked then
+		Soon()
+	end
+end
+
+local inCombat = false
+
 local events = CreateFrame("Frame")
-events:SetScript("OnEvent", function(_, event, questID)
+events:SetScript("OnEvent", function(_, event, questID, victim)
+	if event == "PLAYER_TARGET_CHANGED" then
+		local guid = NoteMob("target")
+		if inCombat then
+			Fought(guid, "fighting")
+		end
+		return
+	elseif event == "UPDATE_MOUSEOVER_UNIT" then
+		NoteMob("mouseover")
+		return
+	elseif event == "NAME_PLATE_UNIT_ADDED" then
+		NoteMob(questID) -- (the nameplate's unit)
+		return
+	elseif event == "PLAYER_REGEN_DISABLED" then
+		inCombat = true
+		Fought(NoteMob("target"), "fighting")
+		return
+	elseif event == "PLAYER_REGEN_ENABLED" then
+		inCombat = false
+		return
+	elseif event == "PARTY_KILL" then
+		-- You or your group killed it (the attacker, questID here, is one of you).
+		if victim and not IsSecret(victim) then
+			Fought(victim, "killed")
+		end
+		return
+	end
 	if event == "QUEST_ACCEPTED" then
 		-- Just accepted: what you're about to do (if it's tracked, at the next look).
 		if questID then
@@ -430,7 +535,9 @@ function order.Use(who, on)
 	local before = next(users) ~= nil
 	users[who] = on or nil
 	local now = next(users) ~= nil
-	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED", "ZONE_CHANGED_NEW_AREA" }) do
+	for _, event in ipairs({ "QUEST_LOG_UPDATE", "QUEST_WATCH_UPDATE", "QUEST_ACCEPTED", "ZONE_CHANGED_NEW_AREA",
+		"PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT", "NAME_PLATE_UNIT_ADDED", "PLAYER_REGEN_DISABLED",
+		"PLAYER_REGEN_ENABLED", "PARTY_KILL" }) do
 		if now then
 			events:RegisterEvent(event)
 		else
