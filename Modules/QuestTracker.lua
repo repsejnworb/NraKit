@@ -811,6 +811,42 @@ local function CreateFrameOnce()
 	frame.arrow:SetSize(12, 12)
 	frame.arrow:SetPoint("RIGHT", -8, 0)
 	frame.arrow:SetAtlas("common-icon-forwardarrow")
+	-- The cog: click for quick settings, right-click for all of them.
+	local cog = CreateFrame("Button", nil, header)
+	cog:SetSize(16, 16)
+	cog:SetPoint("RIGHT", frame.arrow, "LEFT", -6, 0)
+	cog:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	cog.icon = cog:CreateTexture(nil, "ARTWORK")
+	cog.icon:SetAllPoints()
+	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("questlog-icon-setting") then
+		cog.icon:SetAtlas("questlog-icon-setting")
+	else
+		cog.icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+	end
+	cog.icon:SetVertexColor(0.8, 0.8, 0.8)
+	cog:SetScript("OnClick", function(self, button)
+		GameTooltip:Hide()
+		if button == "RightButton" then
+			ns:OpenSettings("Quest Tracker", module.key)
+		else
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				tracker.QuickMenu(root)
+			end)
+		end
+	end)
+	cog:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 1)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip_SetTitle(GameTooltip, "Settings")
+		GameTooltip_AddInstructionLine(GameTooltip, "Click: quick settings")
+		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: all settings")
+		GameTooltip:Show()
+	end)
+	cog:SetScript("OnLeave", function(self)
+		self.icon:SetVertexColor(0.8, 0.8, 0.8)
+		GameTooltip_Hide()
+	end)
+	frame.cog = cog
 	-- Click: fold. Right-click: settings. Shift-click: hide until the next login.
 	header:SetScript("OnClick", function(_, button)
 		GameTooltip:Hide()
@@ -829,7 +865,7 @@ local function CreateFrameOnce()
 		GameTooltip_SetTitle(GameTooltip, "Quest Tracker")
 		GameTooltip_AddInstructionLine(GameTooltip, DB().folded.all and "Click: unfold" or "Click: fold")
 		GameTooltip_AddInstructionLine(GameTooltip, "Shift-click: hide until your next login")
-		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: settings")
+		GameTooltip_AddInstructionLine(GameTooltip, "Right-click (or the cog): settings")
 		if not ns:GetOption("questTrackerListLock") then
 			GameTooltip_AddInstructionLine(GameTooltip, "Drag to move")
 		end
@@ -861,6 +897,72 @@ local function CreateFrameOnce()
 			self.tick = 0
 			tracker.Refresh()
 		end
+	end)
+end
+
+-- The cog's menu: the settings you change while playing, then the rest.
+local QUICK_CHOICES = { "questTrackerShow", "questTrackerSort", "questTrackerObjectives", "questTrackerFinished" }
+local QUICK_CHECKS = { "questTrackerSections", "questTrackerDistance", "questTrackerHideGame" }
+local QUICK_LIST = { { "questTrackerListLock", "Lock in Place" }, { "questTrackerListHideHeader", "Hide the Header" },
+	{ "questTrackerListHideInCombat", "Hide in Combat" } }
+
+local function OptionByKey(key)
+	for _, option in ipairs(module.options) do
+		if option.key == key then
+			return option
+		end
+	end
+end
+
+-- "Show the game's tracker" from "Hide the game's tracker": a menu reads in Title Case.
+local function MenuLabel(text)
+	return (text:gsub("(%a)([%w']*)", function(first, rest)
+		local word = first .. rest
+		if word == "the" or word == "a" or word == "of" or word == "in" or word == "to" then
+			return word
+		end
+		return first:upper() .. rest
+	end):gsub("^%l", string.upper))
+end
+
+function tracker.QuickMenu(root)
+	root:CreateTitle("Quest Tracker")
+	for _, key in ipairs(QUICK_CHOICES) do
+		local option = OptionByKey(key)
+		local submenu = root:CreateButton(MenuLabel(option.name))
+		for _, choice in ipairs(option.choices) do
+			submenu:CreateRadio(choice[2], function()
+				return ns:GetValue(key) == choice[1]
+			end, function()
+				ns:SetSetting(key, choice[1])
+			end)
+		end
+	end
+	root:CreateDivider()
+	for _, key in ipairs(QUICK_CHECKS) do
+		root:CreateCheckbox(MenuLabel(OptionByKey(key).name), function()
+			return ns:GetOption(key)
+		end, function()
+			ns:SetSetting(key, not ns:GetOption(key))
+		end)
+	end
+	root:CreateDivider()
+	for _, each in ipairs(QUICK_LIST) do
+		root:CreateCheckbox(each[2], function()
+			return ns:GetOption(each[1])
+		end, function()
+			ns:SetSetting(each[1], not ns:GetOption(each[1]))
+		end)
+	end
+	root:CreateDivider()
+	local hidden = select(2, tracker.Quests())
+	if #hidden > 0 then
+		root:CreateButton(("Show Hidden Quests (%d)"):format(#hidden), function()
+			tracker.Fold("hidden", false)
+		end)
+	end
+	root:CreateButton("All Settings...", function()
+		ns:OpenSettings("Quest Tracker", module.key)
 	end)
 end
 

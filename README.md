@@ -374,7 +374,9 @@ recipes and achievements in one list, like the Goals and Reminders lists.
 - **In combat** it doesn't scroll, move or change its rows (its item buttons have to stay put, a rule
   of the game); progress still updates, and it catches up after the fight.
 - Its header: click to fold, Shift-click to hide until your next login (`/nra tracker show` brings
-  it back), right-click for its settings.
+  it back), right-click for its settings. Its **cog** has **quick settings** (what to show, the order,
+  objectives, finished quests, section titles, distances, the game's tracker, lock, hide the header,
+  hide in combat, your hidden quests); right-click it for all of them.
 
 [Back to the overview](#features-at-a-glance)
 

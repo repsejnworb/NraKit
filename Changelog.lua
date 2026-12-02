@@ -32,7 +32,7 @@ ns.changelog = {
 				"**One line per quest** with its progress and distance; point at one for everything. Quests you're on show their objectives.",
 				"The **round icon** makes a quest your waypoint, click to see it on the map, right-click to untrack, share or abandon.",
 				"**Quest item buttons**, tracked **recipes** (what's missing) and **achievements**; it **scrolls**, and can track quests you progress.",
-				"The settings of NraKit's other lists: header on top or bottom, opacity, size, hide in combat.",
+				"A **cog** on its header for quick settings, and the settings of NraKit's other lists: header on top or bottom, opacity, size.",
 			},
 			tip = "In combat it doesn't scroll or re-sort (its item buttons have to stay put): it catches up after the fight." },
 		{ "improved", title = "Farm Goals", "The tracker has the **same settings as the Reminders & To-Dos list**: header on top or at the **bottom** (it grows upwards), **hide the header** until the mouse is near, background opacity (also on hover) and overall opacity, and a height past which it **scrolls**, so no goal is left out." },
