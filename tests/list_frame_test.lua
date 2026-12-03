@@ -295,5 +295,50 @@ return {
 			end
 			t.noErrors()
 		end)
+
+		-- Every list's header has the cog: its own quick settings, then every list's (lock, header,
+		-- combat, height, grow, attach), then all of them.
+		t.test("a cog on the goals tracker and the Reminders list, with every list's settings", function()
+			for _, list in ipairs({ tracker, NraKitRemindersTracker }) do
+				local cog = rawget(list, "cog")
+				t.ok(cog, list:GetName() .. ": a cog")
+				local root = wow.newMenu()
+				cog.Menu(root)
+				for _, text in ipairs({ "Lock in Place", "Hide the Header", "Hide in Combat", "Grow with Its Items", "Grow",
+					"Attach To", "All Settings..." }) do
+					t.ok(wow.menuEntry(root.entries, text), list:GetName() .. ": " .. text)
+				end
+				local prefix = rawget(list, "prefix")
+				wow.menuEntry(root.entries, "Lock in Place").onClick()
+				t.ok(ns:GetOption(prefix .. "Lock"), "locked from the cog")
+				wow.menuEntry(root.entries, "Lock in Place").onClick()
+				local attach = wow.menuEntry(root.entries, "Attach To")
+				wow.menuEntry(attach.entries, "To Its Left").onClick()
+				t.equal(ns:GetValue(prefix .. "AttachSide"), "left", "attach side from the cog")
+				ns:SetSetting(prefix .. "AttachSide", "below")
+			end
+			local root = wow.newMenu()
+			rawget(tracker, "cog").Menu(root)
+			t.ok(wow.menuEntry(root.entries, "View") and wow.menuEntry(root.entries, "Open Goals Window"), "Farm Goals' own: its view, its window")
+			root = wow.newMenu()
+			rawget(NraKitRemindersTracker, "cog").Menu(root)
+			t.ok(wow.menuEntry(root.entries, "Show Tags") and wow.menuEntry(root.entries, "Hide Until Next Login"), "the Reminders list's own")
+		end)
+
+		-- Regression: the resize grip always showed; it comes and goes with the hover background.
+		t.test("the resize grip fades with the rest: there only while the mouse is near", function()
+			local grip = rawget(tracker, "grip")
+			rawset(tracker, "nearAt", nil)
+			rawset(tracker, "presence", 0)
+			tracker.scripts.OnUpdate(tracker, 0.1)
+			t.equal(grip:GetAlpha(), 0, "mouse away: faded out")
+			rawset(tracker, "IsMouseOver", function()
+				return true
+			end)
+			tracker.scripts.OnUpdate(tracker, 0.2)
+			t.equal(grip:GetAlpha(), 1, "mouse near: there")
+			rawset(tracker, "IsMouseOver", nil)
+			t.noErrors()
+		end)
 	end,
 }

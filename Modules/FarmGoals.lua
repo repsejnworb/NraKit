@@ -132,7 +132,7 @@ for _, option in ipairs(ns.ListOptions("farmGoalsList", {
 			key = "farmGoalsWidth",
 			type = "number",
 			name = "Width (Full view)",
-			description = "Width of the tracker in the Full view. Switch views with the tracker's view menu (the arrow in its header).",
+			description = "Width of the tracker in the Full view. Switch views with the cog on the tracker's header.",
 			default = 260, min = 180, max = 420, step = 10,
 		},
 		{
@@ -1581,41 +1581,22 @@ local function CreateTracker()
 	end)
 	tracker.collapse:SetPoint("RIGHT", add, "LEFT", -2, 0)
 
-	-- View menu: Full / Compact / Icons, plus the tracker's other handy bits.
-	tracker.view = HeaderButton(header, "", function()
-		return "View: " .. VIEW_LABELS[GetView()]
-	end, "Choose how the tracker looks, lock it, or open its settings.", function(self)
-		GameTooltip_Hide()
-		if not (MenuUtil and MenuUtil.CreateContextMenu) then
-			return
-		end
-		MenuUtil.CreateContextMenu(self, function(_, root)
-			root:CreateTitle("Tracker view")
-			local function IsView(view)
-				return GetView() == view
+	-- The cog: the view (Full / Compact / Icons), the goals window and every list's settings
+	-- (ListFrame.lua); right-click for all of them.
+	tracker.cog = UI.CreateListCog(tracker, { title = "Farm Goals", settings = "farm goals", moduleKey = module.key,
+		menu = function(root)
+			local view = root:CreateButton("View")
+			local function IsView(each)
+				return GetView() == each
 			end
-			for _, view in ipairs(VIEWS) do
-				root:CreateRadio(VIEW_DESCRIPTIONS[view], IsView, SetView, view)
+			for _, each in ipairs(VIEWS) do
+				view:CreateRadio(VIEW_DESCRIPTIONS[each], IsView, SetView, each)
 			end
-			root:CreateDivider()
-			root:CreateCheckbox("Lock in place", function()
-				return ns:GetOption("farmGoalsListLock")
-			end, function()
-				ns:SetSetting("farmGoalsListLock", not ns:GetOption("farmGoalsListLock"))
-			end)
-			root:CreateButton("Open goals window", function()
+			root:CreateButton("Open Goals Window", function()
 				ns:OpenGoalsWindow("active")
 			end)
-			root:CreateButton("Tracker settings...", function()
-				ns:OpenSettings("farm goals", module.key)
-			end)
-		end)
-	end)
-	tracker.view:SetPoint("RIGHT", tracker.collapse, "LEFT", -2, 0)
-	local arrow = tracker.view:CreateTexture(nil, "OVERLAY")
-	arrow:SetTexture("Interface\\Buttons\\Arrow-Down-Up")
-	arrow:SetSize(12, 12)
-	arrow:SetPoint("CENTER", 0, -2)
+		end })
+	tracker.cog:SetPoint("RIGHT", tracker.collapse, "LEFT", -4, 0)
 
 	-- When collapsed, the header glows for unseen finished goals; hovering it counts as seeing them.
 	tracker.headerGlow = MakeGlow(header)

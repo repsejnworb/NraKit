@@ -52,6 +52,8 @@ local ATTACH_GAP = 4 -- between lists attached to each other
 local LIST_ORDER = { "questTrackerList", "remindersList", "farmGoalsList" }
 local LIST_NAMES = { questTrackerList = "The Quest Tracker", remindersList = "The Reminders & To-Dos list",
 	farmGoalsList = "The Farm Goals tracker" }
+local LIST_MENU_NAMES = { questTrackerList = "The Quest Tracker", remindersList = "The Reminders & To-Dos List",
+	farmGoalsList = "The Farm Goals Tracker" }
 local lists = {} -- prefix -> its frame, once made
 
 local function Percent(value)
@@ -232,6 +234,106 @@ function UI.StyleSectionTitle(text, color)
 	text:SetTextColor(unpack(color or UI.HEADING))
 	text:SetShadowColor(0, 0, 0, 1)
 	text:SetShadowOffset(1, -1)
+end
+
+-- A list's own settings on a menu (the cog): lock, header, combat, height, attach, in the
+-- words of its settings (a menu reads in Title Case).
+function UI.AddListMenu(root, prefix)
+	for _, each in ipairs({ { "Lock", "Lock in Place" }, { "HideHeader", "Hide the Header" },
+		{ "HideInCombat", "Hide in Combat" }, { "AutoHeight", "Grow with Its Items" } }) do
+		local key = prefix .. each[1]
+		root:CreateCheckbox(each[2], function()
+			return ns:GetOption(key)
+		end, function()
+			ns:SetSetting(key, not ns:GetOption(key))
+		end)
+	end
+	local grow = root:CreateButton("Grow")
+	for _, choice in ipairs({ { "down", "Down (Header on Top)" }, { "up", "Up (Header at the Bottom)" } }) do
+		grow:CreateRadio(choice[2], function()
+			return (ns:GetValue(prefix .. "Grow") or "down") == choice[1]
+		end, function()
+			ns:SetSetting(prefix .. "Grow", choice[1])
+		end)
+	end
+	local attach = root:CreateButton("Attach To")
+	attach:CreateRadio("Nothing (Its Own Place)", function()
+		return (ns:GetValue(prefix .. "AttachTo") or "none") == "none"
+	end, function()
+		ns:SetSetting(prefix .. "AttachTo", "none")
+	end)
+	for _, other in ipairs(LIST_ORDER) do
+		if other ~= prefix then
+			attach:CreateRadio(LIST_MENU_NAMES[other], function()
+				return ns:GetValue(prefix .. "AttachTo") == other
+			end, function()
+				ns:SetSetting(prefix .. "AttachTo", other)
+			end)
+		end
+	end
+	attach:CreateDivider()
+	for _, choice in ipairs({ { "below", "Below It" }, { "above", "Above It" }, { "left", "To Its Left" },
+		{ "right", "To Its Right" } }) do
+		attach:CreateRadio(choice[2], function()
+			return (ns:GetValue(prefix .. "AttachSide") or "below") == choice[1]
+		end, function()
+			ns:SetSetting(prefix .. "AttachSide", choice[1])
+		end)
+	end
+end
+
+-- The cog on a list's header: click for quick settings (spec.menu(root): the list's own, then
+-- UI.AddListMenu and All Settings), right-click for all of them. spec: { title, settings (the
+-- NraKit window's search), moduleKey, menu }. Anchor it yourself.
+function UI.CreateListCog(frame, spec)
+	local cog = CreateFrame("Button", nil, frame.header)
+	cog:SetSize(16, 16)
+	cog:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	cog.icon = cog:CreateTexture(nil, "ARTWORK")
+	cog.icon:SetAllPoints()
+	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("questlog-icon-setting") then
+		cog.icon:SetAtlas("questlog-icon-setting")
+	else
+		cog.icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
+	end
+	cog.icon:SetVertexColor(0.8, 0.8, 0.8)
+	local function AllSettings()
+		ns:OpenSettings(spec.settings, spec.moduleKey)
+	end
+	function cog.Menu(root)
+		root:CreateTitle(spec.title)
+		if spec.menu then
+			spec.menu(root)
+			root:CreateDivider()
+		end
+		UI.AddListMenu(root, frame.prefix)
+		root:CreateDivider()
+		root:CreateButton("All Settings...", AllSettings)
+	end
+	cog:SetScript("OnClick", function(self, button)
+		GameTooltip:Hide()
+		if button == "RightButton" then
+			AllSettings()
+		else
+			MenuUtil.CreateContextMenu(self, function(_, root)
+				cog.Menu(root)
+			end)
+		end
+	end)
+	cog:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 1)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip_SetTitle(GameTooltip, "Settings")
+		GameTooltip_AddInstructionLine(GameTooltip, "Click: quick settings")
+		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: all settings")
+		GameTooltip:Show()
+	end)
+	cog:SetScript("OnLeave", function(self)
+		self.icon:SetVertexColor(0.8, 0.8, 0.8)
+		GameTooltip_Hide()
+	end)
+	frame.cog = cog
+	return cog
 end
 
 function UI.CreateListFrame(spec)
@@ -455,6 +557,10 @@ function UI.CreateListFrame(spec)
 			self:ApplyBackgrounds()
 		end
 		self:ApplyHeader()
+		-- The resize grip: only while the mouse brings things up (faded out with the rest).
+		if self.grip then
+			self.grip:SetAlpha(self.presence or 0)
+		end
 	end)
 
 	-- The backgrounds (together or apart), brought up to the hover opacity while the mouse is

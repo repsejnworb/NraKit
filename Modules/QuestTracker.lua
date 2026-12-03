@@ -1392,42 +1392,12 @@ local function CreateFrameOnce()
 	frame.arrow:SetSize(12, 12)
 	frame.arrow:SetPoint("RIGHT", -8, 0)
 	frame.arrow:SetAtlas("common-icon-forwardarrow")
-	-- The cog: click for quick settings, right-click for all of them.
-	local cog = CreateFrame("Button", nil, header)
-	cog:SetSize(16, 16)
+	-- The cog: click for quick settings, right-click for all of them (every list's, ListFrame.lua).
+	local cog = UI.CreateListCog(frame, { title = "Quest Tracker", settings = "Quest Tracker", moduleKey = module.key,
+		menu = function(root)
+			tracker.QuickItems(root)
+		end })
 	cog:SetPoint("RIGHT", frame.arrow, "LEFT", -6, 0)
-	cog:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-	cog.icon = cog:CreateTexture(nil, "ARTWORK")
-	cog.icon:SetAllPoints()
-	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("questlog-icon-setting") then
-		cog.icon:SetAtlas("questlog-icon-setting")
-	else
-		cog.icon:SetTexture("Interface\\Buttons\\UI-OptionsButton")
-	end
-	cog.icon:SetVertexColor(0.8, 0.8, 0.8)
-	cog:SetScript("OnClick", function(self, button)
-		GameTooltip:Hide()
-		if button == "RightButton" then
-			ns:OpenSettings("Quest Tracker", module.key)
-		else
-			MenuUtil.CreateContextMenu(self, function(_, root)
-				tracker.QuickMenu(root)
-			end)
-		end
-	end)
-	cog:SetScript("OnEnter", function(self)
-		self.icon:SetVertexColor(1, 1, 1)
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		GameTooltip_SetTitle(GameTooltip, "Settings")
-		GameTooltip_AddInstructionLine(GameTooltip, "Click: quick settings")
-		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: all settings")
-		GameTooltip:Show()
-	end)
-	cog:SetScript("OnLeave", function(self)
-		self.icon:SetVertexColor(0.8, 0.8, 0.8)
-		GameTooltip_Hide()
-	end)
-	frame.cog = cog
 	-- The eye (crossed out, the game's "hidden"): bright while sections are tucked away or faded
 	-- (your focus), faint while everything shows. A click: Show Everything, or back. Only while
 	-- something is out of focus.
@@ -1926,8 +1896,6 @@ end
 local QUICK_CHOICES = { "questTrackerShow", "questTrackerSort", "questTrackerObjectives", "questTrackerDistances",
 	"questTrackerFinished" }
 local QUICK_CHECKS = { "questTrackerRoute", "questTrackerGroupZones", "questTrackerThisZone", "questTrackerSections", "questTrackerHideGame" }
-local QUICK_LIST = { { "questTrackerListLock", "Lock in Place" }, { "questTrackerListHideHeader", "Hide the Header" },
-	{ "questTrackerListHideInCombat", "Hide in Combat" } }
 
 local function OptionByKey(key)
 	for _, option in ipairs(module.options) do
@@ -1948,8 +1916,13 @@ local function MenuLabel(text)
 	end):gsub("^%l", string.upper))
 end
 
+-- The whole menu (the tracker's settings, then the list's).
 function tracker.QuickMenu(root)
-	root:CreateTitle("Quest Tracker")
+	frame.cog.Menu(root)
+end
+
+-- The tracker's own part of it.
+function tracker.QuickItems(root)
 	for _, key in ipairs(QUICK_CHOICES) do
 		local option = OptionByKey(key)
 		local submenu = root:CreateButton(MenuLabel(option.name))
@@ -2003,24 +1976,13 @@ function tracker.QuickMenu(root)
 			ns:SetSetting(key, not ns:GetOption(key))
 		end)
 	end
-	root:CreateDivider()
-	for _, each in ipairs(QUICK_LIST) do
-		root:CreateCheckbox(each[2], function()
-			return ns:GetOption(each[1])
-		end, function()
-			ns:SetSetting(each[1], not ns:GetOption(each[1]))
-		end)
-	end
-	root:CreateDivider()
 	local hidden = select(2, tracker.Quests())
 	if #hidden > 0 then
+		root:CreateDivider()
 		root:CreateButton(("Show Hidden Quests (%d)"):format(#hidden), function()
 			tracker.Fold("hidden", false)
 		end)
 	end
-	root:CreateButton("All Settings...", function()
-		ns:OpenSettings("Quest Tracker", module.key)
-	end)
 end
 
 -- Folds a section ("all": the whole list); not in combat while item buttons are out.

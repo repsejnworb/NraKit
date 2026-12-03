@@ -718,6 +718,8 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
     top or bottom).
   - Ticked ones fade out after a moment (untick in time to keep one).
   - Reminders and to-dos each under their own title, with how many: **click a title** to fold that part.
+  - A **cog** on its header: tags, the tab, hide until next login and quick settings (lock, header,
+    combat, grow, attach); right-click it for all of them.
   - Its header: **click** to fold it, **shift-click** to hide it until your next login, **right-click**
     for the Reminders & To-Do tab, **shift-right-click** for the settings. `/nra todo show`, a key (Key
     Bindings > NraKit) or **Show list** in the tab brings it back.
@@ -784,7 +786,7 @@ level or gain an amount).
 
 **The tracker**
 
-- Three views, picked from the arrow menu in its header (which also locks the tracker):
+- Three views, picked from the **cog** on its header (with the goals window and quick settings: lock, header, combat, grow, attach; right-click it for all of them):
   - **Full**;
   - **Compact**: one line per goal;
   - **Icons**: a tile per goal with a bar and the amount. The box is just the tiles, growing sideways

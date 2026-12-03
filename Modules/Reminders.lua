@@ -1454,6 +1454,27 @@ local function CreateTracker()
 	tracker.arrow:SetSize(12, 12)
 	tracker.arrow:SetPoint("RIGHT", -10, 0)
 	tracker.arrow:SetAtlas("common-icon-forwardarrow")
+	-- The cog: tags, the tab, hiding it for now and every list's settings (ListFrame.lua).
+	local cog = UI.CreateListCog(tracker, { title = "Reminders & To-Dos", settings = "Reminders & To-Dos",
+		moduleKey = "reminders", menu = function(root)
+			root:CreateCheckbox("Show Tags", function()
+				return ns:GetOption("remindersListTags")
+			end, function()
+				ns:SetSetting("remindersListTags", not ns:GetOption("remindersListTags"))
+			end)
+			root:CreateButton("Open Reminders & To-Do", function()
+				UI.ShowTab("reminders")
+			end)
+			root:CreateButton("Hide Until Next Login", function()
+				trackerHidden = true
+				RefreshTracker()
+				ns:Print("The list is hidden until your next login. /nra todo show brings it back.")
+			end)
+		end })
+	cog:SetPoint("RIGHT", tracker.arrow, "LEFT", -6, 0)
+	tracker.title:SetPoint("RIGHT", cog, "LEFT", -4, 0)
+	tracker.title:SetJustifyH("LEFT")
+	tracker.title:SetWordWrap(false)
 	-- Click: fold. Shift-click: hide until the next login. Right-click: the tab. Shift-right-click:
 	-- the settings.
 	header:SetScript("OnClick", function(_, button)
