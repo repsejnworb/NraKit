@@ -385,6 +385,10 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   share a number, and This Zone and Ready to Hand In are sorted by it. The numbers **stay put as you
   move**: they change when your quests do (progress, accepted, finished, handed in, another zone), or
   when you've clearly gone another way for a few seconds (never while the mouse is over the list).
+- **Group Quests by zone** (on by default): in Quests, a light subtitle per zone with two or more of
+  your quests, saying how many and their levels ("Stranglethorn Vale 5 · 37-42"), the most first, so
+  your next trip is at the top. Quests alone in their zone are under Elsewhere, each showing its zone.
+  Click a subtitle to fold it.
 - **Distances**: for quests in this zone (and Now; the default), every quest, or off ("1.5k" past
   1000 yards).
   Far-off quests keep the room for their title.

@@ -1215,6 +1215,77 @@ return {
 			ns:SetSetting("questTrackerFadeQuests", false)
 		end)
 
+		t.test("Group Quests by zone: a subtitle per zone with two or more (the most first), the rest Elsewhere with their zone", function()
+			ns:SetSetting("questTrackerShow", "all")
+			wow.advance(31 * 60)
+			-- The log: Stranglethorn (1, 2), Desolace (3), Tanaris (4).
+			local entries = { { "Stranglethorn Vale" }, { 1, 37 }, { 2, 42 }, { "Desolace" }, { 3, 35 }, { "Tanaris" }, { 4, 44 } }
+			local getNum, getInfo, getIndex = C_QuestLog.GetNumQuestLogEntries, C_QuestLog.GetInfo, C_QuestLog.GetLogIndexForQuestID
+			C_QuestLog.GetNumQuestLogEntries = function()
+				return #entries
+			end
+			C_QuestLog.GetInfo = function(index)
+				local each = entries[index]
+				if type(each[1]) == "string" then
+					return { title = each[1], isHeader = true }
+				end
+				return { questID = each[1], isHeader = false, level = each[2] }
+			end
+			C_QuestLog.GetLogIndexForQuestID = function(questID)
+				for index, each in ipairs(entries) do
+					if each[1] == questID then
+						return index
+					end
+				end
+			end
+			Update()
+			local function Shown()
+				local list = {}
+				for _, item in ipairs(tracker.rows) do
+					local entry = item.entry
+					if entry.kind == "zone" then
+						table.insert(list, entry.label)
+					elseif entry.kind == "quest" then
+						table.insert(list, entry.id)
+					end
+				end
+				return table.concat(list, ",")
+			end
+			t.equal(Shown(), "Stranglethorn Vale,1,2,Elsewhere,3,4", "Stranglethorn's two together; the rest Elsewhere")
+			local zone
+			for _, item in ipairs(tracker.rows) do
+				if item.entry.kind == "zone" and item.entry.label == "Stranglethorn Vale" then
+					zone = item.row
+				end
+			end
+			t.ok(zone.text:GetText():find("2 · 37-42", 1, true), "how many, their levels: " .. zone.text:GetText())
+			local _, entry = Row(4)
+			t.ok(entry.summary:find("Tanaris", 1, true), "Elsewhere: each with its zone")
+			-- A zone with more: first.
+			titles[5], titles[6] = "Fifth", "Sixth"
+			entries = { { "Stranglethorn Vale" }, { 1, 37 }, { 2, 42 }, { "Desolace" }, { 3, 35 }, { 6, 34 }, { 5, 30 },
+				{ "Tanaris" }, { 4, 44 } }
+			Update()
+			t.equal(Shown(), "Desolace,3,6,5,Stranglethorn Vale,1,2,Elsewhere,4", "the most quests first: " .. Shown())
+			-- A click folds a zone.
+			for _, item in ipairs(tracker.rows) do
+				if item.entry.kind == "zone" and item.entry.label == "Stranglethorn Vale" then
+					item.row.scripts.OnClick(item.row)
+				end
+			end
+			t.ok(not Shown():find("1,2", 1, true), "folded: " .. Shown())
+			-- Section's "+N more" counts quests, not subtitles; off: as before.
+			ns:SetSetting("questTrackerGroupZones", false)
+			t.ok(not Shown():find("Elsewhere", 1, true), "off: no subtitles: " .. Shown())
+			ns:SetSetting("questTrackerGroupZones", true)
+			NraKitDB.questTrackerData.folded["zone:Stranglethorn Vale"] = nil
+			NraKitDB.questTrackerData.folded["zone:Desolace"] = nil
+			C_QuestLog.GetNumQuestLogEntries, C_QuestLog.GetInfo, C_QuestLog.GetLogIndexForQuestID = getNum, getInfo, getIndex
+			titles[5], titles[6] = nil, nil
+			ns:SetSetting("questTrackerShow", "tracked")
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

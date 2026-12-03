@@ -195,6 +195,7 @@ NraKit's **own tracker**, in place of the game's (which it hides): **every quest
 - **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds). Now **stays steady**: quests you're busy with keep their place (the one that progressed flashes); one you come back to goes on top.
 - **Each section scrolls on its own**: right-click its title to show all of it, up to a few rows, or fill the rest. Now and your hand-ins stay in view while you scroll through Quests.
 - **Number the Route**: this zone's quests numbered in the order to do them (nearest next, hand-ins on the way), in their round icon. The numbers stay put as you move; they change when your quests do.
+- **Quests grouped by zone**, with how many and their levels, the most first: your next trip at a glance.
 - **Your order of sections**: drag them into place in the settings, or Move Up / Move Down from a section's title.
 - **Focus**: tuck any section away until you point at the header (it slides back in), or fade it in place; the **eye** on the header (or a key) shows everything until you click it again; presets on the cog (Now and This Zone, Now Only), and optionally fade all but Now in combat.
 - **Two lines** (title, then objectives) for the quests that matter now and here; **one line** for the rest, with their progress. Point at one for everything. **Finished quests in green** with a tick. Distances for quests here (or all, or off).

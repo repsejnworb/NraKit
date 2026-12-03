@@ -118,6 +118,12 @@ local module = {
 			default = true,
 		},
 		{
+			key = "questTrackerGroupZones",
+			name = "Group Quests by zone",
+			description = "In Quests: a light subtitle per zone with two or more of your quests, with how many and their levels (the most first: your next trip), the rest under Elsewhere with their zone. Click a subtitle to fold it.",
+			default = true,
+		},
+		{
 			key = "questTrackerDistances",
 			type = "choice",
 			name = "Distances",
@@ -145,6 +151,7 @@ local SECTION_HEIGHT = 26 -- its title (18) with some room above it
 local HEADER_HEIGHT = 24
 local DIVIDER_HEIGHT = 9
 local MORE_HEIGHT = 16
+local ZONE_HEIGHT = 17 -- a zone's subtitle in Quests (Group Quests by zone)
 local SLIDE = 0.2 -- rows and the list sliding into place after a change
 local INDENT = 24 -- objectives under their quest
 local SETTLE = 0.1 -- a burst of updates is one redraw
@@ -322,6 +329,7 @@ local function QuestsHere()
 	local here = progress.ZoneOf(C_Map.GetBestMapForUnit("player"))
 	local zoneName = GetRealZoneText and GetRealZoneText()
 	local inZone, underHere, heading = {}, {}, nil
+	local zoneNames = {} -- [questID] = its zone's name: its heading in the log, else its map's
 	for index = 1, C_QuestLog.GetNumQuestLogEntries() or 0 do
 		local info = C_QuestLog.GetInfo(index)
 		if info and info.isHeader then
@@ -330,6 +338,8 @@ local function QuestsHere()
 			local map = progress.QuestMap(info.questID)
 			-- (the log's heading only counts when the game has no map for it)
 			underHere[info.questID] = map == nil and heading ~= nil and heading == zoneName
+			local mapInfo = not heading and map and C_Map.GetMapInfo(progress.ZoneOf(map))
+			zoneNames[info.questID] = heading or (mapInfo and mapInfo.name) or nil
 			if map then
 				inZone[info.questID] = here ~= nil and progress.ZoneOf(map) == here
 			else
@@ -337,7 +347,7 @@ local function QuestsHere()
 			end
 		end
 	end
-	return inZone, underHere, here
+	return inZone, underHere, here, zoneNames
 end
 
 -- Whether a section is folded (Hidden starts folded).
@@ -353,6 +363,7 @@ end
 local EXPANDED = { now = { now = true, zone = true, all = true }, zone = { zone = true, all = true } }
 local NEAR = { now = true, zone = true, ready = true }
 local routeNumbers = {} -- [questID] = its number on the route through this zone (Number the Route)
+local questZones = {} -- [questID] = its zone's name (Group Quests by zone)
 local lastNow -- Now as it was shown: kept while the mouse is over the list (nothing moves as you aim)
 local flashAt = {} -- [questID] = when it progressed: its row flashes (it may keep its place)
 local FLASH = 1.2
@@ -397,7 +408,9 @@ local function AddSection(entries, key, count)
 	return not folded
 end
 
-local function AddRows(entries, key, quests, inZone, here)
+-- places: [questID] = a zone to show in the right column in place of its progress (Elsewhere,
+-- in Quests grouped by zone).
+local function AddRows(entries, key, quests, inZone, here, places)
 	for _, questID in ipairs(quests) do
 		local info, logIndex = LogInfo(questID)
 		local objectives = Objectives(questID)
@@ -424,6 +437,11 @@ local function AddRows(entries, key, quests, inZone, here)
 			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden,
 			section = key,
 			number = not hidden and routeNumbers[questID] or nil })
+		local place = places and places[questID]
+		if place and not finished then
+			local entry = entries[#entries]
+			entry.summary, entry.place = TO .. "|cffbfbfbf" .. place .. "|r", place
+		end
 		if expanded and not finished then
 			for index, objective in ipairs(objectives) do
 				table.insert(entries, { kind = "line", id = questID .. ":" .. index, text = objective.text, done = objective.done })
@@ -460,9 +478,73 @@ local function ByTurnInZone(quests)
 	return list
 end
 
+-- Group Quests by zone: a subtitle per zone with two or more quests (how many, their levels),
+-- the most first (then the lowest levels): your next trip at the top. The rest under Elsewhere,
+-- each with its zone. No zone with two: no subtitles, each with its zone.
+local function AddByZone(entries, quests, inZone, here)
+	local groups, names, low, high = {}, {}, {}, {}
+	for _, questID in ipairs(quests) do
+		local name = questZones[questID] or ""
+		if not groups[name] then
+			groups[name] = {}
+			table.insert(names, name)
+		end
+		table.insert(groups[name], questID)
+		local info = LogInfo(questID)
+		local level = info and info.level
+		if level and level > 0 then
+			low[name] = math.min(low[name] or level, level)
+			high[name] = math.max(high[name] or level, level)
+		end
+	end
+	local zones, elsewhere, places = {}, {}, {}
+	for _, name in ipairs(names) do
+		if name ~= "" and #groups[name] >= 2 then
+			table.insert(zones, name)
+		else
+			for _, questID in ipairs(groups[name]) do
+				table.insert(elsewhere, questID)
+				places[questID] = name ~= "" and name or nil
+			end
+		end
+	end
+	table.sort(zones, function(a, b)
+		if #groups[a] ~= #groups[b] then
+			return #groups[a] > #groups[b]
+		end
+		if (low[a] or 0) ~= (low[b] or 0) then
+			return (low[a] or 0) < (low[b] or 0)
+		end
+		return a < b
+	end)
+	if #zones == 0 then
+		AddRows(entries, "quests", quests, inZone, here, places)
+		return
+	end
+	local function Subtitle(id, label, list, levelsOf)
+		local folded = DB().folded[id] == true
+		local levels = levelsOf and low[levelsOf] and (low[levelsOf] == high[levelsOf] and tostring(low[levelsOf])
+			or ("%d-%d"):format(low[levelsOf], high[levelsOf])) or nil
+		table.insert(entries, { kind = "zone", id = id, label = label, count = #list, levels = levels, folded = folded })
+		return not folded
+	end
+	for _, name in ipairs(zones) do
+		if Subtitle("zone:" .. name, name, groups[name], name) then
+			AddRows(entries, "quests", groups[name], inZone, here)
+		end
+	end
+	if #elsewhere > 0 and Subtitle("zone:", "Elsewhere", elsewhere) then
+		AddRows(entries, "quests", elsewhere, inZone, here, places)
+	end
+end
+
 local function AddQuests(entries, key, quests, inZone, here)
 	if #quests > 0 and AddSection(entries, key, #quests) then
-		AddRows(entries, key, quests, inZone, here)
+		if key == "quests" and ns:GetOption("questTrackerGroupZones") then
+			AddByZone(entries, quests, inZone, here)
+		else
+			AddRows(entries, key, quests, inZone, here)
+		end
 	end
 end
 
@@ -621,7 +703,8 @@ end
 local function SectionLists()
 	local lists = {}
 	local watched, hidden = tracker.Quests()
-	local inZone, underHere, zoneHere = QuestsHere()
+	local inZone, underHere, zoneHere, zoneNames = QuestsHere()
+	questZones = zoneNames
 	lists.hidden = hidden
 	local mode = ns:GetValue("questTrackerFinished") or "zone"
 	if ns:GetValue("questTrackerSort") == "game" then
@@ -829,6 +912,9 @@ local function OnQuestEnter(row)
 	if entry.number then
 		GameTooltip:AddLine(("Stop %d on the route through this zone"):format(entry.number), 0.6, 0.6, 0.6)
 	end
+	if entry.place then
+		GameTooltip:AddLine(("In %s"):format(entry.place), 0.6, 0.6, 0.6)
+	end
 	GameTooltip_AddInstructionLine(GameTooltip, "Click: show on the map.  Shift-click: link.")
 	GameTooltip_AddInstructionLine(GameTooltip, "Right-click: more.  Its round icon: make it your waypoint.")
 	GameTooltip:Show()
@@ -1033,6 +1119,28 @@ function CREATE.quest()
 	return row
 end
 
+-- A zone's subtitle in Quests: lighter than a section's title (no band, no capitals), a click
+-- folds it.
+function CREATE.zone()
+	local row = CreateFrame("Button", nil, frame.scroll.content)
+	row:SetHeight(ZONE_HEIGHT)
+	row.text = MakeText(row, "GameFontHighlightSmall")
+	row.text:SetPoint("BOTTOMLEFT", 10, 2)
+	row.text:SetTextColor(0.78, 0.76, 0.7)
+	row.arrow = row:CreateTexture(nil, "ARTWORK")
+	row.arrow:SetSize(8, 8)
+	row.arrow:SetPoint("LEFT", row.text, "RIGHT", 4, 0)
+	row.arrow:SetAtlas("common-icon-forwardarrow")
+	row.arrow:SetAlpha(0.6)
+	local highlight = row:CreateTexture(nil, "HIGHLIGHT")
+	highlight:SetAllPoints()
+	highlight:SetColorTexture(1, 1, 1, 0.04)
+	row:SetScript("OnClick", function(self)
+		tracker.Fold(self.entry.id, not self.entry.folded)
+	end)
+	return row
+end
+
 -- Between this zone's parts and the rest.
 function CREATE.divider()
 	local row = CreateFrame("Frame", nil, frame.scroll.content)
@@ -1125,7 +1233,7 @@ function CREATE.achievement()
 end
 
 local HEIGHTS = { section = SECTION_HEIGHT, quest = QUEST_HEIGHT, line = LINE_HEIGHT, recipe = QUEST_HEIGHT,
-	achievement = QUEST_HEIGHT, divider = DIVIDER_HEIGHT, more = MORE_HEIGHT }
+	achievement = QUEST_HEIGHT, divider = DIVIDER_HEIGHT, more = MORE_HEIGHT, zone = ZONE_HEIGHT }
 
 -- Puts an entry's words (and colours) on its row: all that changes in combat.
 local function Fill(row, entry)
@@ -1176,7 +1284,7 @@ local function Fill(row, entry)
 		-- which then gives the title its room), and the distance only shows when the whole title
 		-- fits beside it.
 		-- A finished quest's turn-in place is as wide as it is (up to TURN_IN_WIDTH; the arrow 10).
-		local progress = entry.expanded and not entry.finished and "" or entry.summary
+		local progress = entry.expanded and not entry.finished and not entry.place and "" or entry.summary
 		local progressWidth = progress ~= "" and PROGRESS_WIDTH or 0
 		local mode = ns:GetValue("questTrackerDistances") or "zone"
 		local distance = (mode == "all" or (mode == "zone" and entry.near)) and entry.distance
@@ -1185,7 +1293,7 @@ local function Fill(row, entry)
 		local itemSpace = entry.item and ITEM_WIDTH + 2 or 0
 		local contentWidth = frame.contentWidth or (ns:GetValue("questTrackerListWidth") or 260) - 6
 		local line = contentWidth - INDENT - itemSpace - 4 - RIGHT_PAD
-		if entry.finished and progress ~= "" then
+		if (entry.finished or entry.place) and progress ~= "" then
 			-- Where it's handed in: as wide as it is, but the title comes first (the place is cut
 			-- short before the title is, down to TURN_IN_MIN).
 			local arrow = progress:find(TO, 1, true) and 10 or 0
@@ -1214,6 +1322,10 @@ local function Fill(row, entry)
 		row.distance:SetPoint("RIGHT", -(itemSpace + RIGHT_PAD), 0)
 		row.title:SetAlpha(entry.hidden and 0.5 or 1)
 		row.poi:SetQuest(entry.id, entry.finished, entry.number)
+	elseif kind == "zone" then
+		local detail = entry.levels and ("%d · %s"):format(entry.count, entry.levels) or tostring(entry.count)
+		row.text:SetText(("%s  |cff8c8c8c%s|r"):format(entry.label, detail))
+		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "more" then
 		local parts = {}
 		for _, each in ipairs(entry.tucked) do
@@ -1727,7 +1839,7 @@ local function Blocks(list)
 				at[index] = block
 			end
 			block.last = index
-			if entry.kind ~= "line" then
+			if entry.kind ~= "line" and entry.kind ~= "zone" then
 				table.insert(block.quests, block.height)
 			end
 			block.height = block.height + HEIGHTS[entry.kind]
@@ -1829,7 +1941,7 @@ end
 -- The cog's menu: the settings you change while playing, then the rest.
 local QUICK_CHOICES = { "questTrackerShow", "questTrackerSort", "questTrackerObjectives", "questTrackerDistances",
 	"questTrackerFinished" }
-local QUICK_CHECKS = { "questTrackerRoute", "questTrackerThisZone", "questTrackerSections", "questTrackerHideGame" }
+local QUICK_CHECKS = { "questTrackerRoute", "questTrackerGroupZones", "questTrackerThisZone", "questTrackerSections", "questTrackerHideGame" }
 local QUICK_LIST = { { "questTrackerListLock", "Lock in Place" }, { "questTrackerListHideHeader", "Hide the Header" },
 	{ "questTrackerListHideInCombat", "Hide in Combat" } }
 
