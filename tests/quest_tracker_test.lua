@@ -1286,6 +1286,25 @@ return {
 			Update()
 		end)
 
+		t.test("the cog's Focus: any sections in focus (Now and Professions), each a checkbox", function()
+			local function Focus()
+				local root = wow.newMenu()
+				tracker.QuickMenu(root)
+				return wow.menuEntry(root.entries, "Focus").entries
+			end
+			wow.menuEntry(Focus(), "Now Only").onClick()
+			local entry = wow.menuEntry(Focus(), "Professions")
+			t.equal(entry.kind or entry.type or "checkbox", "checkbox", "a checkbox per section")
+			t.ok(not entry.isSelected(), "Now Only: Professions out of focus")
+			entry.onClick()
+			t.ok(not ns:GetOption("questTrackerFadeRecipes"), "Professions in focus")
+			t.ok(ns:GetOption("questTrackerFadeZone") and ns:GetOption("questTrackerFadeQuests"), "the others as they were")
+			t.ok(not ns:GetOption("questTrackerFadeNow"), "Now in focus")
+			t.ok(wow.menuEntry(Focus(), "Professions").isSelected(), "ticked")
+			t.ok(not wow.menuEntry(Focus(), "Now Only").isSelected(), "no longer the preset")
+			wow.menuEntry(Focus(), "Everything").onClick()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

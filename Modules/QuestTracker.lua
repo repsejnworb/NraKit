@@ -1990,6 +1990,16 @@ function tracker.QuickMenu(root)
 		end)
 	end
 	focus:CreateDivider()
+	-- Or your own: each section in focus or not (in your order).
+	focus:CreateTitle("In Focus")
+	for _, key in ipairs(tracker.SectionOrder()) do
+		focus:CreateCheckbox(SECTION_LABELS[key], function()
+			return not SetOutOfFocus(key)
+		end, function()
+			ns:SetSetting(FADE_KEYS[key], not SetOutOfFocus(key))
+		end)
+	end
+	focus:CreateDivider()
 	for _, choice in ipairs(OptionByKey("questTrackerFocusMode").choices) do
 		focus:CreateRadio(choice[2], function()
 			return (ns:GetValue("questTrackerFocusMode") or "tuck") == choice[1]

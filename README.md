@@ -358,7 +358,8 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   quest. **Fade in Place**: faded where it is instead (**Faded to**: 0% to 80%; its title a little
   less), back while the mouse is over the list. Quest item buttons go with their row. The cog's
   **Focus** has presets: Everything, Now and This Zone, Now Only (Ready to Hand In stays in focus in
-  these), and the choice of Tuck Away or Fade in Place. **In combat: fade all but Now** is a setting
+  these), a checkbox per section for your own mix (Now and Professions, say), and the choice of Tuck
+  Away or Fade in Place. **In combat: fade all but Now** is a setting
   too (in combat the list doesn't change shape, so that one fades; off by default). By default Now,
   Ready to Hand In and This Zone are in focus, and the rest is tucked away. **Show Everything**: the
   eye on the header (or a key, under Key Bindings > NraKit) shows every section until you click it
