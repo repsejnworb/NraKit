@@ -85,10 +85,10 @@ local function UpdateCard(card, goal)
 	card.info:SetText(G().DescribeRate(goal))
 	card.track:SetValue(math.min(math.max(fraction, 0), 1))
 	if goal.completed then
-		card.track:SetStatusBarColor(0.3, 0.85, 0.3)
-		card.name:SetTextColor(0.3, 0.85, 0.3)
+		card.track:SetStatusBarColor(unpack(UI.DONE))
+		card.name:SetTextColor(unpack(UI.DONE))
 	elseif goal.paused then
-		card.track:SetStatusBarColor(0.5, 0.5, 0.5)
+		card.track:SetStatusBarColor(unpack(UI.TEXT_DIM))
 		card.name:SetTextColor(unpack(UI.GREY))
 	else
 		card.track:SetStatusBarColor(unpack(UI.ACCENT))

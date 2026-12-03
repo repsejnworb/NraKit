@@ -1420,10 +1420,15 @@ local function CreateTracker()
 	local header = tracker.header
 	tracker.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	tracker.sections = {}
+	-- Each section's title on a band, like the Quest Tracker's (in its own colour: orange
+	-- reminders, blue to-dos).
 	for _, key in ipairs({ "loud", "quiet" }) do
 		local label = tracker.scroll.content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-		label:SetText(key == "loud" and "REMINDERS" or "TO DO")
-		label:SetTextColor(unpack(key == "loud" and REMINDER_COLOUR or TODO_COLOUR))
+		UI.StyleSectionTitle(label, key == "loud" and REMINDER_COLOUR or TODO_COLOUR)
+		label.band = UI.CreateSectionBand(tracker.scroll.content)
+		label.band:SetPoint("LEFT", label, "LEFT", -6, 0)
+		label.band:SetPoint("RIGHT", tracker.scroll.content, "RIGHT")
+		label.band:Hide()
 		tracker.sections[key] = label
 	end
 	tracker.title:SetPoint("LEFT", 10, 0)
@@ -1586,6 +1591,7 @@ function RefreshTracker()
 	end
 	for _, label in pairs(tracker.sections) do
 		label:Hide()
+		label.band:Hide()
 	end
 	if folded then
 		tracker:Layout({ width = width, folded = true })
@@ -1607,8 +1613,10 @@ function RefreshTracker()
 		if #section > 0 then
 			local label = tracker.sections[key]
 			label:ClearAllPoints()
-			label:SetPoint("TOPLEFT", content, "TOPLEFT", 10, y - 2)
+			label:SetPoint("TOPLEFT", content, "TOPLEFT", 10, y - 4)
+			label:SetText(("%s  %s%d|r"):format(key == "loud" and "REMINDERS" or "TO DO", UI.COUNT, #section))
 			label:Show()
+			label.band:Show()
 			y = y - TRACKER_SECTION
 			for _, reminder in ipairs(section) do
 				used = used + 1

@@ -367,12 +367,12 @@ local lastNow -- Now as it was shown: kept while the mouse is over the list (not
 local flashAt = {} -- [questID] = when it progressed: its row flashes (it may keep its place)
 local FLASH = 1.2
 local flashDone = {} -- [questID] = true: it was just finished (a green flash)
-local FINISHED_GREEN = { 0.35, 1, 0.35 } -- brighter than the game's green for easy quests
-local DONE_GREEN = { 0.55, 0.78, 0.55 } -- Done's: later, elsewhere (quieter than what's here)
+local FINISHED_GREEN = UI.DONE -- brighter than the game's green for easy quests
+local DONE_GREEN = UI.DONE_QUIET -- Done's: later, elsewhere (quieter than what's here)
 local LEVEL_SHADE = 0.72 -- a quest's level: its colour, darker (behind its title)
-local OBJECTIVE_TEXT = { 0.66, 0.66, 0.66 } -- objectives under a title (the titles lead)
-local OBJECTIVE_DONE = { 0.45, 0.45, 0.45 }
-local FOOTER_TEXT, FOOTER_HOVER = { 0.5, 0.5, 0.5 }, { 0.78, 0.78, 0.78 } -- the tucked line
+local OBJECTIVE_TEXT = UI.TEXT_SOFT -- objectives under a title (the titles lead)
+local OBJECTIVE_DONE = UI.TEXT_FAINT
+local FOOTER_TEXT, FOOTER_HOVER = UI.TEXT_DIM, UI.TEXT -- the tucked line
 
 -- A distance in few characters: "625y", "1.5k" (past 1000 the yards don't matter).
 local function Yards(distance)
@@ -1045,19 +1045,12 @@ function CREATE.section()
 	row:SetHeight(SECTION_HEIGHT)
 	-- A dark band fading to the right behind its title: readable on any ground, with or without
 	-- the list's background.
-	row.band = row:CreateTexture(nil, "BACKGROUND")
+	row.band = UI.CreateSectionBand(row)
 	row.band:SetPoint("BOTTOMLEFT")
 	row.band:SetPoint("RIGHT")
-	row.band:SetHeight(18)
-	row.band:SetColorTexture(1, 1, 1, 1)
-	if CreateColor then
-		row.band:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
-	end
 	row.text = MakeText(row, "GameFontNormalSmall")
 	row.text:SetPoint("LEFT", row.band, "LEFT", 6, 0)
-	row.text:SetTextColor(0.9, 0.86, 0.76)
-	row.text:SetShadowColor(0, 0, 0, 1)
-	row.text:SetShadowOffset(1, -1)
+	UI.StyleSectionTitle(row.text)
 	row.arrow = row:CreateTexture(nil, "ARTWORK")
 	row.arrow:SetSize(10, 10)
 	row.arrow:SetPoint("LEFT", row.text, "RIGHT", 4, 0)
@@ -1125,7 +1118,7 @@ function CREATE.zone()
 	row:SetHeight(ZONE_HEIGHT)
 	row.text = MakeText(row, "GameFontHighlightSmall")
 	row.text:SetPoint("BOTTOMLEFT", 10, 2)
-	row.text:SetTextColor(0.78, 0.76, 0.7)
+	row.text:SetTextColor(unpack(UI.SUBHEADING))
 	row.arrow = row:CreateTexture(nil, "ARTWORK")
 	row.arrow:SetSize(8, 8)
 	row.arrow:SetPoint("LEFT", row.text, "RIGHT", 4, 0)
@@ -1248,7 +1241,7 @@ local function Fill(row, entry)
 	end
 	if kind == "section" then
 		local more = (beyond[entry.id] or 0) > 0 and ("  |cffd9b866+%d more|r"):format(beyond[entry.id]) or ""
-		row.text:SetText(("%s  |cff8c8c8c%d|r%s"):format(entry.label:upper(), entry.count, more))
+		row.text:SetText(("%s  %s%d|r%s"):format(entry.label:upper(), UI.COUNT, entry.count, more))
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
 		local title = entry.title

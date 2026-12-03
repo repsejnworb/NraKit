@@ -178,8 +178,8 @@ end
 local UI = ns.UI
 local ROW_HEIGHT = 50
 local HEADER_HEIGHT = 22
-local DONE_COLOR = { 0.3, 0.85, 0.3 }
-local PAUSED_COLOR = { 0.5, 0.5, 0.5 }
+local DONE_COLOR = UI.DONE -- (the lists' green: the Quest Tracker's finished quests)
+local PAUSED_COLOR = UI.TEXT_DIM
 
 local ICON_PATH = "Interface\\Icons\\"
 local ICONS = {

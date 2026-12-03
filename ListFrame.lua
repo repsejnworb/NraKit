@@ -175,6 +175,27 @@ function ns.ListOptions(prefix, spec)
 	return options
 end
 
+-- A section's title in a list on screen: a dark band fading to the right behind it, readable on
+-- any ground with or without the list's background. Anchor the band, then the title on it
+-- (UI.StyleSectionTitle).
+function UI.CreateSectionBand(parent)
+	local band = parent:CreateTexture(nil, "BACKGROUND")
+	band:SetHeight(18)
+	band:SetColorTexture(1, 1, 1, 1)
+	if CreateColor then
+		band:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
+	end
+	return band
+end
+
+-- The title on a section's band: small, a shadow, in its colour (UI.HEADING unless it has its own).
+function UI.StyleSectionTitle(text, color)
+	text:SetFontObject("GameFontNormalSmall")
+	text:SetTextColor(unpack(color or UI.HEADING))
+	text:SetShadowColor(0, 0, 0, 1)
+	text:SetShadowOffset(1, -1)
+end
+
 function UI.CreateListFrame(spec)
 	local prefix, headerHeight = spec.prefix, spec.headerHeight or 28
 	local function Value(suffix)

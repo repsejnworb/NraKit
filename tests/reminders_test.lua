@@ -473,6 +473,8 @@ return {
 			local tracker = NraKitRemindersTracker
 			local sections = rawget(tracker, "sections")
 			t.ok(sections.loud:IsShown() and sections.quiet:IsShown(), "REMINDERS and TO DO")
+			t.ok(sections.loud.band:IsShown() and sections.quiet.band:IsShown(), "each on its band, like the Quest Tracker's")
+			t.ok(sections.loud:GetText():find("^REMINDERS  |cff8c8c8c%d+|r$"), "with how many: " .. sections.loud:GetText())
 			local row
 			for _, each in ipairs(Rows(tracker)) do
 				if each.reminder.text == "see the banker" then

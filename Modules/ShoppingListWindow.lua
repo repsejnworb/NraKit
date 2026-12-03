@@ -253,7 +253,7 @@ local function FillRow(row, entry, index)
 	row.have.total, row.have.holders = have, holders
 	row.have.text:SetText("have " .. have)
 	if have >= entry.amount then
-		row.have.text:SetTextColor(0.3, 1, 0.3)
+		row.have.text:SetTextColor(unpack(UI.DONE))
 	else
 		row.have.text:SetTextColor(unpack(UI.TEXT_DIM))
 	end

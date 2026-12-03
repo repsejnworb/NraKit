@@ -20,6 +20,14 @@ UI.GOLD = { 1, 0.82, 0 }
 UI.GREY = { 0.6, 0.6, 0.6 }
 UI.TEXT = { 0.78, 0.78, 0.78 }
 UI.TEXT_DIM = { 0.5, 0.5, 0.5 }
+-- Lists on screen (the Quest Tracker, Reminders, Farm Goals) read alike with these.
+UI.HEADING = { 0.9, 0.86, 0.76 } -- a section's title, on its band (UI.CreateSectionBand)
+UI.SUBHEADING = { 0.78, 0.76, 0.7 } -- a lighter title inside a section (a zone in Quests)
+UI.TEXT_SOFT = { 0.66, 0.66, 0.66 } -- the line under a title (objectives): the titles lead
+UI.TEXT_FAINT = { 0.45, 0.45, 0.45 } -- done and out of the way
+UI.COUNT = "|cff8c8c8c" -- how many, after a section's title
+UI.DONE = { 0.35, 1, 0.35 } -- finished, here and now (brighter than the game's green for easy quests)
+UI.DONE_QUIET = { 0.55, 0.78, 0.55 } -- finished, but later or elsewhere
 
 local function Edge(parent, layer)
 	local texture = parent:CreateTexture(nil, layer or "BORDER")
