@@ -1171,10 +1171,11 @@ return {
 			wow.advance(5) -- (the mouse long gone: tucked)
 			list.scripts.OnUpdate(list, 1)
 			t.ok(eye:IsShown(), "something out of focus: the eye")
+			t.ok(eye.icon:GetAlpha() >= 0.8, "bright: sections hidden")
 			t.equal(Titles(), "Now,2", "Quests tucked away")
 			eye.scripts.OnClick(eye)
 			t.ok(Titles():find("Quests", 1, true), "clicked: everything: " .. Titles())
-			t.equal(table.concat({ eye.icon:GetVertexColor() }, ","), "1,0.82,0,1", "the eye gold")
+			t.ok(eye.icon:GetAlpha() < 0.5, "the eye faint (nothing hidden)")
 			t.ok(ns:GetOption("questTrackerFadeQuests"), "your focus as it was")
 			-- The mouse gone for a long while: still everything.
 			wow.advance(5)
