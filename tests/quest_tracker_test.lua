@@ -209,6 +209,22 @@ return {
 			local _, elsewhere = Row(3)
 			local _, here = Row(1)
 			t.equal(elsewhere.handInAt, "Westfall", "where it's handed in, whole (for its tooltip: the line cuts it short)")
+			-- A title that only just fits beside the place: the place gives way, with room to spare
+			-- (exactly as wide as its room, a title is cut short).
+			ns:SetSetting("questTrackerFinishedGreen", false)
+			local row = Row(3)
+			local line = rawget(row, "lineWidth")
+			local getTitle = C_QuestLog.GetTitleForQuestID
+			local long = string.rep("x", math.floor((line - 52) / 6)) -- (6 per character: the place wants 60, gets less)
+			C_QuestLog.GetTitleForQuestID = function(questID)
+				return questID == 3 and long or getTitle(questID)
+			end
+			Update()
+			row = Row(3)
+			local room = rawget(row, "lineWidth") - rawget(row, "rightWidth")
+			t.ok(room >= #long * 6 + 2, ("the title's room %d, its width %d"):format(room, #long * 6))
+			C_QuestLog.GetTitleForQuestID = getTitle
+			ns:SetSetting("questTrackerFinishedGreen", true)
 			ns:SetSetting("questTrackerFinished", "always")
 			local always = Titles()
 			ns:SetSetting("questTrackerFinished", "where")

@@ -1181,14 +1181,16 @@ local function Fill(row, entry)
 			-- Where it's handed in: as wide as it is, but the title comes first (the place is cut
 			-- short before the title is, down to TURN_IN_MIN).
 			local arrow = progress:find(TO, 1, true) and 10 or 0
-			tracker.measure:SetText((progress:gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
-			local wanted = math.min(TURN_IN_WIDTH, math.ceil(tracker.measure:GetStringWidth()) + arrow + 2)
+			tracker.measureSmall:SetText((progress:gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")))
+			local wanted = math.min(TURN_IN_WIDTH, math.ceil(tracker.measureSmall:GetStringWidth()) + arrow + 2)
 			tracker.measure:SetText(title)
-			local left = line - math.ceil(tracker.measure:GetStringWidth())
+			-- (2 to spare: a title exactly as wide as its room is cut short)
+			local left = line - math.ceil(tracker.measure:GetStringWidth()) - 2
 			progressWidth = math.max(math.min(wanted, TURN_IN_MIN), math.min(wanted, left))
 		end
 		row.progress:SetText(progress)
 		row.progress:SetWidth(math.max(progressWidth, 0.1))
+		row.rightWidth, row.lineWidth = progressWidth, line
 		row.flash:SetAlpha(0)
 		row.progress:SetTextColor(1, 1, 1)
 		local room = line - progressWidth
@@ -1268,6 +1270,8 @@ local function CreateFrameOnce()
 	-- Measures a title's whole width (no width of its own to cut it short).
 	tracker.measure = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
 	tracker.measure:Hide()
+	tracker.measureSmall = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall") -- (the right column's)
+	tracker.measureSmall:Hide()
 	local header = frame.header
 	frame.title = header:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 	frame.title:SetPoint("LEFT", 8, 0)
