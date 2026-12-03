@@ -55,6 +55,8 @@ local LIST_NAMES = { questTrackerList = "The Quest Tracker", remindersList = "Th
 	farmGoalsList = "The Farm Goals tracker" }
 local LIST_MENU_NAMES = { questTrackerList = "The Quest Tracker", remindersList = "The Reminders & To-Dos List",
 	farmGoalsList = "The Farm Goals Tracker" }
+local LIST_POSITIONS = { questTrackerList = "questTrackerPosition", remindersList = "remindersTrackerPosition",
+	farmGoalsList = "farmGoalsTrackerPosition" } -- (where each is saved: in its place before it's made)
 local lists = {} -- prefix -> its frame, once made
 
 local function Percent(value)
@@ -416,18 +418,40 @@ function UI.CreateListFrame(spec)
 		end
 	end)
 
-	-- The list it's attached to (nil: its own place, also when they'd go round in a circle).
-	function frame:AttachTarget()
-		local target = lists[Value("AttachTo") or "none"]
-		local seen, each = { [self] = true }, target
-		while each do
+	-- The list it's attached to, by its prefix, made or not (nil: its own place, also when they'd
+	-- go round in a circle).
+	function frame:AttachPrefix()
+		local target = Value("AttachTo")
+		if not (target and LIST_NAMES[target]) then
+			return nil
+		end
+		local seen, each = { [prefix] = true }, target
+		while each and LIST_NAMES[each] do
 			if seen[each] then
 				return nil
 			end
 			seen[each] = true
-			each = lists[ns:GetValue(each.prefix .. "AttachTo") or "none"]
+			each = ns:GetValue(each .. "AttachTo")
 		end
 		return target
+	end
+	-- That list's frame (nil also while it isn't made: one with nothing to show since the login).
+	function frame:AttachTarget()
+		local target = self:AttachPrefix()
+		return target and lists[target]
+	end
+	-- What its place depends on: which list, which side, whether that one shows, which way it
+	-- grows; for a list not made yet, its saved place.
+	function frame:AttachKey()
+		local target = self:AttachPrefix()
+		if not target then
+			return nil
+		end
+		local made = lists[target]
+		if made then
+			return tostring(made) .. (Value("AttachSide") or "below") .. tostring(made:IsShown()) .. tostring(GrowsUp())
+		end
+		return "saved:" .. target .. tostring(GrowsUp())
 	end
 	-- The list at the end of the attached ones (itself when it isn't attached).
 	function frame:Root()
@@ -445,6 +469,18 @@ function UI.CreateListFrame(spec)
 			self:Place()
 			return
 		end
+		local waiting = self.attachWaiting
+		if waiting then
+			-- Dragged while in the place of a list not made yet: that list's place moves.
+			local left, top, bottom = self:GetLeft(), self:GetTop(), self:GetBottom()
+			local saved = NraKitDB[LIST_POSITIONS[waiting]]
+			if left and top and bottom and saved then
+				local scale = self:GetScale()
+				saved[3], saved[4] = left * scale, (GrowsUp() and bottom or top) * scale -- (as Place puts it)
+			end
+			self:Place()
+			return
+		end
 		local up = GrowsUp()
 		local left, edge = self:GetLeft(), up and self:GetBottom() or self:GetTop()
 		if left and edge then
@@ -456,9 +492,21 @@ function UI.CreateListFrame(spec)
 	function frame:Place()
 		local target = self:AttachTarget()
 		self.attachedTo = target
+		self.attachKey = self:AttachKey()
+		self.attachWaiting = nil
+		local waiting = not target and self:AttachPrefix()
+		local saved = waiting and NraKitDB[LIST_POSITIONS[waiting]]
+		if saved and saved.screen then
+			-- Attached to a list not made yet (nothing to show since the login): in its place, held
+			-- by the same corner, until it's made.
+			self.attachWaiting = waiting
+			local scale = self:GetScale()
+			self:ClearAllPoints()
+			self:SetPoint(GrowsUp() and "BOTTOMLEFT" or "TOPLEFT", UIParent, "BOTTOMLEFT", saved[3] / scale, saved[4] / scale)
+			return
+		end
 		if target then
 			local side = Value("AttachSide") or "below"
-			self.attachKey = tostring(target) .. side .. tostring(target:IsShown()) .. tostring(GrowsUp())
 			self:ClearAllPoints()
 			if not target:IsShown() then
 				-- In its place: held by the same corner (the header's side).
@@ -475,7 +523,6 @@ function UI.CreateListFrame(spec)
 			end
 			return
 		end
-		self.attachKey = nil
 		local position = NraKitDB[spec.positionKey]
 		if not position then
 			return
@@ -664,11 +711,9 @@ function UI.CreateListFrame(spec)
 		end
 		-- Attached (to another list, another side...), or not any more: where it is now is its own.
 		local target = self:AttachTarget()
-		local attachKey = target and (tostring(target) .. (Value("AttachSide") or "below") .. tostring(target:IsShown())
-			.. tostring(GrowsUp()))
-		if attachKey ~= self.attachKey or target ~= self.attachedTo then
-			if self.attachedTo and not target then
-				self.attachedTo = nil
+		if self:AttachKey() ~= self.attachKey or target ~= self.attachedTo then
+			if (self.attachedTo or self.attachWaiting) and not self:AttachPrefix() then
+				self.attachedTo, self.attachWaiting = nil, nil
 				self:Pin()
 			else
 				self:Place()
@@ -690,7 +735,8 @@ function UI.CreateListFrame(spec)
 			-- The header moves between just outside the list (hidden) and inside it (shown, also
 			-- when folded): shift the list by its height so neither the header nor the items move.
 			local saved = NraKitDB[spec.positionKey]
-			if not growChanged and wasHidden ~= headerHidden and saved and saved.screen and not self.attachedTo then
+			if not growChanged and wasHidden ~= headerHidden and saved and saved.screen and not self.attachedTo
+				and not self.attachWaiting then
 				local shift = headerHeight * self:GetScale() * (headerHidden and -1 or 1)
 				saved[4] = saved[4] + (up and -shift or shift)
 				self:Place()
@@ -765,7 +811,7 @@ function UI.CreateListFrame(spec)
 		-- (its saved place is in screen units: the list's own times its size; attached, where it is)
 		local up = GrowsUp()
 		local edge = saved and saved.screen and saved[4] or (up and 0 or UIParent:GetHeight())
-		if self.attachedTo then
+		if self.attachedTo or self.attachWaiting then
 			local now = up and self:GetBottom() or self:GetTop()
 			edge = now and now * self:GetScale() or edge
 		end

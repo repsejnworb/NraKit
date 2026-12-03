@@ -457,5 +457,40 @@ return {
 			rawset(GameTooltip, "SetPoint", nil)
 			t.noErrors()
 		end)
+
+		-- Regression: attached to a list with nothing to show since the login (so never made: the
+		-- Quest Tracker here, off), it went back to its own old place. It goes where that list is
+		-- saved, moves that place when dragged, and goes beside the list once it's made.
+		t.test("attached to a list not made yet: in its saved place", function()
+			t.equal(rawget(_G, "NraKitQuestTracker"), nil, "(the Quest Tracker isn't made)")
+			NraKitDB.questTrackerPosition = { "TOPLEFT", "BOTTOMLEFT", 500, 600, screen = true }
+			local points
+			rawset(tracker, "SetPoint", function(_, point, relativeTo, relativePoint, x, y)
+				points = { point, relativeTo, relativePoint, x, y }
+			end)
+			ns:SetSetting("farmGoalsListAttachTo", "questTrackerList")
+			local scale = tracker:GetScale()
+			t.ok(points[1] == "TOPLEFT" and points[2] == UIParent and points[4] == 500 / scale and points[5] == 600 / scale,
+				"where the Quest Tracker is saved")
+			-- Dragged there: the Quest Tracker's place moves with it (it'll show up there).
+			rawset(tracker, "GetLeft", function()
+				return 400 / scale
+			end)
+			rawset(tracker, "GetTop", function()
+				return 650 / scale
+			end)
+			rawset(tracker, "GetBottom", function()
+				return 300 / scale
+			end)
+			tracker.scripts.OnDragStart(tracker)
+			tracker.scripts.OnDragStop(tracker)
+			local saved = NraKitDB.questTrackerPosition
+			t.ok(math.abs(saved[3] - 400) < 0.01 and math.abs(saved[4] - 650) < 0.01, "dragged: the Quest Tracker's place too")
+			ns:SetSetting("farmGoalsListAttachTo", "none")
+			for _, method in ipairs({ "SetPoint", "GetLeft", "GetTop", "GetBottom" }) do
+				rawset(tracker, method, nil)
+			end
+			t.noErrors()
+		end)
 	end,
 }
