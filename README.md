@@ -338,6 +338,8 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   the last 2 minutes (**Keep places in Now for**, 0 to 10 minutes): then it keeps its place, so two
   quests done together don't swap at every kill, and it **flashes** gold instead. Nothing moves while
   the mouse is over the list.
+- **Add to Now** (right-click a quest): one you're about to do goes on top of Now with a pin, and stays
+  until you hand it in or take it out. **Remove from Now** takes any quest out until it progresses again.
 - **Your order of sections** (by default Now, Ready to Hand In, This Zone, Done, Quests...): drag them
   into place in the settings (or use their arrows; Reset
   Order puts them back), or right-click a section's title for Move Up / Move Down.

@@ -1306,6 +1306,36 @@ return {
 			wow.menuEntry(Focus(), "Everything").onClick()
 		end)
 
+		t.test("right-click a quest: Add to Now (on top, with a pin), Remove from Now", function()
+			local quest
+			for _, item in ipairs(tracker.rows) do
+				if item.entry.kind == "quest" and item.entry.section ~= "now" and not quest then
+					quest = item.entry
+				end
+			end
+			t.ok(quest, "a quest outside Now")
+			local root = wow.newMenu()
+			tracker.QuestMenu(root, quest)
+			t.ok(not wow.menuEntry(root.entries, "Remove from Now"), "not in Now: nothing to remove")
+			wow.menuEntry(root.entries, "Add to Now").onClick()
+			local row, entry = Row(quest.id)
+			t.equal(entry.section, "now", "in Now")
+			local first
+			for _, item in ipairs(tracker.rows) do
+				if item.entry.kind == "quest" and not first then
+					first = item.entry.id
+				end
+			end
+			t.equal(first, quest.id, "on top")
+			t.ok(row.title:GetText():find("Waypoint-MapPin", 1, true), "a pin before its title: " .. row.title:GetText())
+			root = wow.newMenu()
+			tracker.QuestMenu(root, entry)
+			t.ok(not wow.menuEntry(root.entries, "Add to Now"), "in Now: no Add")
+			wow.menuEntry(root.entries, "Remove from Now").onClick()
+			_, entry = Row(quest.id)
+			t.ok(entry.section ~= "now", "out of Now again")
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

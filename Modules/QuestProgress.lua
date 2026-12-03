@@ -80,6 +80,38 @@ local function LoadSaved()
 	end
 end
 
+-- Quests you added to Now yourself (the tracker's "Add to Now"): on top of it, in the order you
+-- added them, until you take them out or they leave your log (handed in, abandoned). Per
+-- character: NraKitDB.questNowPinned[character] = { questID, ... }.
+local function Pins()
+	return Saved("questNowPinned")
+end
+
+function progress.IsPinned(questID)
+	for _, pinned in ipairs(Pins()) do
+		if pinned == questID then
+			return true
+		end
+	end
+	return false
+end
+
+function progress.Pin(questID)
+	if not progress.IsPinned(questID) then
+		table.insert(Pins(), questID)
+	end
+end
+
+-- Out of Now: unpinned, and its progress forgotten (back when it progresses again).
+function progress.RemoveFromNow(questID)
+	local pins = Pins()
+	for index = #pins, 1, -1 do
+		if pins[index] == questID then
+			table.remove(pins, index)
+		end
+	end
+	Forget(questID)
+end
 
 local function Title(questID)
 	return C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(questID) or tostring(questID)
@@ -186,8 +218,22 @@ function progress.Tiers(quests, opts)
 		window = opts.minutes * 60
 	end
 	keep = opts.keep or keep
-	for _, questID in ipairs(opts.now or DoingNow(opts.minutes or 10)) do
-		if position[questID] then
+	-- Added to Now first (in the order you added them; not while Now is kept as it was shown:
+	-- that list has them already), then the ones you're doing.
+	local now = opts.now
+	if not now then
+		now = {}
+		for _, questID in ipairs(Pins()) do
+			table.insert(now, questID)
+		end
+		for _, questID in ipairs(DoingNow(opts.minutes or 10)) do
+			if not progress.IsPinned(questID) then
+				table.insert(now, questID)
+			end
+		end
+	end
+	for _, questID in ipairs(now) do
+		if position[questID] and not placed[questID] then
 			table.insert(doing, questID)
 			placed[questID] = true
 		end
@@ -278,6 +324,15 @@ function progress.Progressed()
 	for questID in pairs(recent) do
 		if not now[questID] then
 			Forget(questID)
+		end
+	end
+	-- Quests added to Now that left the log (not while the log is still loading: empty).
+	if next(now) then
+		local pins = Pins()
+		for index = #pins, 1, -1 do
+			if not now[pins[index]] then
+				table.remove(pins, index)
+			end
 		end
 	end
 	return progressed

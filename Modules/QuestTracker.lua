@@ -159,6 +159,7 @@ local MAX_CRITERIA = 5 -- an achievement's open criteria shown (the rest on hove
 local CHECK = "|A:ui-questtracker-tracker-check:12:12|a "
 -- Where a finished quest is handed in: an arrow (the font has no → either), then the place.
 local TO = "|A:common-icon-forwardarrow:10:10|a"
+local PIN = "|A:Waypoint-MapPin-Untracked:12:12|a " -- added to Now (Add to Now)
 local PROGRESS_WIDTH = 44 -- "13/15+", "Done"
 local DISTANCE_WIDTH = 40 -- "2314y"
 local ITEM_WIDTH = 22 -- the quest item button's column (on a quest that has one)
@@ -844,6 +845,21 @@ function tracker.QuestMenu(root, entry)
 	root:CreateButton("Show on Map", function()
 		ShowOnMap(questID)
 	end)
+	-- Now: add one you're about to do (it stays until you take it out or hand it in), or take
+	-- one out (back when it progresses again).
+	if progress.IsPinned(questID) or entry.section == "now" then
+		root:CreateButton("Remove from Now", function()
+			progress.RemoveFromNow(questID)
+			lastNow = nil
+			tracker.Refresh()
+		end)
+	else
+		root:CreateButton("Add to Now", function()
+			progress.Pin(questID)
+			lastNow = nil
+			tracker.Refresh()
+		end)
+	end
 	if C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(questID) and IsInGroup() then
 		root:CreateButton("Share", function()
 			C_QuestLog.SetSelectedQuest(questID)
@@ -1256,6 +1272,9 @@ local function Fill(row, entry)
 					math.floor(color.g * 255 * LEVEL_SHADE + 0.5), math.floor(color.b * 255 * LEVEL_SHADE + 0.5), level)
 			end
 			title = level .. " " .. title
+		end
+		if entry.section == "now" and progress.IsPinned(entry.id) then
+			title = PIN .. title -- (you added it: why it's there)
 		end
 		if green then
 			-- Finished: green, and a tick (green alone could be an easy quest). Done's quieter.

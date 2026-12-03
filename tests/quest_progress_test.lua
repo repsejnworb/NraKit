@@ -232,5 +232,38 @@ return {
 			QuestieLoader = nil
 			t.noErrors()
 		end)
+
+		-- Add to Now: on top, in the order added, through progress and time, until taken out or
+		-- out of the log; Remove from Now takes any out until it progresses again.
+		t.test("Add to Now: on top until taken out or handed in; Remove from Now", function()
+			Forget()
+			objectives[1] = { (objectives[1][1] or 0) + 1 }
+			Update()
+			t.equal(Now(), "1", "doing 1")
+			progress.Pin(3)
+			progress.Pin(2)
+			t.equal(Now(), "3,2,1", "added ones on top, in the order added")
+			progress.Pin(3)
+			t.equal(Now(), "3,2,1", "added twice: once")
+			Forget()
+			t.equal(Now(), "3,2", "they stay as time goes by (1 went)")
+			objectives[2] = { (objectives[2][1] or 0) + 1 }
+			Update()
+			t.equal(Now(), "3,2", "progress doesn't move them")
+			progress.RemoveFromNow(2)
+			t.equal(Now(), "3", "taken out")
+			t.ok(not progress.IsPinned(2), "not added any more")
+			objectives[2] = { (objectives[2][1] or 0) + 1 }
+			Update()
+			t.equal(Now(), "3,2", "back when it progresses again")
+			progress.RemoveFromNow(2)
+			t.equal(Now(), "3", "one there from progress: taken out too")
+			log = { 1, 2, 4 }
+			Update()
+			t.ok(not progress.IsPinned(3), "handed in (out of the log): no longer added")
+			log = { 1, 2, 3, 4 }
+			Update()
+			t.equal(NraKitDB.questNowPinned[ns:PlayerName()][1], nil, "saved per character")
+		end)
 	end,
 }
