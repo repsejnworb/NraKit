@@ -34,6 +34,10 @@ local _, ns = ...
 -- background and whatever the list's own items fade with it (the Quest Tracker's sections out of
 -- focus) come and go together, on one clock.
 --
+-- AttachTo and AttachSide keep a list beside another one (below, above, left or right of it):
+-- it follows that one as it moves and grows, takes its place while it's hidden, and dragging
+-- either moves them together. Lists attached together fade in and out as one.
+--
 -- It's held by the corner on the header's side (top-left, or bottom-left growing up), so folding
 -- it or a shorter list leaves the header where it is. Its place is saved in screen units, so a
 -- new size keeps that corner where it is.
@@ -42,6 +46,13 @@ local UI = ns.UI
 
 local HOVER_MARGIN = 12 -- the mouse this near counts as over it (reaching for the header)
 local PRESENCE_IN, PRESENCE_OUT = 0.15, 0.4 -- what the mouse brings up: fading in, and out after it stays
+local ATTACH_GAP = 4 -- between lists attached to each other
+
+-- The lists on screen, for Attach to (a list's prefix -> its name in the choice).
+local LIST_ORDER = { "questTrackerList", "remindersList", "farmGoalsList" }
+local LIST_NAMES = { questTrackerList = "The Quest Tracker", remindersList = "The Reminders & To-Dos list",
+	farmGoalsList = "The Farm Goals tracker" }
+local lists = {} -- prefix -> its frame, once made
 
 local function Percent(value)
 	return math.floor(value * 100 + 0.5) .. "%"
@@ -172,6 +183,33 @@ function ns.ListOptions(prefix, spec)
 			{ "up", "Up (header at the bottom)" },
 		},
 	})
+	local attachTo = { { "none", "Nothing: its own place" } }
+	for _, other in ipairs(LIST_ORDER) do
+		if other ~= prefix then
+			table.insert(attachTo, { other, LIST_NAMES[other] })
+		end
+	end
+	table.insert(options, {
+		key = prefix .. "AttachTo",
+		type = "choice",
+		name = "Attach to",
+		description = ("Keep the %s beside another list: it follows that one as it moves and grows, and takes its place while that one is hidden. Drag either to move both."):format(noun),
+		default = "none",
+		choices = attachTo,
+	})
+	table.insert(options, {
+		key = prefix .. "AttachSide",
+		type = "choice",
+		name = "Attach on which side",
+		description = ("Where the %s goes beside the list it's attached to."):format(noun),
+		default = "below",
+		choices = {
+			{ "below", "Below it" },
+			{ "above", "Above it" },
+			{ "left", "To its left" },
+			{ "right", "To its right" },
+		},
+	})
 	return options
 end
 
@@ -209,20 +247,52 @@ function UI.CreateListFrame(spec)
 	end
 
 	local frame = CreateFrame("Frame", spec.name, UIParent)
+	frame.prefix = prefix
+	frame.GrowsUp = GrowsUp
 	frame:SetSize(200, 60)
 	frame:SetFrameStrata("MEDIUM")
 	frame:SetClampedToScreen(true)
 	frame:SetMovable(true)
 	frame:EnableMouse(true)
 	frame:RegisterForDrag("LeftButton")
+	-- Attached: dragging moves the list it's attached to (and so both).
 	frame:SetScript("OnDragStart", function(self)
-		if not Option("Lock") then
-			self:StartMoving()
+		local root = self:Root()
+		if not ns:GetOption(root.prefix .. "Lock") and not Option("Lock") then
+			self.dragging = root
+			root:StartMoving()
 		end
 	end)
+
+	-- The list it's attached to (nil: its own place, also when they'd go round in a circle).
+	function frame:AttachTarget()
+		local target = lists[Value("AttachTo") or "none"]
+		local seen, each = { [self] = true }, target
+		while each do
+			if seen[each] then
+				return nil
+			end
+			seen[each] = true
+			each = lists[ns:GetValue(each.prefix .. "AttachTo") or "none"]
+		end
+		return target
+	end
+	-- The list at the end of the attached ones (itself when it isn't attached).
+	function frame:Root()
+		local root = self
+		while root.attachedTo do
+			root = root.attachedTo
+		end
+		return root
+	end
+
 	-- Held by the corner on the header's side; dragging can leave it held by another point: put
 	-- it back. Saved in screen units (not the list's own, which change with its size).
 	function frame:Pin()
+		if self.attachedTo then
+			self:Place()
+			return
+		end
 		local up = GrowsUp()
 		local left, edge = self:GetLeft(), up and self:GetBottom() or self:GetTop()
 		if left and edge then
@@ -232,6 +302,28 @@ function UI.CreateListFrame(spec)
 		end
 	end
 	function frame:Place()
+		local target = self:AttachTarget()
+		self.attachedTo = target
+		if target then
+			local side = Value("AttachSide") or "below"
+			self.attachKey = tostring(target) .. side .. tostring(target:IsShown()) .. tostring(GrowsUp())
+			self:ClearAllPoints()
+			if not target:IsShown() then
+				-- In its place: held by the same corner (the header's side).
+				local corner = GrowsUp() and "BOTTOMLEFT" or "TOPLEFT"
+				self:SetPoint(corner, target, target.GrowsUp() and "BOTTOMLEFT" or "TOPLEFT")
+			elseif side == "above" then
+				self:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, ATTACH_GAP)
+			elseif side == "left" then
+				self:SetPoint("TOPRIGHT", target, "TOPLEFT", -ATTACH_GAP, 0)
+			elseif side == "right" then
+				self:SetPoint("TOPLEFT", target, "TOPRIGHT", ATTACH_GAP, 0)
+			else
+				self:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, -ATTACH_GAP)
+			end
+			return
+		end
+		self.attachKey = nil
 		local position = NraKitDB[spec.positionKey]
 		if not position then
 			return
@@ -241,8 +333,10 @@ function UI.CreateListFrame(spec)
 		self:SetPoint(position[1], UIParent, position[2], position[3] / scale, position[4] / scale)
 	end
 	frame:SetScript("OnDragStop", function(self)
-		self:StopMovingOrSizing()
-		self:Pin()
+		local moved = self.dragging or self
+		self.dragging = nil
+		moved:StopMovingOrSizing()
+		moved:Pin()
 	end)
 	local position = NraKitDB[spec.positionKey]
 	if position then
@@ -255,6 +349,20 @@ function UI.CreateListFrame(spec)
 	end
 	frame:Pin() -- older saved places (and the default) by that corner too
 	frame:Hide()
+
+	-- Lists attached to this one follow it as it shows (beside it) and hides (in its place).
+	local function PlaceAttached()
+		for _, other in pairs(lists) do
+			if other ~= frame and other:AttachTarget() == frame then
+				other:Place()
+			end
+		end
+	end
+	frame:HookScript("OnShow", PlaceAttached)
+	frame:HookScript("OnHide", PlaceAttached)
+	lists[prefix] = frame
+	frame:Place()
+	PlaceAttached()
 
 	-- Two backgrounds, behind the header and behind the items (set together or apart), each
 	-- with a border fading with it. The edge where they meet is drawn once, by the more solid one.
@@ -297,6 +405,20 @@ function UI.CreateListFrame(spec)
 	end
 
 	-- The mouse over the list, or near it where a hidden header shows.
+	-- The mouse near it, or near a list attached together with it (they fade as one).
+	function frame:IsMouseNearGroup()
+		if self:IsMouseNear() then
+			return true
+		end
+		local root = self:Root()
+		for _, other in pairs(lists) do
+			if other ~= self and other:IsShown() and other:Root() == root and other:IsMouseNear() then
+				return true
+			end
+		end
+		return false
+	end
+
 	function frame:IsMouseNear()
 		local up, margin = GrowsUp(), HOVER_MARGIN
 		local top = up and margin or headerHeight + margin
@@ -322,7 +444,7 @@ function UI.CreateListFrame(spec)
 
 	-- One clock for everything the mouse brings up: in quickly, out after it stays.
 	frame:SetScript("OnUpdate", function(self, elapsed)
-		if self:IsMouseNear() then
+		if self:IsMouseNearGroup() then
 			self.nearAt = GetTime()
 		end
 		local mix = self.presence or 0
@@ -375,6 +497,18 @@ function UI.CreateListFrame(spec)
 			self:SetScale(scale)
 			self:Place() -- the same corner, at the new size
 		end
+		-- Attached (to another list, another side...), or not any more: where it is now is its own.
+		local target = self:AttachTarget()
+		local attachKey = target and (tostring(target) .. (Value("AttachSide") or "below") .. tostring(target:IsShown())
+			.. tostring(GrowsUp()))
+		if attachKey ~= self.attachKey or target ~= self.attachedTo then
+			if self.attachedTo and not target then
+				self.attachedTo = nil
+				self:Pin()
+			else
+				self:Place()
+			end
+		end
 		if not UI.IsFading(self) then
 			self:SetAlpha(Value("Alpha") or 1)
 		end
@@ -391,7 +525,7 @@ function UI.CreateListFrame(spec)
 			-- The header moves between just outside the list (hidden) and inside it (shown, also
 			-- when folded): shift the list by its height so neither the header nor the items move.
 			local saved = NraKitDB[spec.positionKey]
-			if not growChanged and wasHidden ~= headerHidden and saved and saved.screen then
+			if not growChanged and wasHidden ~= headerHidden and saved and saved.screen and not self.attachedTo then
 				local shift = headerHeight * self:GetScale() * (headerHidden and -1 or 1)
 				saved[4] = saved[4] + (up and -shift or shift)
 				self:Place()
@@ -463,9 +597,13 @@ function UI.CreateListFrame(spec)
 			return Value("Height") or 300
 		end
 		local saved, scale = NraKitDB[spec.positionKey], Value("Scale") or 1
-		-- (its saved place is in screen units: the list's own times its size)
+		-- (its saved place is in screen units: the list's own times its size; attached, where it is)
 		local up = GrowsUp()
 		local edge = saved and saved.screen and saved[4] or (up and 0 or UIParent:GetHeight())
+		if self.attachedTo then
+			local now = up and self:GetBottom() or self:GetTop()
+			edge = now and now * self:GetScale() or edge
+		end
 		local room = up and (UIParent:GetHeight() - edge) or edge
 		return room / scale - 8
 	end

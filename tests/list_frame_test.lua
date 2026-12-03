@@ -125,6 +125,7 @@ return {
 			ns:SetSetting("farmGoalsListItemsBackground", 0)
 			ns:SetSetting("farmGoalsListHoverBackground", 0.6)
 			local near = true
+			local isMouseNear = rawget(tracker, "IsMouseNear")
 			rawset(tracker, "IsMouseNear", function()
 				return near
 			end)
@@ -155,7 +156,7 @@ return {
 			tracker.scripts.OnUpdate(tracker, 0.1)
 			t.equal(header:GetAlpha(), 1, "3s: still there 2.4s later")
 			ns:SetSetting("farmGoalsListLinger", 1)
-			rawset(tracker, "IsMouseNear", nil)
+			rawset(tracker, "IsMouseNear", isMouseNear)
 			ns:SetSetting("farmGoalsListHoverBackground", 0)
 			ns:SetSetting("farmGoalsListBackgroundSplit", false)
 			ns:SetSetting("farmGoalsListHideHeader", false)
@@ -227,6 +228,71 @@ return {
 			t.ok(tracker:IsShown(), "back after, fading in")
 			wow.advance(0.3)
 			t.equal(tracker:GetAlpha(), 1, "faded in")
+			t.noErrors()
+		end)
+
+		-- Attach to: a list beside another follows it, takes its place while it's hidden, drags
+		-- with it and fades with it; no circles; detached, it stays where it was.
+		t.test("Attach to: beside another list, in its place while it's hidden, dragged and faded together", function()
+			wow.data.zone = "Ironforge"
+			SlashCmdList.NRAKIT("remind in Ironforge: see the banker")
+			wow.fire("PLAYER_ENTERING_WORLD", false, false)
+			local list = NraKitRemindersTracker
+			t.ok(list and list:IsShown(), "the Reminders list is up")
+			local points
+			rawset(list, "SetPoint", function(_, point, relativeTo, relativePoint, x, y)
+				points = { point, relativeTo, relativePoint, x, y }
+			end)
+			ns:SetSetting("remindersListAttachTo", "farmGoalsList")
+			t.equal(points[1], "TOPLEFT", "its top-left")
+			t.ok(points[2] == tracker and points[3] == "BOTTOMLEFT", "under the goals tracker's bottom-left")
+			ns:SetSetting("remindersListAttachSide", "right")
+			t.ok(points[1] == "TOPLEFT" and points[3] == "TOPRIGHT" and points[4] > 0, "to its right")
+			ns:SetSetting("remindersListAttachSide", "below")
+			tracker:Hide()
+			t.ok(points[2] == tracker and points[1] == "TOPLEFT" and points[3] == "TOPLEFT", "in its place while it's hidden")
+			tracker:Show()
+			t.equal(points[3], "BOTTOMLEFT", "and back under it")
+
+			-- No circles: the tracker attached to the list attached to it stays put.
+			ns:SetSetting("farmGoalsListAttachTo", "remindersList")
+			t.equal(rawget(tracker, "attachedTo"), nil, "the goals tracker: its own place")
+			t.equal(rawget(list, "attachedTo"), tracker, "the list: still attached")
+			ns:SetSetting("farmGoalsListAttachTo", "none")
+
+			-- Dragging the attached list moves the one it's attached to.
+			local moving
+			rawset(tracker, "StartMoving", function()
+				moving = "tracker"
+			end)
+			list.scripts.OnDragStart(list)
+			t.equal(moving, "tracker", "dragging it moves the goals tracker (and so both)")
+			list.scripts.OnDragStop(list)
+			rawset(tracker, "StartMoving", nil)
+
+			-- The mouse over the goals tracker brings up the list's hover background too.
+			ns:SetSetting("remindersListHoverBackground", 0.6)
+			rawset(tracker, "IsMouseOver", function()
+				return true
+			end)
+			list.scripts.OnUpdate(list, 0.2)
+			t.ok(rawget(list, "presence") > 0, "they fade in together")
+			rawset(tracker, "IsMouseOver", nil)
+
+			-- (where it is on screen, under the tracker: the stand-in has no layout)
+			rawset(list, "GetLeft", function()
+				return 640
+			end)
+			rawset(list, "GetTop", function()
+				return 512
+			end)
+			ns:SetSetting("remindersListAttachTo", "none")
+			t.equal(rawget(list, "attachedTo"), nil, "detached")
+			local saved = NraKitDB.remindersTrackerPosition
+			t.ok(saved and saved[3] == 640 and saved[4] == 512, "where it is is its own place")
+			for _, method in ipairs({ "SetPoint", "GetLeft", "GetTop" }) do
+				rawset(list, method, nil)
+			end
 			t.noErrors()
 		end)
 	end,

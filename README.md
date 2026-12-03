@@ -395,7 +395,8 @@ recipes and achievements in one list, like the Goals and Reminders lists.
 - The settings of NraKit's other lists: size, background and overall opacity, width, height (it
   scrolls past that) or **grow with its items** (as tall as your quests, up to the screen's edge),
   header on top or bottom, hide the header (and how long it stays after the mouse leaves), lock, hide in
-  combat, and a **resize grip** at its corner.
+  combat, and a **resize grip** at its corner. **Attach it** to another list (below, above or beside it):
+  it follows that one, takes its place while that one is hidden, and they move and fade together.
 - **The title comes first**: a quest showing its objectives gets the whole line for its title, and a
   distance only shows when the whole title fits beside it.
 - **Now is kept** over a reload or logout (per character).
@@ -720,6 +721,8 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
     grows (down, or up with the header at the bottom), hide the header (it shows while the mouse is
     over the list, and stays as long as you set after it leaves), tags on or off, lock in place, hide in combat. A **resize grip** at its corner (gone
     while it's locked), and **Grow with its items**: as tall as its items, up to the screen's edge.
+  - **Attach it** to the Quest Tracker or the Farm Goals tracker (below, above or beside it): it follows
+    that one, takes its place while that one is hidden, and they move and fade together.
 - Right-click an item to make a to-do a reminder (or the other way), move it, be reminded again in 15
   minutes, an hour or next login, edit or delete it.
 - The **Reminders & To-Do tab** (`/nra remind`) lists them: reminders and to-dos due now, waiting (and
@@ -786,6 +789,8 @@ level or gain an amount).
   way it grows (down, or up with the header at the bottom, in every view), hide the header (it shows
   while the mouse is near, and stays as long as you set after), lock in place, hide in combat (it fades out and back). A **resize grip** at
   its corner (the width of the view you're in; gone while it's locked), and **Grow with its items**.
+  **Attach it** to another list (below, above or beside it): it follows that one, takes its place
+  while that one is hidden, and they move and fade together.
 - Right-click a goal to pause, edit, **shelve** (hide it from the tracker, paused, until you bring it
   back from the goals window), reset or remove it.
 - **Edit** fixes a goal's target, item, starting count or sounds without starting over.
