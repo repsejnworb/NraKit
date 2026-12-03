@@ -1131,6 +1131,14 @@ local HEIGHTS = { section = SECTION_HEIGHT, quest = QUEST_HEIGHT, line = LINE_HE
 local function Fill(row, entry)
 	row.entry = entry
 	local kind = entry.kind
+	-- What it is on Wowhead (Ctrl+C over it: Wowhead Link).
+	if kind == "quest" then
+		row.wowheadPage, row.wowheadID = "quest", entry.id
+	elseif kind == "recipe" then
+		row.wowheadPage, row.wowheadID = "spell", entry.recipe.recipeID
+	elseif kind == "achievement" then
+		row.wowheadPage, row.wowheadID = "achievement", entry.achievement.id
+	end
 	if kind == "section" then
 		local more = (beyond[entry.id] or 0) > 0 and ("  |cffd9b866+%d more|r"):format(beyond[entry.id]) or ""
 		row.text:SetText(("%s  |cff8c8c8c%d|r%s"):format(entry.label:upper(), entry.count, more))

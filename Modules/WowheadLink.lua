@@ -81,12 +81,16 @@ local function ClearTooltip(tooltip)
 	shown[tooltip] = nil
 end
 
--- Frames that carry an ID without a data tooltip: quest log entries (questID),
--- achievement frame rows (AchievementTemplateMixin, id) and objective tracker blocks.
+-- Frames that carry an ID without a data tooltip: NraKit's own (frame.wowheadPage, "quest",
+-- "spell", "achievement"..., and frame.wowheadID: the Quest Tracker's rows), quest log entries
+-- (questID), achievement frame rows (AchievementTemplateMixin, id) and objective tracker blocks.
 local function FromFrame(frame)
 	for _ = 1, 4 do
 		if not frame then
 			return nil
+		end
+		if type(frame.wowheadPage) == "string" and type(frame.wowheadID) == "number" and frame.wowheadID > 0 then
+			return frame.wowheadPage, frame.wowheadID
 		end
 		if type(frame.questID) == "number" and frame.questID > 0 then
 			return "quest", frame.questID

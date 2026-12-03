@@ -162,6 +162,8 @@ return {
 		t.test("it shows your tracked quests, one line each with their progress", function()
 			t.ok(NraKitQuestTracker and NraKitQuestTracker:IsShown(), "the tracker")
 			t.equal(Titles(), "Quests,1,2,3", "under Quests")
+			local row = Row(2)
+			t.equal(rawget(row, "wowheadPage") .. "=" .. rawget(row, "wowheadID"), "quest=2", "Ctrl+C over it: its Wowhead page")
 			local _, entry = Row(1)
 			t.equal(entry.summary, "3/8", "its progress on its line")
 			t.ok(not Shown("3/8 Kobold Candle"), "no objective lines for quests you're not doing now")
