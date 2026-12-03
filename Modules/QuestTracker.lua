@@ -1437,53 +1437,88 @@ local function CreateFrameOnce()
 	end)
 	frame.cog = cog
 	-- The eye: Show Everything (gold) or your focus (dim). Only while something is out of focus.
-	local eye = CreateFrame("Button", nil, header)
-	eye:SetSize(16, 16)
-	eye:SetPoint("RIGHT", cog, "LEFT", -6, 0)
-	eye.icon = eye:CreateTexture(nil, "ARTWORK")
-	eye.icon:SetAllPoints()
-	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("socialqueuing-icon-eye") then
-		eye.icon:SetAtlas("socialqueuing-icon-eye")
-	else
-		eye.icon:SetTexture("Interface\\Icons\\INV_Misc_Eye_01")
+	-- TEMPORARY: five looks side by side (A to E, in the tooltip) to pick one; each works.
+	local MEDIA = "Interface\\AddOns\\NraKit\\Media\\"
+	local CANDIDATES = {
+		{ "A", "NraKit's own eye: open (showing everything) or slashed (focused)", function(icon, all, over)
+			icon:SetTexture(MEDIA .. (all and "EyeOpen.png" or "EyeSlashed.png"))
+			if all then
+				icon:SetVertexColor(1, 0.82, 0)
+			else
+				icon:SetVertexColor(0.8, 0.8, 0.8)
+			end
+			icon:SetAlpha((all or over) and 1 or 0.6)
+		end },
+		{ "B", "Blizzard's quest tracker filter (the funnel): pressed while showing everything", function(icon, all, over)
+			icon:SetAtlas(all and "ui-questtrackerbutton-filter-pressed" or "ui-questtrackerbutton-filter")
+			icon:SetAlpha((all or over) and 1 or 0.8)
+		end },
+		{ "C", "The transmog \"hidden\" eye (crossed out): bright while sections are tucked away", function(icon, all, over)
+			icon:SetAtlas("transmog-icon-hidden")
+			icon:SetAlpha(all and 0.35 or (over and 1 or 0.8))
+		end },
+		{ "D", "Blizzard's tracker expand all / collapse all", function(icon, all, over)
+			icon:SetAtlas(all and "ui-questtrackerbutton-collapse-all" or "ui-questtrackerbutton-expand-all")
+			icon:SetAlpha((all or over) and 1 or 0.8)
+		end },
+		{ "E", "The Group Finder eye (the one now)", function(icon, all, over)
+			icon:SetAtlas("socialqueuing-icon-eye")
+			if all then
+				icon:SetVertexColor(1, 0.82, 0)
+			else
+				icon:SetVertexColor(0.8, 0.8, 0.8)
+			end
+			icon:SetAlpha((all or over) and 1 or 0.6)
+		end },
+	}
+	local eyes = {}
+	local anchor = cog
+	for _, candidate in ipairs(CANDIDATES) do
+		local eye = CreateFrame("Button", nil, header)
+		eye:SetSize(16, 16)
+		eye:SetPoint("RIGHT", anchor, "LEFT", -6, 0)
+		anchor = eye
+		eye.icon = eye:CreateTexture(nil, "ARTWORK")
+		eye.icon:SetAllPoints()
+		eye.candidate = candidate
+		eye:SetScript("OnClick", function(self)
+			tracker.ShowAll()
+			PlaySound(tracker.ShowingAll() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+			if GameTooltip:IsOwned(self) then
+				self:GetScript("OnEnter")(self)
+			end
+		end)
+		eye:SetScript("OnEnter", function(self)
+			tracker.UpdateEye()
+			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			if tracker.ShowingAll() then
+				GameTooltip_SetTitle(GameTooltip, "Showing Everything")
+				GameTooltip_AddInstructionLine(GameTooltip, "Click: back to your focus")
+			else
+				GameTooltip_SetTitle(GameTooltip, "Show Everything")
+				GameTooltip:AddLine("Every section in view until you click again. Your focus settings stay as they are.", 1, 1, 1, true)
+			end
+			if inCombat and tracker.Tucking() then
+				GameTooltip:AddLine("In combat: tucked sections come back when the fight ends.", 1, 0.5, 0.25, true)
+			end
+			GameTooltip_AddInstructionLine(GameTooltip, "A key for it: Key Bindings > NraKit")
+			GameTooltip:AddLine(("Look %s: %s"):format(candidate[1], candidate[2]), 0.5, 0.8, 1, true)
+			GameTooltip:Show()
+		end)
+		eye:SetScript("OnLeave", function()
+			tracker.UpdateEye()
+			GameTooltip_Hide()
+		end)
+		table.insert(eyes, eye)
 	end
 	function tracker.UpdateEye()
-		eye:SetShown(tracker.AnyOutOfFocus(true))
-		if tracker.ShowingAll() then
-			eye.icon:SetVertexColor(1, 0.82, 0)
-			eye.icon:SetAlpha(1)
-		else
-			eye.icon:SetVertexColor(0.8, 0.8, 0.8)
-			eye.icon:SetAlpha(eye:IsMouseOver() and 1 or 0.6)
+		local shown, all = tracker.AnyOutOfFocus(true), tracker.ShowingAll()
+		for _, eye in ipairs(eyes) do
+			eye:SetShown(shown)
+			eye.candidate[3](eye.icon, all, eye:IsMouseOver())
 		end
 	end
-	eye:SetScript("OnClick", function(self)
-		tracker.ShowAll()
-		PlaySound(tracker.ShowingAll() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
-		if GameTooltip:IsOwned(self) then
-			self:GetScript("OnEnter")(self)
-		end
-	end)
-	eye:SetScript("OnEnter", function(self)
-		tracker.UpdateEye()
-		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-		if tracker.ShowingAll() then
-			GameTooltip_SetTitle(GameTooltip, "Showing Everything")
-			GameTooltip_AddInstructionLine(GameTooltip, "Click: back to your focus")
-		else
-			GameTooltip_SetTitle(GameTooltip, "Show Everything")
-			GameTooltip:AddLine("Every section in view until you click again. Your focus settings stay as they are.", 1, 1, 1, true)
-		end
-		if inCombat and tracker.Tucking() then
-			GameTooltip:AddLine("In combat: tucked sections come back when the fight ends.", 1, 0.5, 0.25, true)
-		end
-		GameTooltip_AddInstructionLine(GameTooltip, "A key for it: Key Bindings > NraKit")
-		GameTooltip:Show()
-	end)
-	eye:SetScript("OnLeave", function()
-		tracker.UpdateEye()
-		GameTooltip_Hide()
-	end)
+	local eye = eyes[1]
 	frame.eye = eye
 	tracker.UpdateEye()
 	-- Click: fold. Right-click: settings. Shift-click: hide until the next login.
