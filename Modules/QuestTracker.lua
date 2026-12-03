@@ -894,7 +894,7 @@ local function OnQuestEnter(row)
 	if not entry then
 		return
 	end
-	GameTooltip:SetOwner(row, "ANCHOR_LEFT")
+	UI.ListTooltip(row, "ANCHOR_LEFT") -- beside the tracker, on the side with room
 	local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
 	GameTooltip:AddLine(entry.title, color and color.r or 1, color and color.g or 0.82, color and color.b or 0)
 	for _, objective in ipairs(entry.objectives) do
@@ -1208,7 +1208,7 @@ function CREATE.achievement()
 	row:SetScript("OnEnter", function(self)
 		local achievement = self.entry and self.entry.achievement
 		if achievement then
-			GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+			UI.ListTooltip(self, "ANCHOR_LEFT")
 			GameTooltip:AddLine(achievement.name, 1, 0.82, 0)
 			if achievement.description then
 				GameTooltip:AddLine(achievement.description, 1, 1, 1, true)

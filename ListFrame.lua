@@ -337,6 +337,49 @@ function UI.CreateListCog(frame, spec)
 	return cog
 end
 
+-- A tooltip for something in a list on screen (owner: a row or tile in it): beside the list,
+-- not over it, on the side with room (left of a list on the right half of the screen, else
+-- right of it), its top level with the owner. Lists attached together count as one, so it
+-- clears them all. Not in a list: fallback (default "ANCHOR_RIGHT").
+function UI.ListTooltip(owner, fallback)
+	local list = owner
+	while list and not (list.prefix and lists[list.prefix] == list) do
+		list = list:GetParent()
+	end
+	local top = owner:GetTop()
+	if not (list and top) then
+		GameTooltip:SetOwner(owner, fallback or "ANCHOR_RIGHT")
+		return
+	end
+	-- The edges of it and the lists attached with it, in screen pixels.
+	local left, right
+	local root = list:Root()
+	for _, each in pairs(lists) do
+		if each == list or (each:IsShown() and each:Root() == root) then
+			local scale = each:GetEffectiveScale()
+			local l, r = each:GetLeft(), each:GetRight()
+			if l and r then
+				left = math.min(left or math.huge, l * scale)
+				right = math.max(right or -math.huge, r * scale)
+			end
+		end
+	end
+	if not left then
+		GameTooltip:SetOwner(owner, fallback or "ANCHOR_RIGHT")
+		return
+	end
+	GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+	GameTooltip:ClearAllPoints()
+	local units = GameTooltip:GetEffectiveScale()
+	local y = top * owner:GetEffectiveScale() / units
+	local screen = UIParent:GetWidth() * UIParent:GetEffectiveScale()
+	if (left + right) / 2 > screen / 2 then
+		GameTooltip:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", left / units - 6, y)
+	else
+		GameTooltip:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", right / units + 6, y)
+	end
+end
+
 -- Whether one of the game's menus (a context menu) is open.
 function UI.IsMenuOpen()
 	local manager = Menu and Menu.GetManager and Menu.GetManager()

@@ -406,5 +406,56 @@ return {
 			t.equal(list:SnapWidth(same - 8, 200, 600), same - 8, "not attached: no snapping")
 			rawset(tracker, "GetWidth", nil)
 		end)
+
+		-- Regression: a goal's tooltip went over the tracker on the left half of the screen. A
+		-- list's tooltips go beside it, on the side with room, level with the row.
+		t.test("a goal's tooltip goes beside the tracker, on the side with room", function()
+			ns.goals.SetView("full")
+			if #Goals() == 0 then
+				Add(1)
+			end
+			local widget = wow.findAll(function(frame)
+				return frame.shown and type(rawget(frame, "goal")) == "table" and rawget(frame, "flash") ~= nil
+			end)[1]
+			local function One()
+				return 1
+			end
+			local where = { left = 1500, right = 1760 }
+			local geometry = {
+				[tracker] = { GetLeft = function()
+					return where.left
+				end, GetRight = function()
+					return where.right
+				end, GetEffectiveScale = One },
+				[widget] = { GetTop = function()
+					return 600
+				end, GetEffectiveScale = One },
+				[GameTooltip] = { GetEffectiveScale = One },
+				[UIParent] = { GetEffectiveScale = One, GetWidth = function()
+					return 1920
+				end },
+			}
+			for frame, methods in pairs(geometry) do
+				for name, fn in pairs(methods) do
+					rawset(frame, name, fn)
+				end
+			end
+			local point
+			rawset(GameTooltip, "SetPoint", function(_, ...)
+				point = { ... }
+			end)
+			widget.scripts.OnEnter(widget)
+			t.ok(point[1] == "TOPRIGHT" and point[4] == 1494 and point[5] == 600, "on the right half: left of it, level with the goal")
+			where.left, where.right = 100, 360
+			widget.scripts.OnEnter(widget)
+			t.ok(point[1] == "TOPLEFT" and point[4] == 366, "on the left half: right of it, not over it")
+			for frame, methods in pairs(geometry) do
+				for name in pairs(methods) do
+					rawset(frame, name, nil)
+				end
+			end
+			rawset(GameTooltip, "SetPoint", nil)
+			t.noErrors()
+		end)
 	end,
 }

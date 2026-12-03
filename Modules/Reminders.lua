@@ -972,7 +972,7 @@ local function CreateRow(parent, height, onTick)
 	end)
 	row:SetScript("OnEnter", function(self)
 		if self.text:IsTruncated() then
-			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			UI.ListTooltip(self) -- (in the list: beside it; on the card: to the right)
 			GameTooltip:AddLine(self.reminder.text, 1, 1, 1, true)
 			GameTooltip:Show()
 		end

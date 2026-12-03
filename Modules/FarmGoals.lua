@@ -1185,11 +1185,9 @@ local function ShowGoalTooltip(widget)
 	if not goal then
 		return
 	end
-	-- Beside the goal, top-aligned: never over the space above the tracker (the Icons
-	-- view's header shows there).
-	GameTooltip:SetOwner(widget, "ANCHOR_NONE")
-	GameTooltip:ClearAllPoints()
-	GameTooltip:SetPoint("TOPRIGHT", widget, "TOPLEFT", -6, 0)
+	-- Beside the tracker (on the side with room), level with the goal: never over the tracker,
+	-- or the space above it (the Icons view's header shows there).
+	UI.ListTooltip(widget, "ANCHOR_LEFT")
 	if goal.itemID then
 		GameTooltip:SetItemByID(goal.itemID)
 		GameTooltip:AddLine(" ")

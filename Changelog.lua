@@ -25,6 +25,7 @@ local _, ns = ...
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
+		{ "fixed", title = "Lists on Screen", "Tooltips of goals, quests and to-dos go **beside the list**, on the side with room, level with what you point at, instead of over it (a list on the left half of the screen)." },
 		{ "fixed", title = "Lists on Screen", "A menu opened from a list (its cog, a right-click) no longer closes as you move onto it: a hidden header and the list's hover look stay while the menu is open." },
 		{ "new", title = "Starter Packs", "At the top of All Features in the NraKit window: **Questing**, **Gathering & Farming**, **Auction House & Mail** and **Everyday Comforts**, each a set of features **turned on with one click**. Each keeps its own switch; hide the packs once you're set up." },
 		{ "improved", title = "NraKit Window", "A feature with a message on screen has a **Preview** button on its card: see it with made-up content, on or off." },
