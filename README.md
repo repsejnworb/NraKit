@@ -323,6 +323,12 @@ Fleet, ...").
 NraKit's **own tracker**, in place of the game's (which it hides; a setting): your quests, profession
 recipes and achievements in one list, like the Goals and Reminders lists.
 
+<img width="274" height="898" alt="questTracker" src=".github/screenshots/questTracker.png" />
+<img width="294" height="244" alt="focusedQuestTracker" src=".github/screenshots/focusedQuestTracker.png" />
+
+*Everything showing (left), and focused on Now and your hand-ins, the rest tucked away until you
+point at it (right).*
+
 - **Every quest in your log**, not just the tracked ones: no 25-quest limit. Hide one from its menu
   (**Hide from the Tracker**); hidden quests wait in a folded **Hidden** part at the bottom, to **Show
   Again**. Or show only the quests you track (a setting). The header says how many quests are in your
