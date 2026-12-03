@@ -115,6 +115,19 @@ Type `/nrakit` (or `/nra`) to open NraKit's window.
 
 <img width="783" height="558" alt="nraKitUI" src=".github/screenshots/nraKitUI.png" />
 
+### Profiles
+
+Each character uses a **profile**: a set of NraKit's settings. Everything starts in **Default**, so
+nothing changes until you make another, for an alt that wants other features or another layout.
+
+- A profile holds every feature's on/off switch, its settings and **where things are on screen** (the
+  lists, the NraKit button). Your goals, reminders, notes, wishlist and lists aren't in it: they stay
+  as they are, whichever profile you use.
+- The **Profiles** page in the NraKit window (the sidebar says which one you use): **New** (a copy of
+  the one in use), **Use** another (its settings at once), **Copy Into Mine**, **Rename**, **Delete**
+  and **Reset to Defaults** (those last ones ask again first). It says which characters use each one.
+- `/nra profile` says which one you use; `/nra profile <name>` switches (from a macro too).
+
 ### What's New and Updates
 
 - **What's New** (`/nra new`, at the top of the NraKit window) lists what changed in each version, and

@@ -23,12 +23,13 @@ local EDGE, PANEL, ACCENT = UI.EDGE, UI.PANEL, UI.ACCENT
 local NAME_ON, NAME_OFF = UI.GOLD, UI.GREY
 local TEXT, TEXT_DIM = UI.TEXT, UI.TEXT_DIM
 
-local frame, content, scrollFrame, searchBox, enabledOnlyCheck, whatsNewButton
+local frame, content, scrollFrame, searchBox, enabledOnlyCheck, whatsNewButton, profilesButton
 local navButtons = {}
 local selectedSection -- nil = all features
 local selectedSubsection -- within selectedSection; nil = the whole section
 local SUBSECTION_INDENT = 14
 local showWhatsNew = false
+local showProfiles = false -- the Profiles page
 local unseenEntries = {} -- changelog entries new to you, marked until the window closes
 local openVersions = {} -- version -> true/false once you've opened or closed it
 local query = ""
@@ -907,6 +908,181 @@ local function RenderWhatsNew(x, y, width)
 end
 
 ------------------------------------------------------------------------------
+-- Profiles: which settings this character uses (Profiles.lua)
+------------------------------------------------------------------------------
+
+local nameBox -- the Profiles page's name box (one, kept: typing survives a redraw)
+local confirming -- { action, name, at }: a click that needs a second one (Delete, Copy, Reset)
+local profileError -- why the last New or Rename didn't happen
+local CONFIRM_SECONDS = 4
+
+-- A button that does it on a second click (its text asks first).
+local function Confirmed(action, name)
+	if confirming and confirming.action == action and confirming.name == name and GetTime() - confirming.at <= CONFIRM_SECONDS then
+		confirming = nil
+		return true
+	end
+	confirming = { action = action, name = name, at = GetTime() }
+	return false
+end
+
+local function AsksAgain(action, name)
+	return confirming and confirming.action == action and confirming.name == name
+		and GetTime() - confirming.at <= CONFIRM_SECONDS
+end
+
+local function RenderProfiles(x, y, width)
+	local profiles = ns.profiles
+	local current = profiles.Current()
+	local title = AcquireText("GameFontNormalLarge")
+	title:SetText("Profiles")
+	title:SetTextColor(1, 1, 1)
+	title:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y)
+	local intro = AcquireText("GameFontHighlightSmall")
+	intro:SetWidth(width - 4)
+	intro:SetText(("This character (%s) uses |cffffd100%s|r. A profile holds every feature's switch, its settings and where things are on screen; your goals, reminders, notes and lists stay as they are, whichever you use.")
+		:format(ns:PlayerName() or "?", current))
+	intro:SetTextColor(unpack(TEXT))
+	intro:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y - 26)
+	y = y - 26 - intro:GetStringHeight() - 12
+
+	local function Button(label, action, name, tip, onClick, right)
+		local button = AcquireButton()
+		local asking = AsksAgain(action, name)
+		button:SetText(asking and "Click Again" or label)
+		button:SetWidth(button:GetTextWidth() + 24)
+		button:SetEnabled(true)
+		button.tooltipText = tip
+		button.profileAction, button.profileName = action, name
+		button:SetPoint("TOPRIGHT", content, "TOPLEFT", right, y - 10)
+		button:SetScript("OnClick", function()
+			onClick()
+			Render()
+		end)
+		return button
+	end
+
+	for _, name in ipairs(profiles.List()) do
+		local top = y
+		local inUse = name == current
+		local label = AcquireText("GameFontNormal")
+		label:SetText(name .. (inUse and "  |cff8c8c8c(in use)|r" or ""))
+		label:SetTextColor(unpack(inUse and NAME_ON or TEXT))
+		label:SetPoint("TOPLEFT", content, "TOPLEFT", x + 12, y - 10)
+		local users = profiles.Characters(name)
+		local who = AcquireText("GameFontDisableSmall")
+		who:SetWidth(width - 340)
+		who:SetText(#users > 0 and ("Used by " .. table.concat(users, ", ")) or "No character uses it yet")
+		who:SetPoint("TOPLEFT", content, "TOPLEFT", x + 12, y - 28)
+		local right = x + width - 10
+		if inUse then
+			local reset = Button("Reset to Defaults", "reset", name,
+				"Every feature off and every setting back to NraKit's own (your data stays). Asks again first.", function()
+					if Confirmed("reset", name) then
+						profiles.Reset()
+					end
+				end, right)
+			right = right - reset:GetWidth() - 6
+		else
+			if name ~= profiles.DEFAULT then
+				local delete = Button("Delete", "delete", name,
+					"Its characters go back to Default. Asks again first.", function()
+						if Confirmed("delete", name) then
+							profiles.Delete(name)
+						end
+					end, right)
+				right = right - delete:GetWidth() - 6
+			end
+			local copy = Button("Copy Into Mine", "copy", name,
+				("Its settings into %s (the one in use). Asks again first."):format(current), function()
+					if Confirmed("copy", name) then
+						profiles.CopyFrom(name)
+					end
+				end, right)
+			right = right - copy:GetWidth() - 6
+			Button("Use", "use", name, "Switch this character to it: its settings at once.", function()
+				confirming = nil
+				profiles.Switch(name)
+			end, right)
+		end
+		y = y - 28 - who:GetStringHeight() - 10
+		local background = AcquireTexture()
+		background:SetDrawLayer("BACKGROUND")
+		background:SetColorTexture(unpack(PANEL))
+		background:SetPoint("TOPLEFT", content, "TOPLEFT", x, top)
+		background:SetPoint("BOTTOMRIGHT", content, "TOPLEFT", x + width, y)
+		y = y - 4
+	end
+
+	-- A new one (a copy of the one in use), or a new name for the one in use.
+	y = y - 10
+	local heading = AcquireText("GameFontNormal")
+	heading:SetText("New Profile or New Name")
+	heading:SetTextColor(1, 1, 1)
+	heading:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y)
+	y = y - 24
+	if not nameBox then
+		nameBox = UI.CreateTextBox(content, 220, "Name")
+		nameBox:SetFrameLevel(content:GetFrameLevel() + 3)
+		nameBox:SetScript("OnEnterPressed", function(self)
+			local made, why = ns.profiles.New(self:GetText())
+			profileError = not made and why or nil
+			if made then
+				self:SetText("")
+				self:ClearFocus()
+			end
+			Render()
+		end)
+	end
+	nameBox:ClearAllPoints()
+	nameBox:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y)
+	nameBox:Show()
+	local function Named(fn)
+		local made, why = fn(nameBox:GetText())
+		profileError = not made and why or nil
+		if made then
+			nameBox:SetText("")
+			nameBox:ClearFocus()
+		end
+	end
+	local new = AcquireButton()
+	new:SetText("New (a Copy of This One)")
+	new:SetWidth(new:GetTextWidth() + 24)
+	new:SetEnabled(true)
+	new.tooltipText = "A new profile with the settings in use, and this character on it."
+	new.profileAction = "new"
+	new:SetPoint("LEFT", nameBox, "RIGHT", 8, 0)
+	new:SetScript("OnClick", function()
+		Named(profiles.New)
+		Render()
+	end)
+	local rename = AcquireButton()
+	rename:SetText("Rename This One")
+	rename:SetWidth(rename:GetTextWidth() + 24)
+	rename:SetEnabled(current ~= profiles.DEFAULT)
+	rename.tooltipText = current ~= profiles.DEFAULT and ("A new name for %s."):format(current) or "Default keeps its name."
+	rename.profileAction = "rename"
+	rename:SetPoint("LEFT", new, "RIGHT", 6, 0)
+	rename:SetScript("OnClick", function()
+		Named(profiles.Rename)
+		Render()
+	end)
+	y = y - 30
+	if profileError then
+		local why = AcquireText("GameFontHighlightSmall")
+		why:SetText(profileError)
+		why:SetTextColor(1, 0.4, 0.3)
+		why:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y)
+		y = y - 18
+	end
+	local tip = AcquireText("GameFontDisableSmall")
+	tip:SetWidth(width - 4)
+	tip:SetText("Switch from a macro too: /nra profile <name>.")
+	tip:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y - 4)
+	return y - 24
+end
+
+------------------------------------------------------------------------------
 -- Starter packs: a set of features for how you play, on with one click
 ------------------------------------------------------------------------------
 
@@ -1011,11 +1187,13 @@ local function UpdateNav()
 			end
 		end
 		button.count:SetText(on .. "/" .. total)
-		button:SetSelected(not searching and not showWhatsNew and button.section == selectedSection
+		button:SetSelected(not searching and not showWhatsNew and not showProfiles and button.section == selectedSection
 			and button.subsection == selectedSubsection)
 	end
 	local unseen = ns.whatsNew.UnseenCount()
 	whatsNewButton:SetSelected(not searching and showWhatsNew)
+	profilesButton:SetSelected(not searching and showProfiles)
+	profilesButton.text:SetText("Profile: " .. ns.profiles.Current())
 	whatsNewButton.dot:SetShown(unseen > 0)
 	whatsNewButton.count:SetText(unseen > 0 and tostring(unseen) or "")
 end
@@ -1037,6 +1215,16 @@ function Render()
 	local shown = 0
 	local enabledOnly = enabledOnlyCheck:GetChecked()
 
+	if nameBox then
+		nameBox:Hide()
+	end
+	if showProfiles and query == "" then
+		y = RenderProfiles(x, y, width)
+		content:SetHeight(-y + PAD)
+		UpdateNav()
+		SetScroll(scroll)
+		return
+	end
 	if showWhatsNew and query == "" then
 		EnterWhatsNew()
 		y = RenderWhatsNew(x, y, width)
@@ -1115,7 +1303,7 @@ local function CreateNavButton(parent, label, section, modules, subsection)
 
 	button:SetScript("OnClick", function(self)
 		selectedSection, selectedSubsection = self.section, self.subsection
-		showWhatsNew = false
+		showWhatsNew, showProfiles = false, false
 		if query ~= "" then
 			searchBox:SetText("") -- also re-renders
 		end
@@ -1167,8 +1355,16 @@ local function CreateWindow()
 		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
 	end)
 
+	-- Profiles: the one in use, and its page.
+	profilesButton = UI.CreateNavButton(sidebar, SIDEBAR_WIDTH - 2 * PAD, 26, "Profiles")
+	profilesButton:SetPoint("TOPLEFT", whatsNewButton, "BOTTOMLEFT", 0, -2)
+	profilesButton:SetScript("OnClick", function()
+		ns:OpenProfiles()
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+	end)
+
 	local anchor = CreateNavButton(sidebar, "All Features", nil, ns.moduleOrder)
-	anchor:SetPoint("TOPLEFT", whatsNewButton, "BOTTOMLEFT", 0, -10)
+	anchor:SetPoint("TOPLEFT", profilesButton, "BOTTOMLEFT", 0, -10)
 	for _, section in ipairs(ns:GetSections()) do
 		local button = CreateNavButton(sidebar, section.name, section.name, section.modules)
 		button:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -anchor.indent, -2)
@@ -1229,7 +1425,7 @@ function ns:OpenSettings(search, expandKey)
 			expanded[expandKey] = true
 			focusKey = expandKey -- (the search can match others before it)
 		end
-		showWhatsNew = false
+		showWhatsNew, showProfiles = false, false
 		frame:Show()
 		searchBox:SetText(search)
 		Render()
@@ -1238,12 +1434,36 @@ function ns:OpenSettings(search, expandKey)
 	end
 end
 
+-- Another profile in use (or one made, renamed, deleted): the window shows it.
+ns.profiles.OnChanged(function()
+	if frame and frame:IsShown() then
+		Render()
+	end
+end)
+
+-- The window on its Profiles page.
+function ns:OpenProfiles()
+	if not frame then
+		CreateWindow()
+	end
+	showWhatsNew, showProfiles = false, true
+	if query ~= "" then
+		searchBox:SetText("") -- also re-renders
+	end
+	SetScroll(0)
+	if frame:IsShown() then
+		Render()
+	else
+		frame:Show()
+	end
+end
+
 -- /nra new: the window on What's New (always shown, never toggled closed).
 function ns:OpenWhatsNew()
 	if not frame then
 		CreateWindow()
 	end
-	showWhatsNew = true
+	showWhatsNew, showProfiles = true, false
 	if query ~= "" then
 		searchBox:SetText("") -- also re-renders
 	end

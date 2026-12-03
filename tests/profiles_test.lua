@@ -111,5 +111,60 @@ return {
 			t.ok(wow.printed[1]:find("No profile called Nope", 1, true), "an unknown one: says so")
 			t.noErrors()
 		end)
+
+		t.test("the Profiles page: in use, Use, New, Delete and Reset asking again", function()
+			local function Action(action, name)
+				return wow.findAll(function(frame)
+					return rawget(frame, "profileAction") == action and rawget(frame, "profileName") == name and wow.visible(frame)
+				end)[1]
+			end
+			local function Click(button)
+				button.scripts.OnClick(button)
+			end
+			ns:OpenProfiles()
+			t.ok(wow.visible(NraKitOptionsFrame), "the window, on Profiles")
+			t.ok(Action("use", "Healer"), "Use on the other profile")
+			t.ok(not Action("use", "Default"), "not on the one in use")
+			Click(Action("use", "Healer"))
+			t.equal(ns.profiles.Current(), "Healer", "switched")
+			t.ok(wow.findAll(function(frame)
+				local text = rawget(frame, "text")
+				text = type(text) == "table" and rawget(text, "text") or text
+				return text == "Profile: Healer" and wow.visible(frame)
+			end)[1], "the sidebar says which")
+
+			-- New, from the name box (a copy of the one in use).
+			local box = wow.findAll(function(frame)
+				local hint = rawget(frame, "hint")
+				return type(hint) == "table" and rawget(hint, "text") == "Name" and wow.visible(frame)
+			end)[1]
+			t.ok(box, "the name box")
+			wow.type(box, "Default")
+			Click(wow.findAll(function(frame)
+				return rawget(frame, "profileAction") == "new" and wow.visible(frame)
+			end)[1])
+			t.equal(ns.profiles.Current(), "Healer", "a name in use: not made")
+			wow.type(box, "Tank")
+			Click(wow.findAll(function(frame)
+				return rawget(frame, "profileAction") == "new" and wow.visible(frame)
+			end)[1])
+			t.equal(ns.profiles.Current(), "Tank", "made, and in use")
+
+			-- Delete asks again.
+			Click(Action("delete", "Healer"))
+			t.ok(ns.profiles.Exists("Healer"), "one click: still there")
+			t.equal(Action("delete", "Healer"):GetText(), "Click Again", "it asks again")
+			Click(Action("delete", "Healer"))
+			t.ok(not ns.profiles.Exists("Healer"), "the second: deleted")
+
+			-- Reset asks again too.
+			ns:SetSetting("farmGoals", true)
+			Click(Action("reset", "Tank"))
+			t.ok(ns:IsModuleEnabled("farmGoals"), "one click: as it was")
+			Click(Action("reset", "Tank"))
+			t.ok(not ns:IsModuleEnabled("farmGoals"), "the second: back to the defaults")
+			NraKitOptionsFrame:Hide()
+			t.noErrors()
+		end)
 	end,
 }
