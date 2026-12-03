@@ -555,12 +555,20 @@ local function ShowDock(moving, dock)
 		edge:SetPoint("TOPRIGHT", target, "TOPLEFT", 1, 0)
 		edge:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", 1, 0)
 		edge:SetWidth(3)
-		preview:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", o.left - ATTACH_GAP, o.top)
+		if moving.GrowsUp() then
+			preview:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMLEFT", o.left - ATTACH_GAP, o.bottom + moving:Strip("bottom"))
+		else
+			preview:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", o.left - ATTACH_GAP, o.top - moving:Strip("top"))
+		end
 	else
 		edge:SetPoint("TOPLEFT", target, "TOPRIGHT", -1, 0)
 		edge:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", -1, 0)
 		edge:SetWidth(3)
-		preview:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", o.right + ATTACH_GAP, o.top)
+		if moving.GrowsUp() then
+			preview:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", o.right + ATTACH_GAP, o.bottom + moving:Strip("bottom"))
+		else
+			preview:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", o.right + ATTACH_GAP, o.top - moving:Strip("top"))
+		end
 	end
 	edge:Show()
 	preview:Show()
@@ -754,10 +762,21 @@ function UI.CreateListFrame(spec)
 				-- (their boxes apart: hidden headers between them keep their strips)
 				local gap = ATTACH_GAP + target:Strip("top") + self:Strip("bottom")
 				self:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, gap / self:GetScale())
-			elseif side == "left" then
-				self:SetPoint("TOPRIGHT", target, "TOPLEFT", -ATTACH_GAP, 0)
-			elseif side == "right" then
-				self:SetPoint("TOPLEFT", target, "TOPRIGHT", ATTACH_GAP, 0)
+			elseif side == "left" or side == "right" then
+				-- Beside it: their boxes level on its own header's side (tops growing down, bottoms
+				-- growing up), so the header (also one hidden until pointed at) lines up with that edge.
+				local edge = GrowsUp() and "BOTTOM" or "TOP"
+				local y
+				if edge == "TOP" then
+					y = (target:Strip("top") - self:Strip("top")) / self:GetScale()
+				else
+					y = (self:Strip("bottom") - target:Strip("bottom")) / self:GetScale()
+				end
+				if side == "left" then
+					self:SetPoint(edge .. "RIGHT", target, edge .. "LEFT", -ATTACH_GAP, y)
+				else
+					self:SetPoint(edge .. "LEFT", target, edge .. "RIGHT", ATTACH_GAP, y)
+				end
 			else
 				local gap = ATTACH_GAP + target:Strip("bottom") + self:Strip("top")
 				self:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, -gap / self:GetScale())

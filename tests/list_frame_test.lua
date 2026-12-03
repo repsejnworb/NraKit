@@ -610,5 +610,37 @@ return {
 			rawset(tracker, "SetPoint", nil)
 			t.noErrors()
 		end)
+
+		-- Regression: Goals (header hidden, growing down) to the right of Reminders (growing up):
+		-- its header, shown above it, stuck out over Reminders' top. Beside another, the boxes line
+		-- up on its header's side: tops growing down, bottoms growing up.
+		t.test("beside another list: boxes level on its header's side", function()
+			local list = NraKitRemindersTracker
+			list:Show()
+			tracker:Show()
+			local points
+			rawset(tracker, "SetPoint", function(_, point, relativeTo, relativePoint, x, y)
+				points = { point, relativeTo, relativePoint, x, y }
+			end)
+			local scale = tracker:GetScale()
+			local strip = tracker.header:GetHeight() * scale
+			ns:SetSetting("remindersListGrow", "up")
+			ns:SetSetting("farmGoalsListGrow", "down")
+			ns:SetSetting("farmGoalsListHideHeader", true)
+			ns:SetSetting("farmGoalsListAttachSide", "right")
+			ns:SetSetting("farmGoalsListAttachTo", "remindersList")
+			t.ok(points[1] == "TOPLEFT" and points[2] == list and points[3] == "TOPRIGHT", "growing down: tops level")
+			t.ok(math.abs(points[5] + strip / scale) < 0.01, "its hidden header's strip inside the line: " .. points[5])
+			ns:SetSetting("farmGoalsListGrow", "up")
+			t.ok(points[1] == "BOTTOMLEFT" and points[3] == "BOTTOMRIGHT", "growing up: bottoms level")
+			t.ok(math.abs(points[5] - strip / scale) < 0.01, "its header's strip (under it) inside the line")
+			ns:SetSetting("farmGoalsListHideHeader", false)
+			t.ok(math.abs(points[5]) < 0.01, "header shown: just level")
+			ns:SetSetting("farmGoalsListAttachTo", "none")
+			ns:SetSetting("farmGoalsListGrow", "down")
+			ns:SetSetting("remindersListGrow", "down")
+			rawset(tracker, "SetPoint", nil)
+			t.noErrors()
+		end)
 	end,
 }
