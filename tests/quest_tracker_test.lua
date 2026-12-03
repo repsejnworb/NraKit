@@ -454,12 +454,41 @@ return {
 			Update()
 			local _, entry = Row(1)
 			t.equal(entry.summary, "4/8", "but their words are up to date")
+			-- Folding Quests (on top, over quest 1) would move quest 1's item button: it waits for the
+			-- fight to end (said once).
 			local section = tracker.rows[1].row
+			wow.printed = {}
 			section.scripts.OnClick(section)
-			t.equal(Titles(), before, "and it can't fold (its item button would be left behind)")
+			t.equal(Titles(), before, "it can't fold now (its item button would be left behind)")
+			t.ok((wow.printed[1] or ""):find("when the fight ends", 1, true), "says it waits for the fight to end")
+			tracker.Fold("quests", true)
+			tracker.Fold("quests", true)
+			t.equal(#wow.printed, 1, "once a fight")
 			wow.data.inCombat = false
 			wow.fire("PLAYER_REGEN_ENABLED")
-			t.equal(Titles(), "Now,1,3,Quests,2", "after: the new order (1 progressed, 3 accepted)")
+			t.equal(Titles(), "Now,1,3,Quests", "after: folded (and the new order above it)")
+			tracker.Fold("quests", false)
+			t.equal(Titles(), "Now,1,3,Quests,2", "the new order (1 progressed, 3 accepted)")
+		end)
+
+		t.test("in combat, folding below every quest item happens at once (no button moves)", function()
+			Place()
+			wow.data.inCombat = true
+			wow.fire("PLAYER_REGEN_DISABLED")
+			wow.printed = {}
+			tracker.Fold("quests", true)
+			t.equal(Titles(), "Now,1,3,Quests", "Quests folded right away: it's under quest 1's item")
+			tracker.Fold("quests", false)
+			t.equal(Titles(), "Now,1,3,Quests,2", "and open again")
+			t.equal(#wow.printed, 0, "nothing to say")
+			ns:SetSetting("questTrackerListGrow", "up")
+			tracker.Fold("quests", true)
+			t.equal(Titles(), "Now,1,3,Quests,2", "growing up (the rows above would move): after the fight")
+			wow.data.inCombat = false
+			wow.fire("PLAYER_REGEN_ENABLED")
+			t.equal(Titles(), "Now,1,3,Quests", "then")
+			tracker.Fold("quests", false)
+			ns:SetSetting("questTrackerListGrow", "down")
 		end)
 
 		t.test("Track a quest when you progress it: an untracked quest joins", function()

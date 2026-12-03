@@ -407,7 +407,9 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   distance only shows when the whole title fits beside it.
 - **Now is kept** over a reload or logout (per character).
 - **In combat** it doesn't scroll, move or change its rows (its item buttons have to stay put, a rule
-  of the game); progress still updates, and it catches up after the fight.
+  of the game); progress still updates, and it catches up after the fight. Folding a section or zone
+  below every quest item still happens at once; one that would move an item button folds when the
+  fight ends (its arrow turns now, and one chat line says so).
 - Its header: click to fold, Shift-click to hide until your next login (`/nra tracker show` brings
   it back), right-click for its settings. Its **cog** has **quick settings** (what to show, the order,
   objectives, finished quests, section sizes, numbering the route, section titles, distances, the game's tracker, lock, hide

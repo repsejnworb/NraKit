@@ -2004,11 +2004,46 @@ function tracker.QuickItems(root)
 	end
 end
 
--- Folds a section ("all": the whole list); not in combat while item buttons are out.
+-- In combat, with quest item buttons out (they can't move then): whether folding `key` leaves
+-- every row with an item where it is. So: the header on top (the list grows down from it), and
+-- the section or zone below every quest with an item; a section, also not below the one that
+-- fills the rest (that one would get shorter or longer).
+local function FoldsInPlace(key)
+	if key == "all" or (ns:GetValue("questTrackerListGrow") or "down") == "up" then
+		return false
+	end
+	local fill = ns:GetValue("questTrackerFill") or "quests"
+	local target, kind, lastItem, fillAt
+	for index, item in ipairs(rows) do
+		local entry = item.entry
+		if not target and (entry.kind == "section" or entry.kind == "zone") and entry.id == key then
+			target, kind = index, entry.kind
+		end
+		if entry.kind == "section" and entry.id == fill then
+			fillAt = index
+		end
+		if entry.kind == "quest" and entry.item then
+			lastItem = index
+		end
+	end
+	return target ~= nil and (not lastItem or target > lastItem)
+		and (kind == "zone" or not fillAt or fillAt >= target)
+end
+
+local foldsWaiting -- told this fight that folding waits (once a fight)
+local foldInPlace -- the next Refresh may move rows in combat (FoldsInPlace said so)
+
+-- Folds a section ("all": the whole list). In combat with quest item buttons out: now when that
+-- moves none of them, else when the fight ends (its arrow turns now; one line says so).
 function tracker.Fold(key, folded)
 	if inCombat and tracker.ItemsShown and tracker.ItemsShown() then
-		ns:Print("The tracker can't fold in combat while it has quest item buttons.")
-		return
+		-- (not with other changes waiting: drawing it would draw those too)
+		if not pending and FoldsInPlace(key) then
+			foldInPlace = true
+		elseif not foldsWaiting then
+			foldsWaiting = true
+			ns:Print("The Quest Tracker does that when the fight ends: its quest item buttons can't move in combat.")
+		end
 	end
 	-- (Hidden starts folded, so unfolding it is remembered as false; the others' default is open.)
 	if folded then
@@ -2056,7 +2091,9 @@ function tracker.Refresh()
 	tracker.UpdateEye()
 	local folded = DB().folded.all == true
 	local newShape = folded and "folded" or Shape(entries)
-	if inCombat and shape and newShape ~= shape then
+	local inPlace = foldInPlace
+	foldInPlace = nil
+	if inCombat and shape and newShape ~= shape and not inPlace then
 		-- Different rows: after the fight (the words of the rows that stay are updated).
 		pending = true
 		for index, item in ipairs(rows) do
@@ -2315,6 +2352,7 @@ events:SetScript("OnEvent", function(_, event)
 		ApplyAllFocus() -- (in combat all but Now may fade)
 	elseif event == "PLAYER_REGEN_ENABLED" then
 		inCombat = false
+		foldsWaiting = nil
 		if frame then
 			frame.scroll:EnableMouseWheel(true)
 			frame.fadeIn = true

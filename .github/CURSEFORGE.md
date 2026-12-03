@@ -204,7 +204,7 @@ NraKit's **own tracker**, in place of the game's (which it hides): **every quest
 - As in the game's tracker: the **round icon** makes it your waypoint, click for the map, Shift-click to link, right-click to share, untrack or abandon.
 - **Quest item buttons**, tracked **recipes** with what's missing, tracked **achievements**; optionally tracks quests you make progress on.
 - A **cog** on its header for **quick settings** (right-click it for all of them), and the settings of NraKit's other lists: header on top or bottom (or hidden, and how long it stays after the mouse leaves), opacity, size, width, height (it **scrolls**), hide in combat. **Attach it** to another list (below, above or beside it), to move and fade together.
-- In combat it doesn't scroll or re-sort (its item buttons have to stay put); it catches up after the fight.
+- In combat it doesn't scroll or re-sort (its item buttons have to stay put); it catches up after the fight. Folding below every quest item still works at once; the rest folds when the fight ends.
 ## Bags & Items
 
 ### Bag Tithe
