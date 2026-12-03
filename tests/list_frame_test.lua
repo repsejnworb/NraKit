@@ -383,5 +383,28 @@ return {
 			ns:SetSetting("farmGoalsListHideHeader", false)
 			t.noErrors()
 		end)
+
+		-- Resizing a list beside one it's attached to: close to that one's width, it snaps to it.
+		t.test("resizing an attached list snaps to the other's width", function()
+			local list = NraKitRemindersTracker
+			ns:SetSetting("remindersListAttachTo", "farmGoalsList")
+			rawset(tracker, "GetWidth", function()
+				return 300
+			end)
+			-- (on screen: the tracker's 300 at its own size, in the list's size)
+			local same = math.floor(300 * tracker:GetScale() / list:GetScale() + 0.5)
+			t.equal(list:SnapWidth(same - 8, 200, 600), same, "8 short: the same width on screen")
+			t.equal(list:SnapWidth(same + 9, 200, 600), same, "9 over: the same width")
+			t.equal(list:SnapWidth(same - 40, 200, 600), same - 40, "far off: as dragged")
+			rawset(list, "GetWidth", function()
+				return 290
+			end)
+			local back = math.floor(290 * list:GetScale() / tracker:GetScale() + 0.5)
+			t.equal(tracker:SnapWidth(back + 5, 150, 420), back, "the other way round too (it's attached to the tracker)")
+			rawset(list, "GetWidth", nil)
+			ns:SetSetting("remindersListAttachTo", "none")
+			t.equal(list:SnapWidth(same - 8, 200, 600), same - 8, "not attached: no snapping")
+			rawset(tracker, "GetWidth", nil)
+		end)
 	end,
 }

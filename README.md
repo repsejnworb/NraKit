@@ -729,7 +729,8 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
     over the list, and stays as long as you set after it leaves), tags on or off, lock in place, hide in combat. A **resize grip** at its corner (gone
     while it's locked), and **Grow with its items**: as tall as its items, up to the screen's edge.
   - **Attach it** to the Quest Tracker or the Farm Goals tracker (below, above or beside it): it follows
-    that one, takes its place while that one is hidden, and they move and fade together.
+    that one, takes its place while that one is hidden, and they move and fade together. Resizing it
+    snaps to the other's width when it's close.
 - Right-click an item to make a to-do a reminder (or the other way), move it, be reminded again in 15
   minutes, an hour or next login, edit or delete it.
 - The **Reminders & To-Do tab** (`/nra remind`) lists them: reminders and to-dos due now, waiting (and

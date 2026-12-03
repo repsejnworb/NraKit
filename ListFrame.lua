@@ -47,6 +47,7 @@ local UI = ns.UI
 local HOVER_MARGIN = 12 -- the mouse this near counts as over it (reaching for the header)
 local PRESENCE_IN, PRESENCE_OUT = 0.15, 0.4 -- what the mouse brings up: fading in, and out after it stays
 local ATTACH_GAP = 4 -- between lists attached to each other
+local SNAP_WIDTH = 12 -- resizing this close to an attached list's width: the same width
 
 -- The lists on screen, for Attach to (a list's prefix -> its name in the choice).
 local LIST_ORDER = { "questTrackerList", "remindersList", "farmGoalsList" }
@@ -767,6 +768,7 @@ function UI.CreateListFrame(spec)
 				local widthKey = WidthKey()
 				if widthKey then
 					local width = math.floor(Clamp(start.width + dx, resize.widthMin or 150, resize.widthMax or 600) + 0.5)
+					width = frame:SnapWidth(width, resize.widthMin or 150, resize.widthMax or 600)
 					if width ~= ns:GetValue(widthKey) then
 						ns:SetSetting(widthKey, width)
 					end
@@ -789,6 +791,20 @@ function UI.CreateListFrame(spec)
 		end)
 		grip:SetScript("OnLeave", GameTooltip_Hide)
 		frame.grip = grip
+	end
+
+	-- Resizing beside a list it's attached to (or that's attached to it): close to that one's
+	-- width, the same width (they line up).
+	function frame:SnapWidth(width, low, high)
+		for _, other in pairs(lists) do
+			if other ~= self and other:IsShown() and (self.attachedTo == other or other.attachedTo == self) then
+				local same = math.floor(other:GetWidth() * other:GetScale() / self:GetScale() + 0.5)
+				if math.abs(width - same) <= SNAP_WIDTH and same >= low and same <= high then
+					return same
+				end
+			end
+		end
+		return width
 	end
 
 	function frame:PlaceGrip(folded)
