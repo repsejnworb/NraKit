@@ -340,5 +340,48 @@ return {
 			rawset(tracker, "IsMouseOver", nil)
 			t.noErrors()
 		end)
+
+		-- Regression: opening the cog and moving onto its menu left the list: the hidden header
+		-- faded and took the menu with it. A menu opened from the list keeps it up while it's open.
+		t.test("a menu opened from the list keeps it up while it's open", function()
+			local open = false
+			local manager = { IsAnyMenuOpen = function()
+				return open
+			end }
+			local oldMenu = Menu
+			Menu = { GetManager = function()
+				return manager
+			end }
+			ns:SetSetting("farmGoalsListHideHeader", true)
+			rawset(tracker, "IsMouseOver", function()
+				return true
+			end)
+			tracker.scripts.OnUpdate(tracker, 0.2)
+			open = true -- the cog clicked: its menu opens
+			tracker.scripts.OnUpdate(tracker, 0.05)
+			rawset(tracker, "IsMouseOver", nil) -- onto the menu, away from the list
+			wow.advance(5)
+			tracker.scripts.OnUpdate(tracker, 0.5)
+			t.equal(rawget(tracker, "presence"), 1, "still up while the menu is open")
+			t.ok(tracker.header:IsShown(), "the header (and the cog the menu hangs from) stays")
+			open = false
+			wow.advance(5)
+			for _ = 1, 4 do
+				tracker.scripts.OnUpdate(tracker, 0.2)
+			end
+			t.equal(rawget(tracker, "presence"), 0, "the menu closed: it fades as usual")
+			-- A menu opened elsewhere (not near the list) doesn't hold it up.
+			open = true
+			wow.advance(5)
+			for _ = 1, 4 do
+				tracker.scripts.OnUpdate(tracker, 0.2)
+			end
+			t.equal(rawget(tracker, "presence"), 0, "someone else's menu: no")
+			open = false
+			tracker.scripts.OnUpdate(tracker, 0.2)
+			Menu = oldMenu
+			ns:SetSetting("farmGoalsListHideHeader", false)
+			t.noErrors()
+		end)
 	end,
 }

@@ -336,6 +336,12 @@ function UI.CreateListCog(frame, spec)
 	return cog
 end
 
+-- Whether one of the game's menus (a context menu) is open.
+function UI.IsMenuOpen()
+	local manager = Menu and Menu.GetManager and Menu.GetManager()
+	return manager ~= nil and manager.IsAnyMenuOpen ~= nil and manager:IsAnyMenuOpen() == true
+end
+
 function UI.CreateListFrame(spec)
 	local prefix, headerHeight = spec.prefix, spec.headerHeight or 28
 	local function Value(suffix)
@@ -546,7 +552,16 @@ function UI.CreateListFrame(spec)
 
 	-- One clock for everything the mouse brings up: in quickly, out after it stays.
 	frame:SetScript("OnUpdate", function(self, elapsed)
-		if self:IsMouseNearGroup() then
+		local near = self:IsMouseNearGroup()
+		-- A menu opened from it (the cog, a row's right-click) keeps it up while it's open: the
+		-- mouse is on the menu, and the menu closes when what it was opened from hides.
+		local menuOpen = UI.IsMenuOpen()
+		if menuOpen and self.menuMine == nil then
+			self.menuMine = near
+		elseif not menuOpen then
+			self.menuMine = nil
+		end
+		if near or self.menuMine then
 			self.nearAt = GetTime()
 		end
 		local mix = self.presence or 0
