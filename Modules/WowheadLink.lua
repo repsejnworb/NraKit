@@ -37,7 +37,8 @@ local PAGES = {
 	[TYPE.Achievement] = "achievement",
 	[TYPE.Currency] = "currency",
 }
-local LABELS = { item = "Item", spell = "Spell", npc = "NPC", quest = "Quest", achievement = "Achievement", currency = "Currency" }
+local LABELS = { item = "Item", spell = "Spell", npc = "NPC", quest = "Quest", achievement = "Achievement", currency = "Currency",
+	faction = "Faction", skill = "Skill" }
 
 local shown = {} -- tooltip -> { page, id } for what it shows now
 
@@ -82,7 +83,8 @@ local function ClearTooltip(tooltip)
 end
 
 -- Frames that carry an ID without a data tooltip: NraKit's own (frame.wowheadPage, "quest",
--- "spell", "achievement"..., and frame.wowheadID: the Quest Tracker's rows), quest log entries
+-- "spell", "achievement", "npc", "faction"..., frame.wowheadID and maybe frame.wowheadName for the
+-- box's title: the Quest Tracker's rows, Farm Goals, Sous Chef's recipes...), quest log entries
 -- (questID), achievement frame rows (AchievementTemplateMixin, id) and objective tracker blocks.
 local function FromFrame(frame)
 	for _ = 1, 4 do
@@ -90,7 +92,7 @@ local function FromFrame(frame)
 			return nil
 		end
 		if type(frame.wowheadPage) == "string" and type(frame.wowheadID) == "number" and frame.wowheadID > 0 then
-			return frame.wowheadPage, frame.wowheadID
+			return frame.wowheadPage, frame.wowheadID, frame.wowheadName
 		end
 		if type(frame.questID) == "number" and frame.questID > 0 then
 			return "quest", frame.questID

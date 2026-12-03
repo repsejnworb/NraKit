@@ -77,6 +77,7 @@ end
 local function UpdateCard(card, goal)
 	local name, icon = G().Describe(goal)
 	local fraction, value = G().GetProgress(goal)
+	G().TagWowhead(card, goal)
 	card.icon:SetTexture(icon)
 	card.icon:SetDesaturated(goal.paused and true or false)
 	card.name:SetText(name)
@@ -99,6 +100,7 @@ local function AcquireCard()
 	return pool:Acquire("card", function()
 		local card = CreateFrame("Frame", nil, scroll.content)
 		card:SetHeight(76)
+		card:EnableMouse(true) -- under the mouse, for Copy Wowhead Link
 		card.bg = card:CreateTexture(nil, "BACKGROUND")
 		card.bg:SetAllPoints()
 		card.bg:SetColorTexture(unpack(UI.PANEL))
@@ -326,6 +328,7 @@ local function RenderHistory(content, width)
 		end
 		row.name:SetText(name)
 		row.entry = entry
+		G().TagWowhead(row, entry)
 		-- Cleared goals can come back; "Go again" runs are just a record.
 		row.restore:SetShown(entry.goal ~= nil)
 		row.when:ClearAllPoints()

@@ -26,6 +26,7 @@ local _, ns = ...
 ns.changelog = {
 	{ version = "Unreleased", entries = {
 		{ "improved", title = "Out of Beta", "**Notifications**, **Radial Menus** and the **Quest Tracker** are out of beta: tested and here to stay." },
+		{ "improved", title = "Copy Wowhead Link", "Works in **NraKit's own lists** too: Ctrl+C over a quest, recipe or achievement in the Quest Tracker, a goal in Farm Goals (items, currencies, reputations, professions), a recipe in Sous Chef's list or the Unit Scanner's button." },
 	} },
 	{ version = "0.41.0", date = "2026-12-03", entries = {
 		{ "new", title = "Quest Tracker", module = "questTracker", beta = true,

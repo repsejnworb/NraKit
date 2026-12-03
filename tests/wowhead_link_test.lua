@@ -3,7 +3,7 @@
 local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 
 return {
-	enable = { "wishlist", "wowheadLink" },
+	enable = { "wishlist", "wowheadLink", "unitScanner" },
 	run = function(t, ns, wow)
 		-- Regression: the box was in the same layer as the NraKit window, so opening it from the
 		-- Wishlist or Item Lookup put it behind the window.
@@ -46,6 +46,30 @@ return {
 			GetMouseFoci = function()
 				return {}
 			end
+		end)
+
+		-- Ctrl+C over the Unit Scanner's target button: the NPC it found.
+		t.test("Ctrl+C over the Unit Scanner's button: the NPC's page", function()
+			NraKitDB.unitScanTargets = { { name = "Hogger", npcID = 448 } }
+			wow.data.units.nameplate2 = { name = "Hogger", guid = "Creature-0-1-2-3-448-0001" }
+			wow.fire("NAME_PLATE_UNIT_ADDED", "nameplate2")
+			local button = NraKitScanTargetButton
+			t.ok(button and button.shown, "the target button shows")
+			GetMouseFoci = function()
+				return { button }
+			end
+			NraKit_CopyWowheadLink()
+			GetMouseFoci = function()
+				return {}
+			end
+			local box
+			for _, frame in ipairs(wow.frames) do
+				if rawget(frame, "url") then
+					box = frame
+				end
+			end
+			t.equal(box and box.url, "https://www.wowhead.com/forever/npc=448", "Hogger's page")
+			t.ok(box.title:GetText():find("Hogger", 1, true), "named in the box: " .. tostring(box.title:GetText()))
 		end)
 	end,
 }

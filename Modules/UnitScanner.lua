@@ -295,7 +295,7 @@ _G["BINDING_NAME_CLICK " .. BUTTON_NAME .. ":LeftButton"] = "Target the unit Uni
 
 local targetButton
 -- Secure attributes, Show and Hide can't change in combat; these wait for REGEN_ENABLED.
-local pendingName
+local pendingName, pendingNpcID
 local pendingHide = false
 
 local function UpdateButtonIcon()
@@ -382,10 +382,10 @@ local function CreateTargetButton()
 	UpdateButtonIcon()
 end
 
-local function ShowTargetButton(name)
+local function ShowTargetButton(name, npcID)
 	-- Creating the button sets its position and attributes, so it waits for combat to end too.
 	if InCombatLockdown() then
-		pendingName = name
+		pendingName, pendingNpcID = name, npcID
 		return
 	end
 	if not targetButton then
@@ -394,6 +394,8 @@ local function ShowTargetButton(name)
 	pendingName = nil
 	pendingHide = false
 	targetButton.name = name
+	-- Copy Wowhead Link over the button: the NPC's page (players have none).
+	targetButton.wowheadPage, targetButton.wowheadID, targetButton.wowheadName = npcID and "npc" or nil, npcID, name
 	targetButton:SetAttribute("macrotext", "/targetexact " .. name)
 	targetButton.label:SetText(name)
 	targetButton:SetAlpha(1)
@@ -402,7 +404,7 @@ end
 
 local function OnCombatEnded()
 	if pendingName then
-		ShowTargetButton(pendingName)
+		ShowTargetButton(pendingName, pendingNpcID)
 	elseif pendingHide then
 		pendingHide = false
 		targetButton:Hide()
@@ -436,7 +438,7 @@ local function Alert(entry, source)
 		FlashClientIcon()
 	end
 	if ns:GetOption("unitScanButton") and entry.name then
-		ShowTargetButton(entry.name)
+		ShowTargetButton(entry.name, entry.npcID)
 	end
 end
 

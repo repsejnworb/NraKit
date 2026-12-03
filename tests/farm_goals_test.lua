@@ -38,7 +38,7 @@ local function Played(wow, id)
 end
 
 return {
-	enable = { "farmGoals", "inventoryTracker" },
+	enable = { "farmGoals", "inventoryTracker", "wowheadLink" },
 	run = function(t, ns, wow)
 		t.test("goal data doesn't overwrite the module setting", function()
 			ns.goals.GetData()
@@ -601,6 +601,51 @@ return {
 			goal.completed = time()
 			ns.goals.RemoveGoal(goal.id)
 			t.equal(ns.goals.GetData().history[1].icon, 132903, "history keeps the icon")
+			t.noErrors()
+		end)
+
+		-- Copy Wowhead Link over a goal (the tracker, the goals window): its item, currency,
+		-- faction or profession page; level, XP and gold goals have none.
+		t.test("Ctrl+C over a goal: its Wowhead page", function()
+			ClearGoals(ns)
+			-- The link box's URL after Ctrl+C over frame (nil: no box this time).
+			local function Copied(frame)
+				for _, each in ipairs(wow.frames) do
+					if rawget(each, "url") then
+						each.url, each.shown = nil, false
+					end
+				end
+				GetMouseFoci = function()
+					return { frame }
+				end
+				NraKit_CopyWowheadLink()
+				GetMouseFoci = nil
+				for _, each in ipairs(wow.frames) do
+					if rawget(each, "url") then
+						return each.url
+					end
+				end
+			end
+			local function Widget(goal)
+				for _, widget in ipairs(TrackedWidgets(wow)) do
+					if widget.goal == goal then
+						return widget
+					end
+				end
+			end
+			local item = ns.goals.AddGoal({ type = "item", itemID = SILK, target = 1000 })
+			local rep = ns.goals.AddGoal({ type = "rep", key = 576, target = 7 })
+			local level = ns.goals.AddGoal({ type = "level", target = 45 })
+			ns.goals.SetView("full")
+			t.equal(Copied(Widget(item)), "https://www.wowhead.com/forever/item=4306", "an item goal")
+			t.equal(Copied(Widget(rep)), "https://www.wowhead.com/forever/faction=576", "a reputation goal")
+			t.equal(Copied(Widget(level)), nil, "a level goal: nothing")
+			ns:OpenGoalsWindow("active")
+			local card = wow.findAll(function(frame)
+				return frame.shown and rawget(frame, "wowheadID") == 576 and rawget(frame, "track") ~= nil
+					and not rawget(frame, "goal")
+			end)[1]
+			t.ok(card, "the goals window's card says what it is")
 			t.noErrors()
 		end)
 	end,

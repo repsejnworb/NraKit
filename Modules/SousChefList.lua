@@ -159,6 +159,7 @@ local function RecipeRow(content, recipe, y, width)
 		return button
 	end)
 	row.recipe = recipe
+	row.wowheadPage, row.wowheadID = "spell", recipe.info.recipeID -- Copy Wowhead Link
 	row:SetWidth(width)
 	row:SetPoint("TOPLEFT", content, "TOPLEFT", PAD, y)
 	row.check:SetShown(not recipe.skipped)

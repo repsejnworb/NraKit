@@ -499,7 +499,7 @@ Type **/leave** (with nothing after it) or **/leavegroup** to leave your party, 
 ### Copy Wowhead Link
 Hover an **item, spell, NPC, quest, achievement or currency** and press **Ctrl+C**. A box opens in the middle of the screen with its **wowhead.com/forever** link selected; copy it with **Ctrl+C** (**Cmd+C** on a Mac) and the box closes.
 - Addons can't reach the clipboard directly, hence the box.
-- Works on bag items, chat links, NPCs in the world, the quest log, achievements and the objective tracker.
+- Works on bag items, chat links, NPCs in the world, the quest log, achievements and the objective tracker, and in **NraKit's own lists**: the Quest Tracker, Farm Goals (items, currencies, reputations, professions), the Wishlist, Sell List, Inventory, Lookup, Sous Chef's recipes and the Unit Scanner's button.
 - Ctrl+C is bound on first use if it's free; change it under Key Bindings → NraKit.
 
 ![wowheadlink](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/wowheadlink.png)

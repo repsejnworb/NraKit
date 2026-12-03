@@ -650,6 +650,17 @@ local function Describe(goal)
 	return name, goal.icon or icon
 end
 
+-- Its page on Wowhead (Copy Wowhead Link over a goal): an item, currency, faction or profession;
+-- level, XP and gold goals have none.
+local WOWHEAD_PAGES = { item = "item", currency = "currency", rep = "faction", skill = "skill" }
+local function TagWowhead(frame, goal)
+	local page = goal and WOWHEAD_PAGES[goal.type]
+	local id = page and (goal.type == "item" and goal.itemID or goal.key)
+	frame.wowheadPage = type(id) == "number" and page or nil
+	frame.wowheadID = frame.wowheadPage and id or nil
+	frame.wowheadName = frame.wowheadPage and goal.name or nil
+end
+
 -- Fraction done (0..1), "1,512 / 4,000" and the amount still to go.
 local function GetProgress(goal)
 	return TYPES[goal.type].progress(goal)
@@ -1448,6 +1459,7 @@ function LAYOUT.full(goals)
 	for index = 1, shown do
 		local goal, row = goals[index], GetWidget("full", index)
 		row.goal = goal
+		TagWowhead(row, goal)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_HEIGHT)
 		row:SetPoint("TOPRIGHT", 0, -(index - 1) * ROW_HEIGHT)
@@ -1472,6 +1484,7 @@ function LAYOUT.compact(goals)
 	for index = 1, shown do
 		local goal, row = goals[index], GetWidget("compact", index)
 		row.goal = goal
+		TagWowhead(row, goal)
 		row:ClearAllPoints()
 		row:SetPoint("TOPLEFT", 0, -(index - 1) * COMPACT_HEIGHT)
 		row:SetPoint("TOPRIGHT", 0, -(index - 1) * COMPACT_HEIGHT)
@@ -1496,6 +1509,7 @@ function LAYOUT.icons(goals)
 	for index = 1, shown do
 		local goal, tile = goals[index], GetWidget("icons", index)
 		tile.goal = goal
+		TagWowhead(tile, goal)
 		tile:SetSize(size, size + labelHeight)
 		tile.icon:SetHeight(size)
 		local column, row = (index - 1) % columns, math.floor((index - 1) / columns)
@@ -1697,6 +1711,7 @@ function UpdateTracker()
 			if collapsed or name ~= view or index > shown then
 				widget:Hide()
 				widget.goal = nil
+				TagWowhead(widget, nil)
 			end
 		end
 	end
@@ -1853,6 +1868,7 @@ ns.goals = {
 	REP_THRESHOLDS = REP_THRESHOLDS,
 	StandingLabel = StandingLabel,
 	Describe = Describe,
+	TagWowhead = TagWowhead,
 	AutoIcon = AutoIcon,
 	GetProgress = GetProgress,
 	DescribeRate = DescribeRate,

@@ -977,7 +977,9 @@ middle of the screen with its wowhead.com/forever link selected; copy it with Ct
 and the box closes.
 
 - Addons can't reach the clipboard directly, hence the box.
-- Works in bags, chat links, the quest log, achievements and the objective tracker.
+- Works in bags, chat links, the quest log, achievements and the objective tracker, and in NraKit's own
+  lists: the Quest Tracker, Farm Goals (items, currencies, reputations, professions), the Wishlist, Sell
+  List, Inventory, Lookup, Sous Chef's recipes and the Unit Scanner's button.
 - Ctrl+C is bound on first use if it's free; change it under Key Bindings → NraKit.
 
 <img width="483" height="133" alt="wowheadlink" src=".github/screenshots/wowheadlink.png" />
