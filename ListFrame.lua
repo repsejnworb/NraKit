@@ -48,6 +48,7 @@ local HOVER_MARGIN = 12 -- the mouse this near counts as over it (reaching for t
 local PRESENCE_IN, PRESENCE_OUT = 0.15, 0.4 -- what the mouse brings up: fading in, and out after it stays
 local ATTACH_GAP = 4 -- between lists attached to each other
 local SNAP_WIDTH = 12 -- resizing this close to an attached list's width: the same width
+local DOCK_RANGE = 40 -- dragging a list's edge this near another's: it docks there when let go
 
 -- The lists on screen, for Attach to (a list's prefix -> its name in the choice).
 local LIST_ORDER = { "questTrackerList", "remindersList", "farmGoalsList" }
@@ -382,6 +383,167 @@ function UI.ListTooltip(owner, fallback)
 	end
 end
 
+------------------------------------------------------------------------------
+-- Docking by dragging: while a list is dragged, the others get a faint outline; the edge of one
+-- it's near lights up, with where it would go; let go there and it's attached to that side.
+------------------------------------------------------------------------------
+
+-- A region's edges in UIParent's units (nil: not laid out).
+local function Rect(region)
+	local left, right, top, bottom = region:GetLeft(), region:GetRight(), region:GetTop(), region:GetBottom()
+	if not (left and right and top and bottom) then
+		return nil
+	end
+	local scale = region:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	return { left = left * scale, right = right * scale, top = top * scale, bottom = bottom * scale }
+end
+
+-- Where `moving` would dock: { target, side, distance } for the nearest edge of another list in
+-- range (not one of its own group: that would go round in a circle), else nil.
+function UI.DockTarget(moving)
+	local m = Rect(moving)
+	if not m or InCombatLockdown() then
+		return nil
+	end
+	local best
+	local root = moving:Root()
+	for _, other in pairs(lists) do
+		if other ~= moving and other:IsShown() and other:Root() ~= root then
+			local o = Rect(other)
+			if o then
+				local across = m.left < o.right and m.right > o.left -- (side by side: above or below)
+				local along = m.bottom < o.top and m.top > o.bottom -- (one above the other: beside)
+				local candidates = {
+					{ "below", across and math.abs(m.top - o.bottom) },
+					{ "above", across and math.abs(m.bottom - o.top) },
+					{ "left", along and math.abs(m.right - o.left) },
+					{ "right", along and math.abs(m.left - o.right) },
+				}
+				for _, each in ipairs(candidates) do
+					local distance = each[2]
+					if distance and distance <= DOCK_RANGE and (not best or distance < best.distance) then
+						best = { target = other, side = each[1], distance = distance }
+					end
+				end
+			end
+		end
+	end
+	return best
+end
+
+local dockShown -- the outlines, the lit edge and the preview, while a list is dragged
+local function DockFrames()
+	if dockShown then
+		return dockShown
+	end
+	dockShown = { outlines = {} }
+	local edge = CreateFrame("Frame", nil, UIParent)
+	edge:SetFrameStrata("HIGH")
+	edge.bar = edge:CreateTexture(nil, "OVERLAY")
+	edge.bar:SetAllPoints()
+	edge.bar:SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.9)
+	edge:Hide()
+	dockShown.edge = edge
+	local preview = CreateFrame("Frame", nil, UIParent)
+	preview:SetFrameStrata("HIGH")
+	preview.fill = preview:CreateTexture(nil, "BACKGROUND")
+	preview.fill:SetAllPoints()
+	preview.fill:SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.12)
+	for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+		UI.AddLine(preview, side):SetColorTexture(UI.ACCENT[1], UI.ACCENT[2], UI.ACCENT[3], 0.5)
+	end
+	preview:Hide()
+	dockShown.preview = preview
+	return dockShown
+end
+
+local function Outline(list)
+	local frames = DockFrames()
+	local outline = frames.outlines[list]
+	if not outline then
+		outline = CreateFrame("Frame", nil, list)
+		outline:SetAllPoints()
+		outline:SetFrameLevel(list:GetFrameLevel() + 30)
+		for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+			UI.AddLine(outline, side):SetColorTexture(1, 1, 1, 0.35)
+		end
+		frames.outlines[list] = outline
+	end
+	return outline
+end
+
+-- While dragging: outlines on the lists it can dock to, the near edge lit, where it would go.
+local function ShowDock(moving, dock)
+	local frames = DockFrames()
+	local root = moving:Root()
+	for _, other in pairs(lists) do
+		if other ~= moving and other:IsShown() and other:Root() ~= root then
+			Outline(other):Show()
+		elseif frames.outlines[other] then
+			frames.outlines[other]:Hide()
+		end
+	end
+	local edge, preview = frames.edge, frames.preview
+	if not dock then
+		edge:Hide()
+		preview:Hide()
+		return
+	end
+	local target, side = dock.target, dock.side
+	local units = UIParent:GetEffectiveScale()
+	local scale = moving:GetEffectiveScale() / units
+	local width, height = moving:GetWidth() * scale, moving:GetHeight() * scale
+	local o = Rect(target)
+	if (side == "below" or side == "above") and math.abs(width - (o.right - o.left)) <= SNAP_WIDTH then
+		width = o.right - o.left -- (it'll snap to the same width)
+	end
+	edge:ClearAllPoints()
+	preview:ClearAllPoints()
+	preview:SetSize(width, height)
+	if side == "below" then
+		edge:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, 1)
+		edge:SetPoint("TOPRIGHT", target, "BOTTOMRIGHT", 0, 1)
+		edge:SetHeight(3)
+		preview:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", o.left, o.bottom - ATTACH_GAP)
+	elseif side == "above" then
+		edge:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, -1)
+		edge:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", 0, -1)
+		edge:SetHeight(3)
+		preview:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", o.left, o.top + ATTACH_GAP)
+	elseif side == "left" then
+		edge:SetPoint("TOPRIGHT", target, "TOPLEFT", 1, 0)
+		edge:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", 1, 0)
+		edge:SetWidth(3)
+		preview:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", o.left - ATTACH_GAP, o.top)
+	else
+		edge:SetPoint("TOPLEFT", target, "TOPRIGHT", -1, 0)
+		edge:SetPoint("BOTTOMLEFT", target, "BOTTOMRIGHT", -1, 0)
+		edge:SetWidth(3)
+		preview:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", o.right + ATTACH_GAP, o.top)
+	end
+	edge:Show()
+	preview:Show()
+end
+
+local function HideDock()
+	if not dockShown then
+		return
+	end
+	dockShown.edge:Hide()
+	dockShown.preview:Hide()
+	for _, outline in pairs(dockShown.outlines) do
+		outline:Hide()
+	end
+end
+
+-- The header's tooltip line about dragging it (Drag to move; docking; Shift-drag out of its group).
+function UI.ListDragHint(frame)
+	if frame.attachedTo or frame.attachWaiting then
+		return "Drag: move it with the list it's attached to. Shift-drag: take it out (dock it elsewhere)"
+	end
+	return "Drag to move; near another list's edge, let go to dock to it"
+end
+
 -- Whether one of the game's menus (a context menu) is open.
 function UI.IsMenuOpen()
 	local manager = Menu and Menu.GetManager and Menu.GetManager()
@@ -409,13 +571,24 @@ function UI.CreateListFrame(spec)
 	frame:SetMovable(true)
 	frame:EnableMouse(true)
 	frame:RegisterForDrag("LeftButton")
-	-- Attached: dragging moves the list it's attached to (and so both).
+	-- Attached: dragging moves the list it's attached to (and so both); Shift-drag takes it out of
+	-- its group. A list moved on its own (or a group by its first list) docks near another's edge.
 	frame:SetScript("OnDragStart", function(self)
-		local root = self:Root()
-		if not ns:GetOption(root.prefix .. "Lock") and not Option("Lock") then
-			self.dragging = root
-			root:StartMoving()
+		if Option("Lock") then
+			return
 		end
+		local attached = Value("AttachTo") ~= nil and Value("AttachTo") ~= "none"
+		if attached and IsShiftKeyDown() and not InCombatLockdown() then
+			-- Out of its group: where it is is its own place now.
+			self.detached = true
+			ns:SetSetting(prefix .. "AttachTo", "none")
+		end
+		local root = self:Root()
+		if ns:GetOption(root.prefix .. "Lock") then
+			return
+		end
+		self.dragging = root
+		root:StartMoving()
 	end)
 
 	-- The list it's attached to, by its prefix, made or not (nil: its own place, also when they'd
@@ -533,9 +706,27 @@ function UI.CreateListFrame(spec)
 	end
 	frame:SetScript("OnDragStop", function(self)
 		local moved = self.dragging or self
-		self.dragging = nil
+		local dock = self.dragging and moved:IsShown() and UI.DockTarget(moved)
+		local detached = self.detached
+		self.dragging, self.detached = nil, nil
+		HideDock()
 		moved:StopMovingOrSizing()
 		moved:Pin()
+		if dock then
+			-- Docked: attached to that side (the same width when it's close, above or below).
+			if dock.side == "below" or dock.side == "above" then
+				local key = moved.WidthKey and moved.WidthKey()
+				local width = dock.target:GetWidth() * dock.target:GetScale() / moved:GetScale()
+				if key and math.abs(moved:GetWidth() - width) * moved:GetScale() <= SNAP_WIDTH then
+					ns:SetSetting(key, math.floor(width + 0.5))
+				end
+			end
+			ns:SetSetting(moved.prefix .. "AttachSide", dock.side)
+			ns:SetSetting(moved.prefix .. "AttachTo", dock.target.prefix)
+			PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON)
+		elseif detached then
+			ns:Print("Taken out of its group. Drag it near another list's edge to dock it again.")
+		end
 	end)
 	local position = NraKitDB[spec.positionKey]
 	if position then
@@ -663,6 +854,10 @@ function UI.CreateListFrame(spec)
 			self:ApplyBackgrounds()
 		end
 		self:ApplyHeader()
+		-- Dragged: where it would dock.
+		if self.dragging then
+			ShowDock(self.dragging, self.dragging:IsShown() and UI.DockTarget(self.dragging))
+		end
 		-- The resize grip: only while the mouse brings things up (faded out with the rest).
 		if self.grip then
 			self.grip:SetAlpha(self.presence or 0)
@@ -838,6 +1033,7 @@ function UI.CreateListFrame(spec)
 		local function WidthKey()
 			return type(resize.widthKey) == "function" and resize.widthKey() or resize.widthKey
 		end
+		frame.WidthKey = WidthKey
 		local function Clamp(value, low, high)
 			return math.max(low, math.min(high, value))
 		end

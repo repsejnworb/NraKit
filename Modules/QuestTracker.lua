@@ -1479,7 +1479,7 @@ local function CreateFrameOnce()
 		GameTooltip_AddInstructionLine(GameTooltip, "Shift-click: hide until your next login")
 		GameTooltip_AddInstructionLine(GameTooltip, "Right-click (or the cog): settings")
 		if not ns:GetOption("questTrackerListLock") then
-			GameTooltip_AddInstructionLine(GameTooltip, "Drag to move")
+			GameTooltip_AddInstructionLine(GameTooltip, UI.ListDragHint(frame))
 		end
 		GameTooltip:Show()
 	end)

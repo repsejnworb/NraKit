@@ -492,5 +492,84 @@ return {
 			end
 			t.noErrors()
 		end)
+
+		-- Docking by dragging: near another list's edge, let go and it's attached to that side (the
+		-- same width when close); away from them it stays free; Shift-drag takes it out of its group.
+		t.test("drag a list near another's edge: it docks there; Shift-drag takes it out", function()
+			local list = NraKitRemindersTracker
+			list:Show()
+			tracker:Show()
+			ns:SetSetting("remindersListAttachTo", "none")
+			ns:SetSetting("farmGoalsListAttachTo", "none")
+			local function At(frame, left, top, width, height)
+				rawset(frame, "GetEffectiveScale", function()
+					return 1
+				end)
+				rawset(frame, "GetLeft", function()
+					return left
+				end)
+				rawset(frame, "GetRight", function()
+					return left + width
+				end)
+				rawset(frame, "GetTop", function()
+					return top
+				end)
+				rawset(frame, "GetBottom", function()
+					return top - height
+				end)
+			end
+			rawset(UIParent, "GetEffectiveScale", function()
+				return 1
+			end)
+			At(tracker, 1000, 800, 260, 200) -- the goals tracker: bottom edge at 600
+			At(list, 1010, 590, 290, 100) -- the list's top 10 under it
+			local dock = ns.UI.DockTarget(list)
+			t.ok(dock and dock.target == tracker and dock.side == "below", "near its bottom: below it")
+			At(list, 1265, 790, 290, 100) -- just right of it
+			dock = ns.UI.DockTarget(list)
+			t.ok(dock and dock.side == "right", "near its right side: to its right")
+			At(list, 400, 300, 290, 100)
+			t.equal(ns.UI.DockTarget(list), nil, "far away: nothing")
+
+			-- Let go near its bottom: docked below it.
+			At(list, 1010, 590, 290, 100)
+			list.scripts.OnDragStart(list)
+			list.scripts.OnUpdate(list, 0.1)
+			list.scripts.OnDragStop(list)
+			t.equal(ns:GetValue("remindersListAttachTo"), "farmGoalsList", "docked to the goals tracker")
+			t.equal(ns:GetValue("remindersListAttachSide"), "below", "below it")
+
+			-- Its group can't dock to itself: the tracker dragged near the list docked to it.
+			t.equal(ns.UI.DockTarget(tracker), nil, "no circles")
+
+			-- Shift-drag: out of the group; let go away from any edge: free, said once.
+			IsShiftKeyDown = function()
+				return true
+			end
+			At(list, 400, 300, 290, 100)
+			wow.printed = {}
+			list.scripts.OnDragStart(list)
+			list.scripts.OnDragStop(list)
+			IsShiftKeyDown = function()
+				return false
+			end
+			t.equal(ns:GetValue("remindersListAttachTo"), "none", "taken out")
+			t.ok((wow.printed[1] or ""):find("dock it again", 1, true), "says how to dock it again")
+
+			-- Locked: no dragging at all.
+			ns:SetSetting("remindersListLock", true)
+			At(list, 1010, 590, 290, 100)
+			list.scripts.OnDragStart(list)
+			list.scripts.OnDragStop(list)
+			t.equal(ns:GetValue("remindersListAttachTo"), "none", "locked: stays as it is")
+			ns:SetSetting("remindersListLock", false)
+
+			for _, frame in ipairs({ tracker, list, UIParent }) do
+				for _, method in ipairs({ "GetEffectiveScale", "GetLeft", "GetRight", "GetTop", "GetBottom" }) do
+					rawset(frame, method, nil)
+				end
+			end
+			t.noErrors()
+		end)
 	end,
 }

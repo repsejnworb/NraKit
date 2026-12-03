@@ -1501,7 +1501,7 @@ local function CreateTracker()
 		GameTooltip_AddInstructionLine(GameTooltip, "Right-click: open Reminders & To-Do")
 		GameTooltip_AddInstructionLine(GameTooltip, "Shift-right-click: settings")
 		if not ns:GetOption("remindersListLock") then
-			GameTooltip_AddInstructionLine(GameTooltip, "Drag to move")
+			GameTooltip_AddInstructionLine(GameTooltip, UI.ListDragHint(tracker))
 		end
 		GameTooltip:Show()
 	end)
