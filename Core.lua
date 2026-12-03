@@ -150,6 +150,10 @@ eventFrame:SetScript("OnEvent", function(self, event, arg1)
 		ns:RegisterSettings()
 	elseif event == "PLAYER_LOGIN" then
 		self:UnregisterEvent("PLAYER_LOGIN")
+		-- This character's profile in place before the features start (Profiles.lua).
+		if ns.profiles then
+			ns.profiles.Load()
+		end
 		for _, module in ipairs(ns.moduleOrder) do
 			if module.OnInitialize then
 				-- One module's error (e.g. a Blizzard function missing on this client)

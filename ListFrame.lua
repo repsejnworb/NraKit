@@ -640,6 +640,13 @@ function UI.ListDragHint(frame)
 	return "Drag to move; near another list's edge, let go to dock to it"
 end
 
+-- Every list back in its saved place (another profile's).
+function UI.PlaceLists()
+	for _, list in pairs(lists) do
+		list:Place()
+	end
+end
+
 -- How a list shows in combat: "show", "fade" or "hide" (its InCombat option).
 function UI.CombatMode(prefix)
 	return ns:GetValue(prefix .. "InCombat") or "show"

@@ -235,6 +235,13 @@ end
 -- The button
 ------------------------------------------------------------------------------
 
+-- Another profile: its place for the button.
+ns.profiles.OnChanged(function()
+	if button then
+		button:Place()
+	end
+end)
+
 local function CreateButton()
 	-- Looks like a minimap button: a round icon in the tracking border.
 	button = CreateFrame("Button", "NraKitButton", UIParent)

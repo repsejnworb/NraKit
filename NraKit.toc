@@ -21,6 +21,7 @@ ProcAlerts.lua
 Preview.lua
 Sounds.lua
 Settings.lua
+Profiles.lua
 Changelog.lua
 WhatsNew.lua
 VersionCheck.lua
