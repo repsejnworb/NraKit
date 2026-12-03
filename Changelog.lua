@@ -25,6 +25,7 @@ local _, ns = ...
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
+		{ "improved", title = "Lists on Screen", "**In combat**: as usual, **faded** (back while the mouse is on it) or **hidden**, for each list (it was Hide in combat; on is Hidden). Faded or hidden, it **keeps its place**: lists attached to it no longer jump about as a fight starts and ends." },
 		{ "improved", title = "Quest Tracker", "**Folding in combat**: a section or zone below every quest item folds at once. One that would move an item button folds **when the fight ends** (its arrow turns now, and a chat line says so) instead of doing nothing." },
 		{ "improved", title = "Quest Tracker", "Right-click a quest: **Add to Now**. One you're about to do goes on top of Now with a pin and **stays until you hand it in** (or take it out). **Remove from Now** takes any quest out until it progresses again." },
 		{ "fixed", title = "Lists on Screen", "Tooltips of goals, quests and to-dos go **beside the list**, on the side with room, level with what you point at, instead of over it (a list on the left half of the screen)." },

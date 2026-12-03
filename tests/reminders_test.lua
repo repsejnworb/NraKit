@@ -608,7 +608,7 @@ return {
 			tracker.scripts.OnDragStart(tracker)
 			t.ok(not moved, "locked")
 			ns:SetSetting("remindersListLock", false)
-			t.ok(ns:GetOption("remindersListHideInCombat"), "hide in combat is on by default")
+			t.equal(ns:GetValue("remindersListInCombat"), "hide", "hidden in combat by default")
 			wow.fire("PLAYER_REGEN_DISABLED")
 			t.ok(tracker:IsShown(), "fading out")
 			wow.advance(0.3)
@@ -619,7 +619,7 @@ return {
 			t.ok(tracker:IsShown() and tracker:GetAlpha() == 0, "back after, fading in")
 			wow.advance(0.3)
 			t.equal(tracker:GetAlpha(), ns:GetValue("remindersListAlpha"), "faded in, to the overall opacity")
-			ns:SetSetting("remindersListHideInCombat", false)
+			ns:SetSetting("remindersListInCombat", "show")
 			-- Hiding the header: it shows while the mouse is over the list.
 			ns:SetSetting("remindersListHideHeader", true)
 			local header = rawget(tracker, "header")

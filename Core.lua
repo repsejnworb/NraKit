@@ -124,6 +124,9 @@ local function InitializeDB()
 			module:Migrate(NraKitDB)
 		end
 	end
+	if ns.MigrateLists then
+		ns.MigrateLists(NraKitDB) -- (every list on screen's, after the features' own)
+	end
 	for _, module in ipairs(ns.moduleOrder) do
 		if module.alwaysOn then
 			NraKitDB[module.key] = true

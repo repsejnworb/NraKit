@@ -1648,9 +1648,9 @@ function UpdateTracker()
 		end
 		return
 	end
-	if inCombat and ns:GetOption("farmGoalsListHideInCombat") then
+	if inCombat and UI.CombatMode("farmGoalsList") == "hide" then
 		if tracker then
-			UI.FadeOut(tracker) -- back (faded in) when the fight ends
+			tracker:HideForCombat() -- back (faded in) when the fight ends; its place kept
 		end
 		return
 	end

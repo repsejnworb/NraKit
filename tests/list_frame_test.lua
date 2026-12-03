@@ -39,7 +39,8 @@ return {
 		t.test("Farm Goals' old Lock, Scale, Hide in Combat and place carry over", function()
 			t.equal(ns:GetOption("farmGoalsListLock"), true, "locked")
 			t.equal(ns:GetValue("farmGoalsListScale"), 1.2, "120% is 1.2")
-			t.equal(ns:GetOption("farmGoalsListHideInCombat"), true, "hidden in combat")
+			t.equal(ns:GetValue("farmGoalsListInCombat"), "hide", "hidden in combat (Hide in combat became In combat: Hidden)")
+			t.equal(NraKitDB.farmGoalsListHideInCombat, nil, "(that key's gone too)")
 			t.equal(NraKitDB.farmGoalsLocked, nil, "the old keys are gone")
 			Add(1)
 			tracker = NraKitGoalsTracker
@@ -304,7 +305,7 @@ return {
 				t.ok(cog, list:GetName() .. ": a cog")
 				local root = wow.newMenu()
 				cog.Menu(root)
-				for _, text in ipairs({ "Lock in Place", "Hide the Header", "Hide in Combat", "Grow with Its Items", "Grow",
+				for _, text in ipairs({ "Lock in Place", "Hide the Header", "In Combat", "Grow with Its Items", "Grow",
 					"Attach To", "All Settings..." }) do
 					t.ok(wow.menuEntry(root.entries, text), list:GetName() .. ": " .. text)
 				end
@@ -640,6 +641,59 @@ return {
 			ns:SetSetting("farmGoalsListGrow", "down")
 			ns:SetSetting("remindersListGrow", "down")
 			rawset(tracker, "SetPoint", nil)
+			t.noErrors()
+		end)
+
+		-- In combat: Hidden keeps its place (attached lists don't bounce); Faded fades, back on hover.
+		t.test("In combat: hidden keeps its place for the lists beside it; faded comes back on hover", function()
+			local list = NraKitRemindersTracker
+			list:Show()
+			tracker:Show()
+			local points
+			rawset(tracker, "SetPoint", function(_, point, relativeTo, relativePoint, x, y)
+				points = { point, relativeTo, relativePoint, x, y }
+			end)
+			ns:SetSetting("farmGoalsListAttachSide", "below")
+			ns:SetSetting("farmGoalsListAttachTo", "remindersList")
+			t.ok(points[2] == list and points[3] == "BOTTOMLEFT", "below the list")
+			ns:SetSetting("remindersListInCombat", "hide")
+			ns:SetSetting("farmGoalsListInCombat", "show")
+			wow.fire("PLAYER_REGEN_DISABLED")
+			list:HideForCombat()
+			wow.advance(0.5)
+			t.ok(not list:IsShown(), "the list hidden for the fight")
+			t.ok(points[2] == list and points[3] == "BOTTOMLEFT", "the goals stay where they were (no bounce)")
+			wow.fire("PLAYER_REGEN_ENABLED")
+			list:ShowFaded()
+			t.ok(points[3] == "BOTTOMLEFT", "after: still there")
+			list:Hide()
+			t.ok(points[3] == "TOPLEFT", "hidden out of combat (empty): the goals take its place")
+			list:Show()
+			ns:SetSetting("farmGoalsListAttachTo", "none")
+			rawset(tracker, "SetPoint", nil)
+
+			-- Faded: a quarter in combat, all of it back with the mouse, as usual after.
+			ns:SetSetting("farmGoalsListInCombat", "fade")
+			local overall = ns:GetValue("farmGoalsListAlpha") or 1
+			wow.fire("PLAYER_REGEN_DISABLED")
+			wow.advance(1) -- (a fade from before over)
+			rawset(tracker, "presence", 0)
+			rawset(tracker, "nearAt", nil)
+			tracker.scripts.OnUpdate(tracker, 0.1)
+			t.ok(math.abs(tracker:GetAlpha() - 0.25 * overall) < 0.001, "faded: " .. tracker:GetAlpha())
+			rawset(tracker, "IsMouseOver", function()
+				return true
+			end)
+			tracker.scripts.OnUpdate(tracker, 0.5)
+			t.ok(math.abs(tracker:GetAlpha() - overall) < 0.001, "the mouse on it: all of it")
+			rawset(tracker, "IsMouseOver", nil)
+			wow.fire("PLAYER_REGEN_ENABLED")
+			wow.advance(5)
+			for _ = 1, 5 do
+				tracker.scripts.OnUpdate(tracker, 0.2)
+			end
+			t.ok(math.abs(tracker:GetAlpha() - overall) < 0.001, "after the fight: as usual")
+			ns:SetSetting("farmGoalsListInCombat", "show")
 			t.noErrors()
 		end)
 	end,

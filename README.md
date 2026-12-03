@@ -413,7 +413,7 @@ recipes and achievements in one list, like the Goals and Reminders lists.
 - Its header: click to fold, Shift-click to hide until your next login (`/nra tracker show` brings
   it back), right-click for its settings. Its **cog** has **quick settings** (what to show, the order,
   objectives, finished quests, section sizes, numbering the route, section titles, distances, the game's tracker, lock, hide
-  the header, hide in combat, your hidden quests); right-click it for all of them, where every one of
+  the header, in combat, your hidden quests); right-click it for all of them, where every one of
   them is too (under the Sections heading).
 
 [Back to the overview](#features-at-a-glance)
@@ -730,7 +730,7 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
   - Settings for it: size, background opacity (down to just the text; for the header and the items
     together or apart; and a stronger one while the mouse is over it), overall opacity (text too), width and height (with more items than fit, it scrolls), which way it
     grows (down, or up with the header at the bottom), hide the header (it shows while the mouse is
-    over the list, and stays as long as you set after it leaves), tags on or off, lock in place, hide in combat. A **resize grip** at its corner (gone
+    over the list, and stays as long as you set after it leaves), tags on or off, lock in place, **in combat** as usual, faded (back on hover) or hidden (attached lists stay put). A **resize grip** at its corner (gone
     while it's locked), and **Grow with its items**: as tall as its items, up to the screen's edge.
   - **Attach it** (drag it near another list's edge, which lights up, and let go; Shift-drag or the **link** on its header takes it out) to the Quest Tracker or the Farm Goals tracker (below, above or beside it): it follows
     that one, takes its place while that one is hidden, and they move and fade together. Resizing it
@@ -799,7 +799,7 @@ level or gain an amount).
 - Set up like the Reminders & To-Dos list, with the same settings: size, background opacity (header
   and items together or apart, and on hover), overall opacity, height (it scrolls past that), which
   way it grows (down, or up with the header at the bottom, in every view), hide the header (it shows
-  while the mouse is near, and stays as long as you set after), lock in place, hide in combat (it fades out and back). A **resize grip** at
+  while the mouse is near, and stays as long as you set after), lock in place, **in combat** as usual, faded (back on hover) or hidden (attached lists stay put). A **resize grip** at
   its corner (the width of the view you're in; gone while it's locked), and **Grow with its items**.
   **Attach it** (drag it near another list's edge, which lights up, and let go; Shift-drag or the **link** on its header takes it out) to another list (below, above or beside it): it follows that one, takes its place
   while that one is hidden, and they move and fade together.

@@ -1412,6 +1412,10 @@ local function CreateFrameOnce()
 	frame.arrow:SetPoint("RIGHT", -8, 0)
 	frame.arrow:SetAtlas("common-icon-forwardarrow")
 	-- The cog: click for quick settings, right-click for all of them (every list's, ListFrame.lua).
+	-- Faded in combat (In combat: Faded): the quest item buttons (not in the list) fade with it.
+	frame.OnCombatFade = function()
+		tracker.FadeItems()
+	end
 	local cog = UI.CreateListCog(frame, { title = "Quest Tracker", settings = "Quest Tracker", moduleKey = module.key,
 		menu = function(root)
 			tracker.QuickItems(root)
@@ -2069,11 +2073,11 @@ function tracker.Refresh()
 		return
 	end
 	local entries = tracker.Entries()
-	local hideInCombat = inCombat and ns:GetOption("questTrackerListHideInCombat")
+	local hideInCombat = inCombat and UI.CombatMode("questTrackerList") == "hide"
 	if #entries == 0 or hiddenThisSession or hideInCombat then
 		if frame and frame:IsShown() then
 			if hideInCombat then
-				UI.FadeOut(frame)
+				frame:HideForCombat() -- (its place kept)
 			else
 				UI.StopFade(frame)
 				frame:Hide()
@@ -2345,7 +2349,7 @@ events:SetScript("OnEvent", function(_, event)
 			clip:EnableMouseWheel(false)
 		end
 		-- Still allowed now: the item buttons go with a list hidden in combat.
-		if ns:GetOption("questTrackerListHideInCombat") then
+		if UI.CombatMode("questTrackerList") == "hide" then
 			tracker.HideItems()
 		end
 		tracker.Refresh()

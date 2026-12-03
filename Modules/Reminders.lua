@@ -94,7 +94,7 @@ local module = {
 -- The list on screen: the same options as every list (ListFrame.lua), with its width.
 for _, option in ipairs(ns.ListOptions("remindersList", {
 	noun = "list",
-	defaults = { HideInCombat = true, BackgroundSplit = true, ItemsBackground = 0 },
+	defaults = { InCombat = "hide", BackgroundSplit = true, ItemsBackground = 0 },
 	after = {
 		{
 			key = "remindersListWidth",
@@ -1572,10 +1572,10 @@ function RefreshTracker()
 			fading = fading or (reminder.state ~= "due" and GetTime() < fadeAt + TICKED_FADE)
 		end
 	end
-	local combatHidden = inCombat and ns:GetOption("remindersListHideInCombat")
+	local combatHidden = inCombat and UI.CombatMode("remindersList") == "hide"
 	if (#due > 0 or fading) and not trackerHidden and combatHidden then
 		if tracker then
-			UI.FadeOut(tracker) -- back (faded in) when the fight ends
+			tracker:HideForCombat() -- back (faded in) when the fight ends; its place kept
 		end
 		return
 	end

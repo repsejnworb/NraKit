@@ -24,7 +24,7 @@ local _, ns = ...
 --   list:ShowFaded(alpha)   show (fading in after combat); UI.FadeOut(list) hides it for combat
 --
 -- Its options (prefix .. suffix): HideHeader (the header shows while the mouse is near), Lock,
--- HideInCombat, Scale, Background, BackgroundSplit with HeaderBackground and ItemsBackground,
+-- InCombat (show, fade, hide), Scale, Background, BackgroundSplit with HeaderBackground and ItemsBackground,
 -- HoverBackground (backgrounds come up while the mouse is over it), Linger (how long what the
 -- mouse brings up stays after it leaves), Alpha, AutoHeight (as tall as
 -- its items, up to the screen's edge), Height, Grow ("down":
@@ -91,10 +91,16 @@ function ns.ListOptions(prefix, spec)
 			default = Default("Lock", false),
 		},
 		{
-			key = prefix .. "HideInCombat",
-			name = "Hide in combat",
-			description = ("Hide the %s while you're fighting."):format(noun),
-			default = Default("HideInCombat", false),
+			key = prefix .. "InCombat",
+			type = "choice",
+			name = "In combat",
+			description = ("How the %s shows while you're fighting. Faded or hidden, it keeps its place: lists attached to it stay where they are."):format(noun),
+			default = Default("InCombat", "show"),
+			choices = {
+				{ "show", "As usual" },
+				{ "fade", "Faded (back while the mouse is on it)" },
+				{ "hide", "Hidden" },
+			},
 		},
 		{
 			key = prefix .. "Scale",
@@ -244,12 +250,20 @@ end
 -- words of its settings (a menu reads in Title Case).
 function UI.AddListMenu(root, prefix)
 	for _, each in ipairs({ { "Lock", "Lock in Place" }, { "HideHeader", "Hide the Header" },
-		{ "HideInCombat", "Hide in Combat" }, { "AutoHeight", "Grow with Its Items" } }) do
+		{ "AutoHeight", "Grow with Its Items" } }) do
 		local key = prefix .. each[1]
 		root:CreateCheckbox(each[2], function()
 			return ns:GetOption(key)
 		end, function()
 			ns:SetSetting(key, not ns:GetOption(key))
+		end)
+	end
+	local inCombat = root:CreateButton("In Combat")
+	for _, choice in ipairs({ { "show", "As Usual" }, { "fade", "Faded (Back on Hover)" }, { "hide", "Hidden" } }) do
+		inCombat:CreateRadio(choice[2], function()
+			return UI.CombatMode(prefix) == choice[1]
+		end, function()
+			ns:SetSetting(prefix .. "InCombat", choice[1])
 		end)
 	end
 	local grow = root:CreateButton("Grow")
@@ -593,6 +607,42 @@ function UI.ListDragHint(frame)
 	return "Drag to move; near another list's edge, let go to dock to it"
 end
 
+-- How a list shows in combat: "show", "fade" or "hide" (its InCombat option).
+function UI.CombatMode(prefix)
+	return ns:GetValue(prefix .. "InCombat") or "show"
+end
+
+local COMBAT_FADED = 0.25 -- "Faded" in combat: this much, all of it back while the mouse is on it
+
+-- Hide in combat (a checkbox) became In combat (a choice): on is Hidden.
+function ns.MigrateLists(db)
+	for prefix in pairs(LIST_NAMES) do
+		local old = db[prefix .. "HideInCombat"]
+		if old ~= nil and db[prefix .. "InCombat"] == nil then
+			db[prefix .. "InCombat"] = old and "hide" or "show"
+		end
+		db[prefix .. "HideInCombat"] = nil
+	end
+end
+
+-- In combat or not, for every list: "Faded" fades, and a list hidden for the fight lets go of
+-- that (an attached one kept its place beside it) when it ends.
+local combat = false
+local combatEvents = CreateFrame("Frame")
+combatEvents:RegisterEvent("PLAYER_REGEN_DISABLED")
+combatEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+combatEvents:SetScript("OnEvent", function(_, event)
+	combat = event == "PLAYER_REGEN_DISABLED"
+	if not combat then
+		for _, list in pairs(lists) do
+			if list.combatHidden then
+				list.combatHidden = nil
+				list.PlaceAttached()
+			end
+		end
+	end
+end)
+
 -- Whether one of the game's menus (a context menu) is open.
 function UI.IsMenuOpen()
 	local manager = Menu and Menu.GetManager and Menu.GetManager()
@@ -662,6 +712,18 @@ function UI.CreateListFrame(spec)
 		local target = self:AttachPrefix()
 		return target and lists[target]
 	end
+	-- Shown, or hidden only for the fight (In combat: Hidden): it keeps its place for the lists
+	-- beside it, so they don't move as a fight starts and ends.
+	function frame:IsPresent()
+		return self:IsShown() or self.combatHidden == true
+	end
+
+	-- Hidden for the fight: faded out, its place kept (ShowFaded brings it back).
+	function frame:HideForCombat()
+		self.combatHidden = true
+		UI.FadeOut(self)
+	end
+
 	-- The link on its header (UI.CreateListCog): there while it's attached.
 	function frame:UpdateLink()
 		local link = self.link
@@ -692,7 +754,7 @@ function UI.CreateListFrame(spec)
 		end
 		local made = lists[target]
 		if made then
-			return tostring(made) .. (Value("AttachSide") or "below") .. tostring(made:IsShown()) .. tostring(GrowsUp())
+			return tostring(made) .. (Value("AttachSide") or "below") .. tostring(made:IsPresent()) .. tostring(GrowsUp())
 				.. tostring(made.GrowsUp()) .. tostring(made.headerHidden) .. tostring(self.headerHidden)
 		end
 		return "saved:" .. target .. tostring(GrowsUp())
@@ -754,7 +816,7 @@ function UI.CreateListFrame(spec)
 		if target then
 			local side = Value("AttachSide") or "below"
 			self:ClearAllPoints()
-			if not target:IsShown() then
+			if not target:IsPresent() then
 				-- In its place: held by the same corner (the header's side).
 				local corner = GrowsUp() and "BOTTOMLEFT" or "TOPLEFT"
 				self:SetPoint(corner, target, target.GrowsUp() and "BOTTOMLEFT" or "TOPLEFT")
@@ -942,6 +1004,21 @@ function UI.CreateListFrame(spec)
 			self:ApplyBackgrounds()
 		end
 		self:ApplyHeader()
+		-- In combat, Faded: down to COMBAT_FADED, back with the mouse (on the same clock).
+		local factor = 1
+		if combat and UI.CombatMode(prefix) == "fade" then
+			factor = COMBAT_FADED + (1 - COMBAT_FADED) * (self.presence or 0)
+		end
+		local changed = factor ~= (self.combatFactor or 1)
+		self.combatFactor = factor
+		-- (also once a fade in or out is over: it ends on the overall opacity)
+		local want = (Value("Alpha") or 1) * factor
+		if not UI.IsFading(self) and math.abs(self:GetAlpha() - want) > 0.001 then
+			self:SetAlpha(want)
+		end
+		if changed and self.OnCombatFade then
+			self.OnCombatFade(factor)
+		end
 		-- Dragged: where it would dock.
 		if self.dragging then
 			ShowDock(self.dragging, self.dragging:IsShown() and UI.DockTarget(self.dragging))
@@ -1003,7 +1080,7 @@ function UI.CreateListFrame(spec)
 			end
 		end
 		if not UI.IsFading(self) then
-			self:SetAlpha(Value("Alpha") or 1)
+			self:SetAlpha((Value("Alpha") or 1) * (self.combatFactor or 1))
 		end
 		local folded = state.folded == true
 		local headerHidden = self:HeaderHiddenFor(state)
@@ -1207,9 +1284,10 @@ function UI.CreateListFrame(spec)
 
 	-- Coming back after combat (or while fading out for it): fade in. Otherwise just show.
 	function frame:ShowFaded(alpha)
+		self.combatHidden = nil
 		if self.fadeIn or UI.IsFadingOut(self) then
 			self.fadeIn = nil
-			UI.FadeIn(self, alpha or Value("Alpha") or 1)
+			UI.FadeIn(self, (alpha or Value("Alpha") or 1) * (self.combatFactor or 1))
 		else
 			self:Show()
 		end

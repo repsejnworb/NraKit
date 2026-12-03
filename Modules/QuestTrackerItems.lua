@@ -106,7 +106,9 @@ end
 function tracker.FadeItems()
 	for _, button in ipairs(buttons) do
 		if button:IsShown() then
-			button:SetAlpha(button.rowItem and button.rowItem.alpha or 1)
+			-- (and with the list, faded in combat: In combat, Faded)
+			local list = tracker.frame and tracker.frame.combatFactor or 1
+			button:SetAlpha((button.rowItem and button.rowItem.alpha or 1) * list)
 		end
 	end
 end
