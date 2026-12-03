@@ -337,6 +337,35 @@ function UI.CreateListCog(frame, spec)
 		GameTooltip_Hide()
 	end)
 	frame.cog = cog
+
+	-- The link, left of the cog while it's attached: click to take it out (it stays where it is).
+	-- Put what goes left of the cog against it (it's as good as gone while not attached).
+	local link = CreateFrame("Button", nil, frame.header)
+	link:SetHeight(16)
+	link:SetPoint("RIGHT", cog, "LEFT", 0, 0)
+	link.icon = link:CreateTexture(nil, "ARTWORK")
+	link.icon:SetSize(14, 14)
+	link.icon:SetPoint("LEFT")
+	link.icon:SetTexture("Interface\\AddOns\\NraKit\\Media\\Link")
+	link.icon:SetVertexColor(0.8, 0.8, 0.8)
+	link:SetScript("OnClick", function()
+		GameTooltip:Hide()
+		ns:SetSetting(frame.prefix .. "AttachTo", "none")
+		PlaySound(SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+	end)
+	link:SetScript("OnEnter", function(self)
+		self.icon:SetVertexColor(1, 1, 1)
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		GameTooltip_SetTitle(GameTooltip, "Attached to " .. (LIST_NAMES[ns:GetValue(frame.prefix .. "AttachTo")] or "a list"):gsub("^The", "the"))
+		GameTooltip_AddInstructionLine(GameTooltip, "Click: detach it (it stays where it is)")
+		GameTooltip:Show()
+	end)
+	link:SetScript("OnLeave", function(self)
+		self.icon:SetVertexColor(0.8, 0.8, 0.8)
+		GameTooltip_Hide()
+	end)
+	frame.link = link
+	frame:UpdateLink()
 	return cog
 end
 
@@ -398,10 +427,20 @@ local function Rect(region)
 	return { left = left * scale, right = right * scale, top = top * scale, bottom = bottom * scale }
 end
 
+-- A list's box: its frame and the strip where its hidden header shows.
+local function Box(list)
+	local rect = Rect(list)
+	if rect and list.Strip then
+		rect.top = rect.top + list:Strip("top") -- (in UIParent's units, like the rect)
+		rect.bottom = rect.bottom - list:Strip("bottom")
+	end
+	return rect
+end
+
 -- Where `moving` would dock: { target, side, distance } for the nearest edge of another list in
 -- range (not one of its own group: that would go round in a circle), else nil.
 function UI.DockTarget(moving)
-	local m = Rect(moving)
+	local m = Box(moving)
 	if not m or InCombatLockdown() then
 		return nil
 	end
@@ -409,7 +448,7 @@ function UI.DockTarget(moving)
 	local root = moving:Root()
 	for _, other in pairs(lists) do
 		if other ~= moving and other:IsShown() and other:Root() ~= root then
-			local o = Rect(other)
+			local o = Box(other)
 			if o then
 				local across = m.left < o.right and m.right > o.left -- (side by side: above or below)
 				local along = m.bottom < o.top and m.top > o.bottom -- (one above the other: beside)
@@ -493,23 +532,25 @@ local function ShowDock(moving, dock)
 	local units = UIParent:GetEffectiveScale()
 	local scale = moving:GetEffectiveScale() / units
 	local width, height = moving:GetWidth() * scale, moving:GetHeight() * scale
-	local o = Rect(target)
+	local o = Box(target)
 	if (side == "below" or side == "above") and math.abs(width - (o.right - o.left)) <= SNAP_WIDTH then
 		width = o.right - o.left -- (it'll snap to the same width)
 	end
 	edge:ClearAllPoints()
 	preview:ClearAllPoints()
+	-- (the lit edge on the target's box: past its hidden header's strip)
+	local topStrip, bottomStrip = target:Strip("top"), target:Strip("bottom")
 	preview:SetSize(width, height)
 	if side == "below" then
-		edge:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, 1)
-		edge:SetPoint("TOPRIGHT", target, "BOTTOMRIGHT", 0, 1)
+		edge:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, 1 - bottomStrip / target:GetScale())
+		edge:SetPoint("TOPRIGHT", target, "BOTTOMRIGHT", 0, 1 - bottomStrip / target:GetScale())
 		edge:SetHeight(3)
-		preview:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", o.left, o.bottom - ATTACH_GAP)
+		preview:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", o.left, o.bottom - ATTACH_GAP - moving:Strip("top"))
 	elseif side == "above" then
-		edge:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, -1)
-		edge:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", 0, -1)
+		edge:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, -1 + topStrip / target:GetScale())
+		edge:SetPoint("BOTTOMRIGHT", target, "TOPRIGHT", 0, -1 + topStrip / target:GetScale())
 		edge:SetHeight(3)
-		preview:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", o.left, o.top + ATTACH_GAP)
+		preview:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", o.left, o.top + ATTACH_GAP + moving:Strip("bottom"))
 	elseif side == "left" then
 		edge:SetPoint("TOPRIGHT", target, "TOPLEFT", 1, 0)
 		edge:SetPoint("BOTTOMRIGHT", target, "BOTTOMLEFT", 1, 0)
@@ -613,8 +654,29 @@ function UI.CreateListFrame(spec)
 		local target = self:AttachPrefix()
 		return target and lists[target]
 	end
+	-- The link on its header (UI.CreateListCog): there while it's attached.
+	function frame:UpdateLink()
+		local link = self.link
+		if link then
+			local attached = self:AttachPrefix() ~= nil
+			link:SetWidth(attached and 20 or 0.001)
+			link.icon:SetShown(attached)
+			link:EnableMouse(attached)
+		end
+	end
+
+	-- Its box's extra on one edge ("top" or "bottom"), in UIParent's units: a hidden header shows
+	-- just outside the list (above it growing down, under it growing up), so lists beside it keep
+	-- that strip free.
+	function frame:Strip(edge)
+		if not self.headerHidden then
+			return 0
+		end
+		return edge == (GrowsUp() and "bottom" or "top") and headerHeight * self:GetScale() or 0
+	end
+
 	-- What its place depends on: which list, which side, whether that one shows, which way it
-	-- grows; for a list not made yet, its saved place.
+	-- grows, both their hidden headers; for a list not made yet, its saved place.
 	function frame:AttachKey()
 		local target = self:AttachPrefix()
 		if not target then
@@ -623,6 +685,7 @@ function UI.CreateListFrame(spec)
 		local made = lists[target]
 		if made then
 			return tostring(made) .. (Value("AttachSide") or "below") .. tostring(made:IsShown()) .. tostring(GrowsUp())
+				.. tostring(made.GrowsUp()) .. tostring(made.headerHidden) .. tostring(self.headerHidden)
 		end
 		return "saved:" .. target .. tostring(GrowsUp())
 	end
@@ -638,6 +701,7 @@ function UI.CreateListFrame(spec)
 	-- Held by the corner on the header's side; dragging can leave it held by another point: put
 	-- it back. Saved in screen units (not the list's own, which change with its size).
 	function frame:Pin()
+		self:UpdateLink()
 		if self.attachedTo then
 			self:Place()
 			return
@@ -663,6 +727,7 @@ function UI.CreateListFrame(spec)
 		end
 	end
 	function frame:Place()
+		self:UpdateLink()
 		local target = self:AttachTarget()
 		self.attachedTo = target
 		self.attachKey = self:AttachKey()
@@ -686,13 +751,16 @@ function UI.CreateListFrame(spec)
 				local corner = GrowsUp() and "BOTTOMLEFT" or "TOPLEFT"
 				self:SetPoint(corner, target, target.GrowsUp() and "BOTTOMLEFT" or "TOPLEFT")
 			elseif side == "above" then
-				self:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, ATTACH_GAP)
+				-- (their boxes apart: hidden headers between them keep their strips)
+				local gap = ATTACH_GAP + target:Strip("top") + self:Strip("bottom")
+				self:SetPoint("BOTTOMLEFT", target, "TOPLEFT", 0, gap / self:GetScale())
 			elseif side == "left" then
 				self:SetPoint("TOPRIGHT", target, "TOPLEFT", -ATTACH_GAP, 0)
 			elseif side == "right" then
 				self:SetPoint("TOPLEFT", target, "TOPRIGHT", ATTACH_GAP, 0)
 			else
-				self:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, -ATTACH_GAP)
+				local gap = ATTACH_GAP + target:Strip("bottom") + self:Strip("top")
+				self:SetPoint("TOPLEFT", target, "BOTTOMLEFT", 0, -gap / self:GetScale())
 			end
 			return
 		end
@@ -748,6 +816,7 @@ function UI.CreateListFrame(spec)
 			end
 		end
 	end
+	frame.PlaceAttached = PlaceAttached
 	frame:HookScript("OnShow", PlaceAttached)
 	frame:HookScript("OnHide", PlaceAttached)
 	lists[prefix] = frame
@@ -957,7 +1026,15 @@ function UI.CreateListFrame(spec)
 			end
 		end
 		self.header:SetWidth(math.max(width, state.headerWidth or 0))
+		local hiddenChanged = self.headerHidden ~= headerHidden
 		self.headerHidden = headerHidden
+		if hiddenChanged then
+			-- Its box changed: where it sits beside another, and where the ones beside it sit.
+			if self:AttachKey() ~= self.attachKey then
+				self:Place()
+			end
+			self.PlaceAttached()
+		end
 		if not headerHidden then
 			self.header:SetAlpha(1)
 			self.header:Show()

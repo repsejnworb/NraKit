@@ -571,5 +571,44 @@ return {
 			end
 			t.noErrors()
 		end)
+
+		-- Regression: Goals attached above Reminders, both growing up, Goals' header hidden: it
+		-- showed (under Goals) over Reminders' items. Lists keep each other's hidden header strip
+		-- free: their boxes (frame and that strip) are what's attached.
+		t.test("attached lists keep a hidden header's strip free, on the side it shows", function()
+			local list = NraKitRemindersTracker
+			list:Show()
+			tracker:Show()
+			local points
+			rawset(tracker, "SetPoint", function(_, point, relativeTo, relativePoint, x, y)
+				points = { point, relativeTo, relativePoint, x, y }
+			end)
+			local scale = tracker:GetScale()
+			local strip = tracker.header:GetHeight() * scale
+			ns:SetSetting("farmGoalsListHideHeader", true)
+			ns:SetSetting("farmGoalsListGrow", "up")
+			ns:SetSetting("remindersListGrow", "up")
+			ns:SetSetting("farmGoalsListAttachSide", "above")
+			ns:SetSetting("farmGoalsListAttachTo", "remindersList")
+			t.ok(points[2] == list and points[1] == "BOTTOMLEFT", "above the list")
+			t.ok(math.abs(points[5] - (4 + strip) / scale) < 0.01, "its hidden header's strip (under it) kept free: " .. points[5])
+			ns:SetSetting("farmGoalsListGrow", "down")
+			t.ok(math.abs(points[5] - 4 / scale) < 0.01, "growing down, the header shows above it: just the gap")
+			ns:SetSetting("farmGoalsListAttachSide", "below")
+			ns:SetSetting("remindersListGrow", "down")
+			t.ok(math.abs(points[5] + (4 + strip) / scale) < 0.01, "below the list, header above it: the strip kept free")
+			ns:SetSetting("farmGoalsListHideHeader", false)
+			t.ok(math.abs(points[5] + 4 / scale) < 0.01, "header shown (in the list): just the gap")
+
+			-- The link on its header while attached: click it to detach.
+			local link = rawget(tracker, "link")
+			t.ok(link and link.icon:IsShown(), "the link shows while attached")
+			link.scripts.OnClick(link)
+			t.equal(ns:GetValue("farmGoalsListAttachTo"), "none", "clicked: detached")
+			t.ok(not link.icon:IsShown(), "and the link's gone")
+			ns:SetSetting("farmGoalsListGrow", "down")
+			rawset(tracker, "SetPoint", nil)
+			t.noErrors()
+		end)
 	end,
 }

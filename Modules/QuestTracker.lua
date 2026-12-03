@@ -1422,7 +1422,7 @@ local function CreateFrameOnce()
 	-- something is out of focus.
 	local eye = CreateFrame("Button", nil, header)
 	eye:SetSize(16, 16)
-	eye:SetPoint("RIGHT", cog, "LEFT", -6, 0)
+	eye:SetPoint("RIGHT", frame.link, "LEFT", -6, 0) -- (the link: there while attached)
 	eye.icon = eye:CreateTexture(nil, "ARTWORK")
 	eye.icon:SetAllPoints()
 	eye.icon:SetAtlas("transmog-icon-hidden")

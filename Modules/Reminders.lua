@@ -1472,7 +1472,7 @@ local function CreateTracker()
 			end)
 		end })
 	cog:SetPoint("RIGHT", tracker.arrow, "LEFT", -6, 0)
-	tracker.title:SetPoint("RIGHT", cog, "LEFT", -4, 0)
+	tracker.title:SetPoint("RIGHT", tracker.link, "LEFT", -4, 0)
 	tracker.title:SetJustifyH("LEFT")
 	tracker.title:SetWordWrap(false)
 	-- Click: fold. Shift-click: hide until the next login. Right-click: the tab. Shift-right-click:
