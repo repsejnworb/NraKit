@@ -185,6 +185,28 @@ local function AcquireButton()
 	end)
 end
 
+-- A feature's Preview (its on-screen message with made-up content), at the top right of its card.
+local function AcquirePreviewButton()
+	local button = Acquire("preview", function()
+		local made = UI.CreateFlatButton(content, "Preview", 20)
+		made:SetWidth(made.text:GetStringWidth() + 20)
+		made:SetFrameLevel(content:GetFrameLevel() + 3)
+		made:SetScript("OnClick", function(self)
+			if self.preview then
+				self.preview.show()
+			end
+		end)
+		made:SetScript("OnEnter", function(self)
+			ShowTooltip(self, "Preview", (self.preview and self.preview.description or "")
+				.. ". Made-up content, whether the feature is on or off.")
+		end)
+		made:SetScript("OnLeave", GameTooltip_Hide)
+		return made
+	end)
+	button:ClearAllPoints()
+	return button
+end
+
 -- Invisible button over a card's top row: click to open or close its options.
 local function AcquireCardHeader()
 	return Acquire("cardHeader", function()
@@ -453,6 +475,13 @@ local function AddCard(module, x, y, width, forceOpen)
 		local badge = AcquireNotInUseBadge()
 		badge.reason = inactive
 		badge:SetPoint("LEFT", after, "RIGHT", 6, 0)
+	end
+
+	local preview = ns:PreviewFor(module.key)
+	if preview then
+		local button = AcquirePreviewButton()
+		button.preview = preview
+		button:SetPoint("TOPRIGHT", content, "TOPLEFT", x + width - (hasOptions and 80 or 10), y - 8)
 	end
 
 	local description = AcquireText("GameFontHighlightSmall")
@@ -877,6 +906,96 @@ local function RenderWhatsNew(x, y, width)
 	return y
 end
 
+------------------------------------------------------------------------------
+-- Starter packs: a set of features for how you play, on with one click
+------------------------------------------------------------------------------
+
+local STARTER_PACKS = {
+	{ name = "Questing", keys = { "questTracker", "questLevel", "questRewardValue", "turnInQuests", "unspentTalents",
+		"unlearnedAbilities", "wowheadLink" } },
+	{ name = "Gathering & Farming", keys = { "farmGoals", "inventoryTracker", "bagTithe", "openClams",
+		"doubleClickFishing", "campfireTimer" } },
+	{ name = "Auction House & Mail", keys = { "sellList", "auctionatorPrices", "mail", "wishlist", "itemLookup" } },
+	{ name = "Everyday Comforts", keys = { "microMenuNotifications", "classColorHealthBars", "reminders", "inspectAnything",
+		"leaveGroup", "nraButton" } },
+}
+ns.starterPacks = STARTER_PACKS
+
+-- Turns on a pack's features that are off; says which in chat.
+local function TurnOnPack(pack)
+	local turned = {}
+	for _, key in ipairs(pack.keys) do
+		if ns.modules[key] and not IsOn(key) then
+			ns:SetSetting(key, true)
+			table.insert(turned, ns.modules[key].name)
+		end
+	end
+	if #turned > 0 then
+		ns:Print(("%s: turned on %s."):format(pack.name, table.concat(turned, ", ")))
+	end
+	Render()
+end
+
+-- At the top of All Features, until hidden: each pack, its features, and Turn On.
+local function RenderStarterPacks(x, y, width)
+	local title = AcquireText("GameFontNormalLarge")
+	title:SetText("Starter Packs")
+	title:SetTextColor(1, 1, 1)
+	title:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y)
+	local hide = AcquireButton()
+	hide:SetText("Hide")
+	hide:SetWidth(hide:GetTextWidth() + 24)
+	hide.tooltipText = "Hide the starter packs (every feature is still here, each with its own switch)."
+	hide:SetPoint("TOPRIGHT", content, "TOPLEFT", x + width, y + 2)
+	hide:SetScript("OnClick", function()
+		NraKitDB.starterPacksHidden = true
+		Render()
+	end)
+	local intro = AcquireText("GameFontHighlightSmall")
+	intro:SetWidth(width - 4)
+	intro:SetText("Every feature starts off. Turn on a few that go together for how you play; each keeps its own switch below, to turn off what you don't want.")
+	intro:SetTextColor(unpack(TEXT))
+	intro:SetPoint("TOPLEFT", content, "TOPLEFT", x + 2, y - 26)
+	y = y - 26 - intro:GetStringHeight() - 10
+	for _, pack in ipairs(STARTER_PACKS) do
+		local top, names, off = y, {}, 0
+		for _, key in ipairs(pack.keys) do
+			local module = ns.modules[key]
+			if module then
+				table.insert(names, IsOn(key) and module.name or ("|cff8c8c8c" .. module.name .. "|r"))
+				off = off + (IsOn(key) and 0 or 1)
+			end
+		end
+		local name = AcquireText("GameFontNormal")
+		name:SetText(pack.name)
+		name:SetTextColor(unpack(NAME_ON))
+		name:SetPoint("TOPLEFT", content, "TOPLEFT", x + 12, y - 10)
+		local list = AcquireText("GameFontHighlightSmall")
+		list:SetWidth(width - 150)
+		list:SetText(table.concat(names, ", "))
+		list:SetTextColor(unpack(TEXT))
+		list:SetPoint("TOPLEFT", content, "TOPLEFT", x + 12, y - 28)
+		local button = AcquireButton()
+		button:SetText(off > 0 and "Turn On" or "All On")
+		button:SetWidth(110)
+		button:SetEnabled(off > 0)
+		button.tooltipText = off > 0 and "Turns on the ones that are off (in grey)." or "They're all on."
+		button:SetPoint("TOPRIGHT", content, "TOPLEFT", x + width - 10, y - 10)
+		button.pack = pack
+		button:SetScript("OnClick", function(self)
+			TurnOnPack(self.pack)
+		end)
+		y = y - 28 - list:GetStringHeight() - 10
+		local background = AcquireTexture()
+		background:SetDrawLayer("BACKGROUND")
+		background:SetColorTexture(unpack(PANEL))
+		background:SetPoint("TOPLEFT", content, "TOPLEFT", x, top)
+		background:SetPoint("BOTTOMRIGHT", content, "TOPLEFT", x + width, y)
+		y = y - 4
+	end
+	return y - 16
+end
+
 local function SetScroll(value)
 	scrollFrame:SetScroll(value)
 end
@@ -925,6 +1044,10 @@ function Render()
 		UpdateNav()
 		SetScroll(scroll)
 		return
+	end
+
+	if query == "" and not selectedSection and not enabledOnly and not NraKitDB.starterPacksHidden then
+		y = RenderStarterPacks(x, y, width)
 	end
 
 	for _, section in ipairs(ns:GetSections()) do

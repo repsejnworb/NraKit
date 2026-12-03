@@ -17,6 +17,19 @@ function ns:RegisterPreview(name, description, show)
 	previews[name] = { name = name, description = description, show = show }
 end
 
+-- The preview on a feature's card in the NraKit window (a Preview button beside its name):
+-- module key -> preview name.
+local FOR_MODULE = {
+	wishlist = "wishlist", unspentTalents = "talents", unitScanner = "scan", radialMenus = "rings",
+	unlearnedAbilities = "unlearned", turnInQuests = "turnin", campfireTimer = "campfire", notify = "notify",
+	reminders = "reminders", farmGoals = "goal", playerNotes = "warning",
+}
+
+-- A feature's preview (for its card): { name, description, show }, or nil.
+function ns:PreviewFor(moduleKey)
+	return previews[FOR_MODULE[moduleKey] or ""]
+end
+
 local function List()
 	ns:Print("Previews (/nra preview <name>):")
 	for _, name in ipairs(order) do

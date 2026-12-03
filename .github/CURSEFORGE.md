@@ -91,6 +91,8 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
 
 Type **/nrakit** (or **/nra**) to open NraKit's own window.
 - Features are grouped in a sidebar, with **search**, an on/off switch per feature and its options right underneath.
+- **Starter packs** at the top: Questing, Gathering & Farming, Auction House & Mail and Everyday Comforts, each a set of features **turned on with one click** (each keeps its own switch).
+- A feature with a message on screen has a **Preview** button on its card.
 - The same settings are also under **Options → AddOns → NraKit**.
 - NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notifications, Shopping List, Sell List) work as **tabs of one window**. Only the tabs of features you've turned on show, on a second row when they don't fit. Opening one whose feature is off (by its command) says what it does and **turns it on with one click**.
 - NraKit is also in the **addon button by the minimap** (no extra minimap button): left-click for settings, right-click for a menu of its windows.

@@ -101,6 +101,10 @@ Type `/nrakit` (or `/nra`) to open NraKit's window.
 
 - Features are grouped in a sidebar, with a search box, an on/off switch per feature and its options
   right underneath.
+- **Starter packs** at the top of All Features: Questing, Gathering & Farming, Auction House & Mail and
+  Everyday Comforts, each a set of features turned on with one click (each keeps its own switch). Hide
+  them once you're set up.
+- A feature with a message on screen has a **Preview** button on its card, to see it with made-up content.
 - The same settings are also in the game's Settings panel under **AddOns → NraKit**.
 - NraKit's windows (Settings, Inventory, Goals, Notes, Lookup, Wishlist, Reminders & To-Do, Notifications, Shopping List,
   Sell List) work as **tabs of one window**. Only the tabs of features you've turned on show, on a second row when

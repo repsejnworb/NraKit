@@ -25,6 +25,8 @@ local _, ns = ...
 
 ns.changelog = {
 	{ version = "Unreleased", entries = {
+		{ "new", title = "Starter Packs", "At the top of All Features in the NraKit window: **Questing**, **Gathering & Farming**, **Auction House & Mail** and **Everyday Comforts**, each a set of features **turned on with one click**. Each keeps its own switch; hide the packs once you're set up." },
+		{ "improved", title = "NraKit Window", "A feature with a message on screen has a **Preview** button on its card: see it with made-up content, on or off." },
 		{ "improved", title = "Out of Beta", "**Notifications**, **Radial Menus** and the **Quest Tracker** are out of beta: tested and here to stay." },
 		{ "improved", title = "Copy Wowhead Link", "Works in **NraKit's own lists** too: Ctrl+C over a quest, recipe or achievement in the Quest Tracker, a goal in Farm Goals (items, currencies, reputations, professions), a recipe in Sous Chef's list or the Unit Scanner's button." },
 		{ "improved", title = "Lists on Screen", "One look: the Reminders & To-Dos list's parts have the **Quest Tracker's titles** (on a dark band, with how many; **click one to fold it**), and finished goals, quests and campfires share **one green**." },

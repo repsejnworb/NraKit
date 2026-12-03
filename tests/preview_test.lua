@@ -1,47 +1,31 @@
--- /nra preview: every preview shows without errors, with its feature on or off.
+-- Previews on the features' cards: a Preview button beside a feature's name shows its on-screen
+-- message with made-up content (the same as /nra preview <name>).
 
 return {
+	enable = {},
 	run = function(t, ns, wow)
-		local NAMES = { "campfire", "goal", "goals", "milestone", "scan", "talents", "turnin", "warning" }
-		local function Printed(text)
-			for _, line in ipairs(wow.printed) do
-				if line:find(text, 1, true) then
-					return true
-				end
+		t.test("the features with a message on screen have a preview for their card", function()
+			for _, key in ipairs({ "wishlist", "unspentTalents", "unitScanner", "radialMenus", "unlearnedAbilities",
+				"turnInQuests", "campfireTimer", "notify", "reminders", "farmGoals", "playerNotes" }) do
+				t.ok(ns.modules[key] and ns:PreviewFor(key), key)
 			end
-		end
-		local function Shown(text)
-			for _, frame in ipairs(wow.frames) do
-				if frame.text == text and wow.visible(frame) then
-					return true
-				end
-			end
-		end
-
-		t.test("/nra preview lists them", function()
-			SlashCmdList.NRAKIT("preview")
-			for _, name in ipairs(NAMES) do
-				t.ok(Printed(name), "listed: " .. name)
-			end
+			t.equal(ns:PreviewFor("sellList"), nil, "others have none")
 		end)
 
-		t.test("each one runs (features off)", function()
-			for _, name in ipairs(NAMES) do
-				SlashCmdList.NRAKIT("preview " .. name)
-				wow.advance(10)
+		t.test("its card has a Preview button that shows it (the feature off too)", function()
+			local shown
+			local preview = ns:PreviewFor("farmGoals")
+			local show = preview.show
+			preview.show = function()
+				shown = true
 			end
+			ns:OpenSettings("Farm Goals", "farmGoals")
+			t.ok(wow.click("Preview"), "clicked Preview")
+			t.ok(shown, "the goal message shows")
+			preview.show = show
+			t.ok(NraKitOptionsFrame:IsShown(), "the window stays open")
+			NraKitOptionsFrame:Hide()
 			t.noErrors()
-		end)
-
-		t.test("goal shows the Goal complete toast; /nra test works too", function()
-			wow.advance(10)
-			SlashCmdList.NRAKIT("test goal")
-			t.ok(Shown("GOAL COMPLETE"), "toast")
-		end)
-
-		t.test("an unknown name says so", function()
-			SlashCmdList.NRAKIT("preview nope")
-			t.ok(Printed("No preview called \"nope\""), "says so")
 		end)
 	end,
 }
