@@ -1316,6 +1316,56 @@ local function CreateFrameOnce()
 		GameTooltip_Hide()
 	end)
 	frame.cog = cog
+	-- The eye: Show Everything (gold) or your focus (dim). Only while something is out of focus.
+	local eye = CreateFrame("Button", nil, header)
+	eye:SetSize(16, 16)
+	eye:SetPoint("RIGHT", cog, "LEFT", -6, 0)
+	eye.icon = eye:CreateTexture(nil, "ARTWORK")
+	eye.icon:SetAllPoints()
+	if C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("socialqueuing-icon-eye") then
+		eye.icon:SetAtlas("socialqueuing-icon-eye")
+	else
+		eye.icon:SetTexture("Interface\\Icons\\INV_Misc_Eye_01")
+	end
+	function tracker.UpdateEye()
+		eye:SetShown(tracker.AnyOutOfFocus(true))
+		if tracker.ShowingAll() then
+			eye.icon:SetVertexColor(1, 0.82, 0)
+			eye.icon:SetAlpha(1)
+		else
+			eye.icon:SetVertexColor(0.8, 0.8, 0.8)
+			eye.icon:SetAlpha(eye:IsMouseOver() and 1 or 0.6)
+		end
+	end
+	eye:SetScript("OnClick", function(self)
+		tracker.ShowAll()
+		PlaySound(tracker.ShowingAll() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF)
+		if GameTooltip:IsOwned(self) then
+			self:GetScript("OnEnter")(self)
+		end
+	end)
+	eye:SetScript("OnEnter", function(self)
+		tracker.UpdateEye()
+		GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+		if tracker.ShowingAll() then
+			GameTooltip_SetTitle(GameTooltip, "Showing Everything")
+			GameTooltip_AddInstructionLine(GameTooltip, "Click: back to your focus")
+		else
+			GameTooltip_SetTitle(GameTooltip, "Show Everything")
+			GameTooltip:AddLine("Every section in view until you click again. Your focus settings stay as they are.", 1, 1, 1, true)
+		end
+		if inCombat and tracker.Tucking() then
+			GameTooltip:AddLine("In combat: tucked sections come back when the fight ends.", 1, 0.5, 0.25, true)
+		end
+		GameTooltip_AddInstructionLine(GameTooltip, "A key for it: Key Bindings > NraKit")
+		GameTooltip:Show()
+	end)
+	eye:SetScript("OnLeave", function()
+		tracker.UpdateEye()
+		GameTooltip_Hide()
+	end)
+	frame.eye = eye
+	tracker.UpdateEye()
 	-- Click: fold. Right-click: settings. Shift-click: hide until the next login.
 	header:SetScript("OnClick", function(_, button)
 		GameTooltip:Hide()
@@ -1452,9 +1502,22 @@ local pointedAt -- since when the header (or the tucked line) is pointed at
 local function Tucking()
 	return (ns:GetValue("questTrackerFocusMode") or "tuck") == "tuck"
 end
+tracker.Tucking = Tucking
+
+-- Show Everything (the eye on the header, or its key): every section in view, your focus kept
+-- for when you turn it off. Kept over a reload.
+local function ShowingAll()
+	return DB().showAll == true
+end
+tracker.ShowingAll = ShowingAll
+
+-- Out of focus by its setting (the eye aside).
+local function SetOutOfFocus(key)
+	return key ~= nil and FADE_KEYS[key] ~= nil and ns:GetOption(FADE_KEYS[key]) == true
+end
 
 local function OutOfFocus(key)
-	return key ~= nil and FADE_KEYS[key] ~= nil and ns:GetOption(FADE_KEYS[key]) == true
+	return not ShowingAll() and SetOutOfFocus(key)
 end
 
 -- Left out of the list now (Entries).
@@ -1498,13 +1561,33 @@ local function ApplyAllFocus()
 end
 tracker.ApplyAllFocus = ApplyAllFocus
 
-local function AnyOutOfFocus()
+local function AnyOutOfFocus(set)
 	for _, key in ipairs(SECTION_ORDER) do
-		if OutOfFocus(key) then
+		if (set and SetOutOfFocus or OutOfFocus)(key) then
 			return true
 		end
 	end
 	return false
+end
+tracker.AnyOutOfFocus = AnyOutOfFocus
+
+-- Show Everything on or off (nil: the other way). In combat a tucked section can't come back
+-- (the list keeps its shape): it does when the fight ends.
+function tracker.ShowAll(on)
+	if on == nil then
+		on = not ShowingAll()
+	end
+	DB().showAll = on or nil
+	open, pointedAt = false, nil
+	if tracker.UpdateEye then
+		tracker.UpdateEye()
+	end
+	if inCombat then
+		tracker.Refresh()
+	else
+		tracker.Reshape()
+	end
+	ApplyAllFocus()
 end
 
 -- Brings the tucked sections back (pointing at the header or the tucked line, or clicking it).
@@ -1775,6 +1858,10 @@ function tracker.QuickMenu(root)
 		end
 	end
 	local focus = root:CreateButton("Focus")
+	focus:CreateCheckbox("Show Everything", ShowingAll, function()
+		tracker.ShowAll()
+	end)
+	focus:CreateDivider()
 	for _, preset in ipairs(FOCUS_PRESETS) do
 		focus:CreateRadio(preset[1], function()
 			return IsPreset(preset[2])
@@ -1871,6 +1958,7 @@ function tracker.Refresh()
 	if not frame then
 		CreateFrameOnce()
 	end
+	tracker.UpdateEye()
 	local folded = DB().folded.all == true
 	local newShape = folded and "folded" or Shape(entries)
 	if inCombat and shape and newShape ~= shape then
@@ -2216,6 +2304,14 @@ progress.OnLook(function(progressed)
 	end
 	Soon()
 end)
+
+-- Key Bindings > NraKit: Show Everything on or off.
+_G["BINDING_NAME_NRAKIT_QUEST_TRACKER_SHOW_ALL"] = "Quest Tracker: show everything (or back to your focus)"
+function NraKit_QuestTrackerShowAll()
+	if Enabled() then
+		tracker.ShowAll()
+	end
+end
 
 local HELP = {
 	summary = "Quest Tracker: NraKit's own quest tracker",

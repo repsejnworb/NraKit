@@ -143,6 +143,14 @@ local methods = {
 		rawset(self, "fontSize", size)
 		return true
 	end,
+	-- A texture's tint (r, g, b, a), as set.
+	SetVertexColor = function(self, r, g, b, a)
+		rawset(self, "vertexColor", { r, g, b, a or 1 })
+	end,
+	GetVertexColor = function(self)
+		local color = rawget(self, "vertexColor") or { 1, 1, 1, 1 }
+		return color[1], color[2], color[3], color[4]
+	end,
 	-- A font string's colour (r, g, b, a), as set.
 	SetTextColor = function(self, r, g, b, a)
 		rawset(self, "textColor", { r, g, b, a or 1 })
@@ -942,9 +950,15 @@ function wow.openMenu(tag, contextData)
 	return root.entries
 end
 
+-- A menu entry by its text: the one with exactly that text, else the first containing it.
 function wow.menuEntry(entries, text)
 	for _, entry in ipairs(entries) do
-		if entry.text == text or (type(entry.text) == "string" and entry.text:find(text, 1, true)) then
+		if entry.text == text then
+			return entry
+		end
+	end
+	for _, entry in ipairs(entries) do
+		if type(entry.text) == "string" and entry.text:find(text, 1, true) then
 			return entry
 		end
 	end

@@ -1153,6 +1153,66 @@ return {
 			Update()
 		end)
 
+		t.test("Show Everything: the eye on the header (or its key) brings every section back and keeps it", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			wow.advance(31 * 60)
+			wow.fire("QUEST_ACCEPTED", 2)
+			Update()
+			local list = tracker.frame
+			local eye = rawget(list, "eye")
+			tracker.SetFocus({})
+			t.ok(not eye:IsShown(), "nothing out of focus: no eye")
+			rawset(list, "IsMouseNear", function()
+				return false
+			end)
+			ns:SetSetting("questTrackerFadeQuests", true)
+			wow.advance(5) -- (the mouse long gone: tucked)
+			list.scripts.OnUpdate(list, 1)
+			t.ok(eye:IsShown(), "something out of focus: the eye")
+			t.equal(Titles(), "Now,2", "Quests tucked away")
+			eye.scripts.OnClick(eye)
+			t.ok(Titles():find("Quests", 1, true), "clicked: everything: " .. Titles())
+			t.equal(table.concat({ eye.icon:GetVertexColor() }, ","), "1,0.82,0,1", "the eye gold")
+			t.ok(ns:GetOption("questTrackerFadeQuests"), "your focus as it was")
+			-- The mouse gone for a long while: still everything.
+			wow.advance(5)
+			list.scripts.OnUpdate(list, 1)
+			list.scripts.OnUpdate(list, 1)
+			t.ok(Titles():find("Quests", 1, true), "it stays: " .. Titles())
+			t.equal(NraKitDB.questTrackerData.showAll, true, "kept over a reload")
+			-- Its key: back to the focus.
+			NraKit_QuestTrackerShowAll()
+			t.equal(Titles(), "Now,2", "the key: back to your focus")
+			-- In combat (Tuck Away): after the fight.
+			wow.data.inCombat = true
+			wow.fire("PLAYER_REGEN_DISABLED")
+			RunTimers()
+			NraKit_QuestTrackerShowAll()
+			t.equal(Titles(), "Now,2", "in combat: not yet (the list keeps its shape)")
+			wow.data.inCombat = false
+			wow.fire("PLAYER_REGEN_ENABLED")
+			RunTimers()
+			t.ok(Titles():find("Quests", 1, true), "after the fight: " .. Titles())
+			-- Fade in Place: nothing faded while everything shows.
+			ns:SetSetting("questTrackerFocusMode", "fade")
+			local faded
+			for _, item in ipairs(tracker.rows) do
+				if item.section == "quests" and item.entry.kind == "quest" then
+					faded = item.row:GetAlpha()
+				end
+			end
+			t.equal(faded, 1, "Fade in Place: not faded")
+			ns:SetSetting("questTrackerFocusMode", "tuck")
+			-- On the cog's Focus menu too.
+			local root = wow.newMenu()
+			tracker.QuickMenu(root)
+			local focus = wow.menuEntry(root.entries, "Focus")
+			wow.menuEntry(focus.entries, "Show Everything").onClick()
+			t.equal(Titles(), "Now,2", "the menu: back to your focus")
+			rawset(list, "IsMouseNear", nil)
+			ns:SetSetting("questTrackerFadeQuests", false)
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

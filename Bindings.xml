@@ -16,4 +16,6 @@
 	<Binding name="NRAKIT_TURN_IN_QUESTS" category="NraKit">NraKit_ToggleTurnInQuests()</Binding>
 	<!-- Shows due reminders on screen again (Modules/Reminders.lua). -->
 	<Binding name="NRAKIT_SHOW_REMINDERS" category="NraKit">NraKit_ShowReminders()</Binding>
+	<!-- Quest Tracker: every section in view, or back to your focus (Modules/QuestTracker.lua). -->
+	<Binding name="NRAKIT_QUEST_TRACKER_SHOW_ALL" category="NraKit">NraKit_QuestTrackerShowAll()</Binding>
 </Bindings>

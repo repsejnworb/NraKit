@@ -360,7 +360,9 @@ recipes and achievements in one list, like the Goals and Reminders lists.
   **Focus** has presets: Everything, Now and This Zone, Now Only (Ready to Hand In stays in focus in
   these), and the choice of Tuck Away or Fade in Place. **In combat: fade all but Now** is a setting
   too (in combat the list doesn't change shape, so that one fades; off by default). By default Now,
-  Ready to Hand In and This Zone are in focus, and the rest is tucked away.
+  Ready to Hand In and This Zone are in focus, and the rest is tucked away. **Show Everything**: the
+  eye on the header (or a key, under Key Bindings > NraKit) shows every section until you click it
+  again, without changing your focus settings: for deciding where to go next.
 - **Changes slide into place**: a quest moving to another section, or sections coming back, moves
   smoothly instead of jumping.
 - **Finished quests say where they're handed in** (an arrow and "Feralas"), in place of their progress;
