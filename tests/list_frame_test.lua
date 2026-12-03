@@ -33,7 +33,7 @@ return {
 			-- (the Reminders list has a Width; Farm Goals has a width per view)
 			-- (and Section title backgrounds: the Reminders list has sections, Farm Goals none)
 			local list = Suffixes(ns.modules.reminders, "remindersList"):gsub("Tags=Show tags, ", ""):gsub("Width=Width, ", "")
-				:gsub("SectionBands=Section title backgrounds, ", "")
+				:gsub("SectionBackground=Section title background, ", "")
 			t.equal(goals, list, "the same")
 			t.ok(goals:find("Grow=Grow", 1, true) and goals:find("HideHeader=Hide the header", 1, true), goals)
 		end)
@@ -674,7 +674,8 @@ return {
 			ns:SetSetting("farmGoalsListAttachTo", "none")
 			rawset(tracker, "SetPoint", nil)
 
-			-- Faded: a quarter in combat, all of it back with the mouse, as usual after.
+			-- Faded: to its Faded in combat to (0% by default), all of it back with the mouse, as usual
+			-- after.
 			ns:SetSetting("farmGoalsListInCombat", "fade")
 			local overall = ns:GetValue("farmGoalsListAlpha") or 1
 			wow.fire("PLAYER_REGEN_DISABLED")
@@ -682,7 +683,7 @@ return {
 			rawset(tracker, "presence", 0)
 			rawset(tracker, "nearAt", nil)
 			tracker.scripts.OnUpdate(tracker, 0.1)
-			t.ok(math.abs(tracker:GetAlpha() - 0.25 * overall) < 0.001, "faded: " .. tracker:GetAlpha())
+			t.ok(math.abs(tracker:GetAlpha()) < 0.001, "faded: gone by default (0%): " .. tracker:GetAlpha())
 			rawset(tracker, "IsMouseOver", function()
 				return true
 			end)
@@ -699,30 +700,44 @@ return {
 			t.noErrors()
 		end)
 
-		-- Section title backgrounds: the Reminders list's bands only while the mouse is on it (its
-		-- quiet look), unless set to always.
-		t.test("Section title backgrounds: with the mouse, or always", function()
+		-- Section title background: at rest as much as set (0% by default: just the titles), all of
+		-- it with the mouse. Regression: the band showed at rest all the same (the game ignores a
+		-- texture's SetAlpha under its gradient): the gradient itself carries it.
+		t.test("Section title background: as set at rest (none by default), all of it with the mouse", function()
 			local list = NraKitRemindersTracker
 			list:Show()
 			ns.reminders.RefreshTracker()
-			t.equal(ns:GetValue("remindersListSectionBands"), "hover", "the Reminders list: with the mouse by default")
+			t.equal(ns:GetValue("remindersListSectionBackground"), 0, "0% by default")
 			local band = rawget(list, "sections").quiet.band
+			local oldColor = CreateColor
+			CreateColor = function(r, g, b, a)
+				return { r = r, g = g, b = b, a = a }
+			end
+			local gradient
+			rawset(band, "SetGradient", function(_, _, from)
+				gradient = from
+			end)
 			rawset(list, "presence", 0)
 			rawset(list, "nearAt", nil)
+			rawset(band, "bandAlpha", nil) -- (set again)
 			list:ApplyBackgrounds()
-			t.equal(band:GetAlpha(), 0, "at rest: no band, just the title")
+			t.equal(rawget(band, "bandAlpha"), 0, "at rest: no band, just the title")
+			t.equal(gradient and gradient.a, 0, "its gradient see-through")
 			rawset(list, "IsMouseOver", function()
 				return true
 			end)
 			list.scripts.OnUpdate(list, 0.5)
-			t.equal(band:GetAlpha(), 1, "the mouse on it: the band")
+			t.equal(rawget(band, "bandAlpha"), 1, "the mouse on it: all of it")
+			t.equal(gradient.a, 0.45, "its gradient as dark as ever")
 			rawset(list, "IsMouseOver", nil)
-			ns:SetSetting("remindersListSectionBands", "always")
+			ns:SetSetting("remindersListSectionBackground", 0.5)
 			rawset(list, "presence", 0)
 			list:ApplyBackgrounds()
-			t.equal(band:GetAlpha(), 1, "always: there at rest too")
-			ns:SetSetting("remindersListSectionBands", "hover")
-			t.equal(ns.modules.farmGoals.options[1] and ns:GetValue("farmGoalsListSectionBands"), nil, "Farm Goals (no sections): no such setting")
+			t.equal(rawget(band, "bandAlpha"), 0.5, "50%: half at rest")
+			ns:SetSetting("remindersListSectionBackground", 0)
+			rawset(band, "SetGradient", nil)
+			CreateColor = oldColor
+			t.equal(ns:GetValue("farmGoalsListSectionBackground"), nil, "Farm Goals (no sections): no such setting")
 			t.noErrors()
 		end)
 	end,

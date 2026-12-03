@@ -95,7 +95,7 @@ local module = {
 for _, option in ipairs(ns.ListOptions("remindersList", {
 	noun = "list",
 	sections = true,
-	defaults = { InCombat = "hide", BackgroundSplit = true, ItemsBackground = 0, SectionBands = "hover" },
+	defaults = { InCombat = "hide", BackgroundSplit = true, ItemsBackground = 0 },
 	after = {
 		{
 			key = "remindersListWidth",

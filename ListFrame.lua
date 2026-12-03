@@ -103,6 +103,13 @@ function ns.ListOptions(prefix, spec)
 			},
 		},
 		{
+			key = prefix .. "CombatAlpha",
+			type = "number",
+			name = "Faded in combat to",
+			description = ("With In combat set to Faded: how much of the %s shows in a fight while the mouse isn't on it. 0%% is gone until you point at it."):format(noun),
+			default = Default("CombatAlpha", 0), min = 0, max = 0.8, step = 0.05, format = Percent,
+		},
+		{
 			key = prefix .. "Scale",
 			type = "number",
 			name = "Size",
@@ -150,15 +157,11 @@ function ns.ListOptions(prefix, spec)
 			end,
 		},
 		spec.sections and {
-			key = prefix .. "SectionBands",
-			type = "choice",
-			name = "Section title backgrounds",
-			description = ("The dark band behind each section's title, which keeps it readable without a background: always, or only while the mouse is on the %s (it comes and goes with the hover background). The titles themselves always show."):format(noun),
-			default = Default("SectionBands", "always"),
-			choices = {
-				{ "always", "Always" },
-				{ "hover", "While the mouse is on it" },
-			},
+			key = prefix .. "SectionBackground",
+			type = "number",
+			name = "Section title background",
+			description = ("The dark band behind each section's title, while the mouse isn't on the %s: 0%% leaves just the titles. Pointed at, it's all there (it comes and goes with the hover background)."):format(noun),
+			default = Default("SectionBackground", 0), min = 0, max = 1, step = 0.05, format = Percent,
 		} or false, -- (only lists with sections: taken out below otherwise)
 		{
 			key = prefix .. "Linger",
@@ -246,18 +249,26 @@ end
 -- (UI.StyleSectionTitle). With its list, it follows the list's Section title backgrounds.
 function UI.CreateSectionBand(parent, list)
 	local band = parent:CreateTexture(nil, "BACKGROUND")
+	band:SetHeight(18)
+	band:SetColorTexture(1, 1, 1, 1)
+	UI.SetBandAlpha(band, 1)
 	if list then
 		-- (its Section title backgrounds: always, or with the hover background)
 		list.bands = list.bands or {}
 		table.insert(list.bands, band)
-		band:SetAlpha(list:BandAlpha())
-	end
-	band:SetHeight(18)
-	band:SetColorTexture(1, 1, 1, 1)
-	if CreateColor then
-		band:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.45), CreateColor(0, 0, 0, 0))
+		UI.SetBandAlpha(band, list:BandAlpha())
 	end
 	return band
+end
+
+-- How much of a band shows (0 to 1). Its gradient carries its own opacity (the game ignores a
+-- texture's SetAlpha under one), so the gradient is set again with it.
+function UI.SetBandAlpha(band, alpha)
+	band.bandAlpha = alpha
+	if CreateColor then
+		band:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, 0.45 * alpha), CreateColor(0, 0, 0, 0))
+	end
+	band:SetAlpha(alpha)
 end
 
 -- The title on a section's band: small, a shadow, in its colour (UI.HEADING unless it has its own).
@@ -634,8 +645,6 @@ function UI.CombatMode(prefix)
 	return ns:GetValue(prefix .. "InCombat") or "show"
 end
 
-local COMBAT_FADED = 0.25 -- "Faded" in combat: this much, all of it back while the mouse is on it
-
 -- Hide in combat (a checkbox) became In combat (a choice): on is Hidden.
 function ns.MigrateLists(db)
 	for prefix in pairs(LIST_NAMES) do
@@ -644,6 +653,7 @@ function ns.MigrateLists(db)
 			db[prefix .. "InCombat"] = old and "hide" or "show"
 		end
 		db[prefix .. "HideInCombat"] = nil
+		db[prefix .. "SectionBands"] = nil -- (a choice for a while before it was a slider)
 	end
 end
 
@@ -734,9 +744,11 @@ function UI.CreateListFrame(spec)
 		local target = self:AttachPrefix()
 		return target and lists[target]
 	end
-	-- Its section titles' bands: always there, or with the mouse (Section title backgrounds).
+	-- Its section titles' bands: as much as set at rest, all of it with the mouse (Section title
+	-- background).
 	function frame:BandAlpha()
-		return Value("SectionBands") == "hover" and (self.presence or 0) or 1
+		local rest = Value("SectionBackground") or 0
+		return rest + (1 - rest) * (self.presence or 0)
 	end
 
 	-- Shown, or hidden only for the fight (In combat: Hidden): it keeps its place for the lists
@@ -1031,10 +1043,11 @@ function UI.CreateListFrame(spec)
 			self:ApplyBackgrounds()
 		end
 		self:ApplyHeader()
-		-- In combat, Faded: down to COMBAT_FADED, back with the mouse (on the same clock).
+		-- In combat, Faded: down to its CombatAlpha, back with the mouse (on the same clock).
 		local factor = 1
 		if combat and UI.CombatMode(prefix) == "fade" then
-			factor = COMBAT_FADED + (1 - COMBAT_FADED) * (self.presence or 0)
+			local faded = Value("CombatAlpha") or 0
+			factor = faded + (1 - faded) * (self.presence or 0)
 		end
 		local changed = factor ~= (self.combatFactor or 1)
 		self.combatFactor = factor
@@ -1078,7 +1091,9 @@ function UI.CreateListFrame(spec)
 		self.itemsBorder:SetAlpha(math.min(1, itemsAlpha * 2))
 		local bandAlpha = self:BandAlpha()
 		for _, band in ipairs(self.bands or {}) do
-			band:SetAlpha(bandAlpha)
+			if band.bandAlpha ~= bandAlpha then
+				UI.SetBandAlpha(band, bandAlpha)
+			end
 		end
 		local up = GrowsUp()
 		local headerSeam, itemsSeam = up and "TOP" or "BOTTOM", up and "BOTTOM" or "TOP"

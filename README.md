@@ -722,7 +722,7 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
     top or bottom).
   - Ticked ones fade out after a moment (untick in time to keep one).
   - Reminders and to-dos each under their own title, with how many: **click a title** to fold that part.
-    Their dark band shows only while the mouse is on the list (**Section title backgrounds**: or always).
+    Their dark band shows only while the mouse is on the list (**Section title background**: how much at rest).
   - A **cog** on its header: tags, the tab, hide until next login and quick settings (lock, header,
     combat, grow, attach); right-click it for all of them.
   - Its header: **click** to fold it, **shift-click** to hide it until your next login, **right-click**
