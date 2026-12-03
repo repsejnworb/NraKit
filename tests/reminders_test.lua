@@ -475,6 +475,12 @@ return {
 			t.ok(sections.loud:IsShown() and sections.quiet:IsShown(), "REMINDERS and TO DO")
 			t.ok(sections.loud.band:IsShown() and sections.quiet.band:IsShown(), "each on its band, like the Quest Tracker's")
 			t.ok(sections.loud:GetText():find("^REMINDERS  |cff8c8c8c%d+|r$"), "with how many: " .. sections.loud:GetText())
+			-- A click on a part's title folds it (title and count stay), again unfolds it.
+			local before = #Rows(tracker)
+			sections.quiet.button.scripts.OnClick(sections.quiet.button)
+			t.ok(#Rows(tracker) < before and sections.quiet:IsShown(), "to-dos folded: their rows go, the title stays")
+			sections.quiet.button.scripts.OnClick(sections.quiet.button)
+			t.equal(#Rows(tracker), before, "unfolded")
 			local row
 			for _, each in ipairs(Rows(tracker)) do
 				if each.reminder.text == "see the banker" then

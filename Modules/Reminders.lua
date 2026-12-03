@@ -1429,6 +1429,23 @@ local function CreateTracker()
 		label.band:SetPoint("LEFT", label, "LEFT", -6, 0)
 		label.band:SetPoint("RIGHT", tracker.scroll.content, "RIGHT")
 		label.band:Hide()
+		-- A click folds the part (its title and count stay), like the Quest Tracker's sections.
+		label.arrow = tracker.scroll.content:CreateTexture(nil, "ARTWORK")
+		label.arrow:SetSize(10, 10)
+		label.arrow:SetPoint("LEFT", label, "RIGHT", 4, 0)
+		label.arrow:SetAtlas("common-icon-forwardarrow")
+		label.arrow:Hide()
+		label.button = CreateFrame("Button", nil, tracker.scroll.content)
+		label.button:SetAllPoints(label.band)
+		local highlight = label.button:CreateTexture(nil, "HIGHLIGHT")
+		highlight:SetAllPoints()
+		highlight:SetColorTexture(1, 1, 1, 0.04)
+		label.button:SetScript("OnClick", function()
+			NraKitDB.remindersListFolded = NraKitDB.remindersListFolded or {}
+			NraKitDB.remindersListFolded[key] = not NraKitDB.remindersListFolded[key] or nil
+			RefreshTracker()
+		end)
+		label.button:Hide()
 		tracker.sections[key] = label
 	end
 	tracker.title:SetPoint("LEFT", 10, 0)
@@ -1592,6 +1609,8 @@ function RefreshTracker()
 	for _, label in pairs(tracker.sections) do
 		label:Hide()
 		label.band:Hide()
+		label.arrow:Hide()
+		label.button:Hide()
 	end
 	if folded then
 		tracker:Layout({ width = width, folded = true })
@@ -1617,8 +1636,12 @@ function RefreshTracker()
 			label:SetText(("%s  %s%d|r"):format(key == "loud" and "REMINDERS" or "TO DO", UI.COUNT, #section))
 			label:Show()
 			label.band:Show()
+			label.button:Show()
+			local folded = NraKitDB.remindersListFolded and NraKitDB.remindersListFolded[key]
+			label.arrow:SetRotation(folded and 0 or -math.pi / 2)
+			label.arrow:Show()
 			y = y - TRACKER_SECTION
-			for _, reminder in ipairs(section) do
+			for _, reminder in ipairs(folded and {} or section) do
 				used = used + 1
 				local row = tracker:Row(used)
 				FillRow(row, reminder, false, ns:GetOption("remindersListTags"))

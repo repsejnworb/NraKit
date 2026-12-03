@@ -27,7 +27,7 @@ ns.changelog = {
 	{ version = "Unreleased", entries = {
 		{ "improved", title = "Out of Beta", "**Notifications**, **Radial Menus** and the **Quest Tracker** are out of beta: tested and here to stay." },
 		{ "improved", title = "Copy Wowhead Link", "Works in **NraKit's own lists** too: Ctrl+C over a quest, recipe or achievement in the Quest Tracker, a goal in Farm Goals (items, currencies, reputations, professions), a recipe in Sous Chef's list or the Unit Scanner's button." },
-		{ "improved", title = "Lists on Screen", "One look: the Reminders & To-Dos list's parts have the **Quest Tracker's titles** (on a dark band, with how many), and finished goals, quests and campfires share **one green**." },
+		{ "improved", title = "Lists on Screen", "One look: the Reminders & To-Dos list's parts have the **Quest Tracker's titles** (on a dark band, with how many; **click one to fold it**), and finished goals, quests and campfires share **one green**." },
 		{ "new", title = "Lists on Screen", "**Attach a list to another**: the Reminders & To-Dos list under the Quest Tracker, Farm Goals beside it... It follows that one as it moves and grows, **takes its place** while that one is hidden, and they move and fade **together**. Each keeps its own place until you do (Attach to, in its settings)." },
 	} },
 	{ version = "0.41.0", date = "2026-12-03", entries = {

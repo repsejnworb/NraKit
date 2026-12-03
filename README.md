@@ -713,6 +713,7 @@ pops up the next time you log in; `/nra todo respec` just goes on your **to-do l
   - **In your order:** drag a row, or use the arrows on the row under the mouse (shift-click: to the
     top or bottom).
   - Ticked ones fade out after a moment (untick in time to keep one).
+  - Reminders and to-dos each under their own title, with how many: **click a title** to fold that part.
   - Its header: **click** to fold it, **shift-click** to hide it until your next login, **right-click**
     for the Reminders & To-Do tab, **shift-right-click** for the settings. `/nra todo show`, a key (Key
     Bindings > NraKit) or **Show list** in the tab brings it back.
