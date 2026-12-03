@@ -149,6 +149,17 @@ function ns.ListOptions(prefix, spec)
 				return value == 0 and "Off" or Percent(value)
 			end,
 		},
+		spec.sections and {
+			key = prefix .. "SectionBands",
+			type = "choice",
+			name = "Section title backgrounds",
+			description = ("The dark band behind each section's title, which keeps it readable without a background: always, or only while the mouse is on the %s (it comes and goes with the hover background). The titles themselves always show."):format(noun),
+			default = Default("SectionBands", "always"),
+			choices = {
+				{ "always", "Always" },
+				{ "hover", "While the mouse is on it" },
+			},
+		} or false, -- (only lists with sections: taken out below otherwise)
 		{
 			key = prefix .. "Linger",
 			type = "number",
@@ -167,6 +178,11 @@ function ns.ListOptions(prefix, spec)
 			default = Default("Alpha", 1), min = 0.2, max = 1, step = 0.05, format = Percent,
 		},
 	}
+	for index = #options, 1, -1 do
+		if not options[index] then
+			table.remove(options, index)
+		end
+	end
 	for _, option in ipairs(spec.after or {}) do
 		table.insert(options, option)
 	end
@@ -227,9 +243,15 @@ end
 
 -- A section's title in a list on screen: a dark band fading to the right behind it, readable on
 -- any ground with or without the list's background. Anchor the band, then the title on it
--- (UI.StyleSectionTitle).
-function UI.CreateSectionBand(parent)
+-- (UI.StyleSectionTitle). With its list, it follows the list's Section title backgrounds.
+function UI.CreateSectionBand(parent, list)
 	local band = parent:CreateTexture(nil, "BACKGROUND")
+	if list then
+		-- (its Section title backgrounds: always, or with the hover background)
+		list.bands = list.bands or {}
+		table.insert(list.bands, band)
+		band:SetAlpha(list:BandAlpha())
+	end
 	band:SetHeight(18)
 	band:SetColorTexture(1, 1, 1, 1)
 	if CreateColor then
@@ -712,6 +734,11 @@ function UI.CreateListFrame(spec)
 		local target = self:AttachPrefix()
 		return target and lists[target]
 	end
+	-- Its section titles' bands: always there, or with the mouse (Section title backgrounds).
+	function frame:BandAlpha()
+		return Value("SectionBands") == "hover" and (self.presence or 0) or 1
+	end
+
 	-- Shown, or hidden only for the fight (In combat: Hidden): it keeps its place for the lists
 	-- beside it, so they don't move as a fight starts and ends.
 	function frame:IsPresent()
@@ -1049,6 +1076,10 @@ function UI.CreateListFrame(spec)
 		self.scroll:UpdateThumb()
 		self.headerBorder:SetAlpha(math.min(1, headerAlpha * 2))
 		self.itemsBorder:SetAlpha(math.min(1, itemsAlpha * 2))
+		local bandAlpha = self:BandAlpha()
+		for _, band in ipairs(self.bands or {}) do
+			band:SetAlpha(bandAlpha)
+		end
 		local up = GrowsUp()
 		local headerSeam, itemsSeam = up and "TOP" or "BOTTOM", up and "BOTTOM" or "TOP"
 		local headerDraws = self.folded or headerAlpha >= itemsAlpha

@@ -94,7 +94,8 @@ local module = {
 -- The list on screen: the same options as every list (ListFrame.lua), with its width.
 for _, option in ipairs(ns.ListOptions("remindersList", {
 	noun = "list",
-	defaults = { InCombat = "hide", BackgroundSplit = true, ItemsBackground = 0 },
+	sections = true,
+	defaults = { InCombat = "hide", BackgroundSplit = true, ItemsBackground = 0, SectionBands = "hover" },
 	after = {
 		{
 			key = "remindersListWidth",
@@ -1025,8 +1026,7 @@ function reminders.AddReorder(row)
 		arrow:SetScript("OnLeave", function()
 			GameTooltip:Hide()
 			if not row:IsMouseOver() then
-				row.up:Hide()
-				row.down:Hide()
+				row:HideArrows()
 			end
 		end)
 		return arrow
@@ -1036,28 +1036,32 @@ function reminders.AddReorder(row)
 	row.up:SetPoint("BOTTOMRIGHT", row, "RIGHT", -2, 0)
 	row.down = Arrow(1)
 	row.down:SetPoint("TOPRIGHT", row, "RIGHT", -2, 0)
-	-- Both arrows while the mouse is on the row; one that can't move it further is dimmed.
+	-- Both arrows while the mouse is on the row, fading in (and out after it): one that can't
+	-- move it further is dimmed.
 	function row:ShowArrows()
 		local position, count
 		if self.canMove then
 			position, count = reminders.Position(self.reminder)
 		end
-		self.up:SetShown(position ~= nil)
-		self.down:SetShown(position ~= nil)
-		if position then
-			self.up:SetEnabled(position > 1)
-			self.up:SetAlpha(position > 1 and 1 or 0.3)
-			self.down:SetEnabled(position < count)
-			self.down:SetAlpha(position < count and 1 or 0.3)
+		if not position then
+			self:HideArrows()
+			return
 		end
+		self.up:SetEnabled(position > 1)
+		self.down:SetEnabled(position < count)
+		UI.FadeIn(self.up, position > 1 and 1 or 0.3)
+		UI.FadeIn(self.down, position < count and 1 or 0.3)
+	end
+	function row:HideArrows()
+		UI.FadeOut(self.up)
+		UI.FadeOut(self.down)
 	end
 	row:HookScript("OnEnter", function(self)
 		self:ShowArrows()
 	end)
 	row:HookScript("OnLeave", function(self)
 		if not self:IsMouseOver() then
-			self.up:Hide()
-			self.down:Hide()
+			self:HideArrows()
 		end
 	end)
 
@@ -1425,7 +1429,7 @@ local function CreateTracker()
 	for _, key in ipairs({ "loud", "quiet" }) do
 		local label = tracker.scroll.content:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
 		UI.StyleSectionTitle(label, key == "loud" and REMINDER_COLOUR or TODO_COLOUR)
-		label.band = UI.CreateSectionBand(tracker.scroll.content)
+		label.band = UI.CreateSectionBand(tracker.scroll.content, tracker)
 		label.band:SetPoint("LEFT", label, "LEFT", -6, 0)
 		label.band:SetPoint("RIGHT", tracker.scroll.content, "RIGHT")
 		label.band:Hide()

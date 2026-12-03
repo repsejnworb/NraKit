@@ -1061,7 +1061,7 @@ function CREATE.section()
 	row:SetHeight(SECTION_HEIGHT)
 	-- A dark band fading to the right behind its title: readable on any ground, with or without
 	-- the list's background.
-	row.band = UI.CreateSectionBand(row)
+	row.band = UI.CreateSectionBand(row, frame)
 	row.band:SetPoint("BOTTOMLEFT")
 	row.band:SetPoint("RIGHT")
 	row.text = MakeText(row, "GameFontNormalSmall")
@@ -2626,6 +2626,7 @@ table.insert(module.options, {
 for _, option in ipairs(ns.ListOptions("questTrackerList", {
 	noun = "tracker",
 	header = "On Screen",
+	sections = true,
 	defaults = { BackgroundSplit = true, HeaderBackground = 0.9, ItemsBackground = 0, HoverBackground = 0.6, Height = 420,
 		AutoHeight = true },
 	after = {

@@ -31,7 +31,9 @@ return {
 			end
 			local goals = Suffixes(ns.modules.farmGoals, "farmGoalsList")
 			-- (the Reminders list has a Width; Farm Goals has a width per view)
+			-- (and Section title backgrounds: the Reminders list has sections, Farm Goals none)
 			local list = Suffixes(ns.modules.reminders, "remindersList"):gsub("Tags=Show tags, ", ""):gsub("Width=Width, ", "")
+				:gsub("SectionBands=Section title backgrounds, ", "")
 			t.equal(goals, list, "the same")
 			t.ok(goals:find("Grow=Grow", 1, true) and goals:find("HideHeader=Hide the header", 1, true), goals)
 		end)
@@ -694,6 +696,33 @@ return {
 			end
 			t.ok(math.abs(tracker:GetAlpha() - overall) < 0.001, "after the fight: as usual")
 			ns:SetSetting("farmGoalsListInCombat", "show")
+			t.noErrors()
+		end)
+
+		-- Section title backgrounds: the Reminders list's bands only while the mouse is on it (its
+		-- quiet look), unless set to always.
+		t.test("Section title backgrounds: with the mouse, or always", function()
+			local list = NraKitRemindersTracker
+			list:Show()
+			ns.reminders.RefreshTracker()
+			t.equal(ns:GetValue("remindersListSectionBands"), "hover", "the Reminders list: with the mouse by default")
+			local band = rawget(list, "sections").quiet.band
+			rawset(list, "presence", 0)
+			rawset(list, "nearAt", nil)
+			list:ApplyBackgrounds()
+			t.equal(band:GetAlpha(), 0, "at rest: no band, just the title")
+			rawset(list, "IsMouseOver", function()
+				return true
+			end)
+			list.scripts.OnUpdate(list, 0.5)
+			t.equal(band:GetAlpha(), 1, "the mouse on it: the band")
+			rawset(list, "IsMouseOver", nil)
+			ns:SetSetting("remindersListSectionBands", "always")
+			rawset(list, "presence", 0)
+			list:ApplyBackgrounds()
+			t.equal(band:GetAlpha(), 1, "always: there at rest too")
+			ns:SetSetting("remindersListSectionBands", "hover")
+			t.equal(ns.modules.farmGoals.options[1] and ns:GetValue("farmGoalsListSectionBands"), nil, "Farm Goals (no sections): no such setting")
 			t.noErrors()
 		end)
 	end,
