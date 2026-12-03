@@ -20,7 +20,7 @@ Grouped as in the NraKit window.
   - [Cooldown Manager Fade](#cooldown-manager-fade): cooldown bars fade out after combat
   - [Damage Meter Look](#damage-meter-look): a clean, flat damage meter
   - [Hide Micro Menu Notifications](#hide-micro-menu-notifications): no more "new" dots on the menu buttons
-  - [Radial Menus](#radial-menus) *(beta)*: hold a key, flick to a spell, item or mount, let go
+  - [Radial Menus](#radial-menus): hold a key, flick to a spell, item or mount, let go
 - **Classes**
   - [Warrior](#warrior)
     - Proc alerts for Overpower, Revenge, Victory Rush and Execute
@@ -29,7 +29,7 @@ Grouped as in the NraKit window.
   - [Best Quest Reward](#best-quest-reward): marks the reward that sells for the most
   - [Quest Level](#quest-level): quest levels in front of their titles
   - [Quests to Turn In](#quests-to-turn-in): finished quests by where you hand them in
-  - [Quest Tracker](#quest-tracker) *(beta)*: NraKit's own tracker for quests, recipes and achievements
+  - [Quest Tracker](#quest-tracker): NraKit's own tracker for quests, recipes and achievements
 - **Bags & Items**
   - [Bag Tithe](#bag-tithe): your least valuable slots, to sell or delete
   - [Potential Upgrades](#potential-upgrades): arrows on gear that beats what you wear
@@ -72,7 +72,7 @@ Grouped as in the NraKit window.
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - [Unit Scanner](#unit-scanner): an alert when a mob or player from your list shows up
-  - [Notifications](#notifications) *(beta)*
+  - [Notifications](#notifications)
     - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
     - Alerts for values: bags nearly full, health and mana back, low durability
     - Buffs running out, landing, being attacked, loot, quests and cooldowns
@@ -216,9 +216,6 @@ A **clean, flat look** for the game's own damage meter.
 
 #### Radial Menus
 
-*Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
-are welcome (`/nra debug rings`, then `/nra debug copy`, shows what it did).*
-
 **Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the
 mouse toward a slot and **let go** to use it. Works in combat.
 
@@ -318,9 +315,6 @@ Fleet, ...").
 <img width="301" height="101" alt="questTurninReminderToast" src=".github/screenshots/questTurninReminderToast.png" />
 
 #### Quest Tracker
-
-*Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
-are welcome (`/nra debug tracker`, then `/nra debug copy`, shows what it did).*
 
 NraKit's **own tracker**, in place of the game's (which it hides; a setting): your quests, profession
 recipes and achievements in one list, like the Goals and Reminders lists.
@@ -832,9 +826,6 @@ Alerts you when a **mob or player from your list** shows up.
 [Back to the overview](#features-at-a-glance)
 
 #### Notifications
-
-*Beta: it works, and it's still being tested and polished, so things may change. Problems or ideas
-are welcome (`/nra debug notify`, then `/nra debug copy`, shows what it did).*
 
 Alerts you when **something happens** that you asked about: an NPC speaks, your bags are nearly full,
 your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.

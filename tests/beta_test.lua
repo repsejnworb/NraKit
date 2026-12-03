@@ -4,6 +4,8 @@
 return {
 	enable = {},
 	run = function(t, ns, wow)
+		-- No feature is in beta right now: mark one for these tests.
+		ns.modules.notify.stage = "beta"
 		local function Badges()
 			return wow.findAll(function(frame)
 				local text = rawget(frame, "text")
@@ -11,7 +13,7 @@ return {
 			end)
 		end
 
-		t.test("Notifications is in beta", function()
+		t.test("a feature marked beta is in beta", function()
 			t.ok(ns:IsBeta("notify"), "marked")
 			t.ok(not ns:IsBeta("sellList"), "others aren't")
 		end)

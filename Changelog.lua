@@ -24,6 +24,9 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
+	{ version = "Unreleased", entries = {
+		{ "improved", title = "Out of Beta", "**Notifications**, **Radial Menus** and the **Quest Tracker** are out of beta: tested and here to stay." },
+	} },
 	{ version = "0.41.0", date = "2026-12-03", entries = {
 		{ "new", title = "Quest Tracker", module = "questTracker", beta = true,
 			"NraKit's **own quest tracker**, in place of the game's: **every quest in your log** (no 25-quest limit), recipes and achievements in one tidy list.",

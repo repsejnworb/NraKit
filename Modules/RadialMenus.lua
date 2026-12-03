@@ -28,7 +28,6 @@ local module = {
 	name = "Radial Menus",
 	description = "Your own rings of spells, items, mounts, toys and macros: hold a ring's key, flick the mouse toward one and let go to use it. Works in combat. Comes with Target Markers, Trade Skills and Quest Items rings; /nra rings to make your own.",
 	default = false,
-	stage = "beta",
 	debugName = "rings",
 	-- The same settings, in the same words, as a ring's own in the ring editor (each ring can
 	-- have its own; these are what Default means there).

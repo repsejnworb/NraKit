@@ -14,7 +14,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Cooldown Manager Fade**: cooldown bars fade out after combat
   - **Damage Meter Look**: a clean, flat damage meter
   - **Hide Micro Menu Notifications**: no more "new" dots on the menu buttons
-  - **Radial Menus** *(beta)*: hold a key, flick to a spell, item or mount, let go
+  - **Radial Menus**: hold a key, flick to a spell, item or mount, let go
 - **Classes**
   - **Warrior**
     - Proc alerts for Overpower, Revenge, Victory Rush and Execute
@@ -23,7 +23,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
   - **Best Quest Reward**: marks the reward that sells for the most
   - **Quest Level**: quest levels in front of their titles
   - **Quests to Turn In**: finished quests by where you hand them in
-  - **Quest Tracker** *(beta)*: NraKit's own tracker for quests, recipes and achievements
+  - **Quest Tracker**: NraKit's own tracker for quests, recipes and achievements
 - **Bags & Items**
   - **Bag Tithe**: your least valuable slots, to sell or delete
   - **Potential Upgrades**: arrows on gear that beats what you wear
@@ -66,7 +66,7 @@ Grouped as in the NraKit window. Full details for every feature are on [GitHub](
     - Rate per hour, time left and what it's worth
     - A fanfare when one's done, and a history
   - **Unit Scanner**: an alert when a mob or player from your list shows up
-  - **Notifications** *(beta)*
+  - **Notifications**
     - Alerts for chat: an NPC speaking, words in Trade, any whisper while AFK
     - Alerts for values: bags nearly full, health and mana back, low durability
     - Buffs running out, landing, being attacked, loot, quests and cooldowns
@@ -152,7 +152,7 @@ A **clean, flat look** for the game's own damage meter.
 - Hides the blue notification dot on the **Shop** button that never goes away.
 - Makes the **Legacy** button's dot show only when you have **unspent Legacy points**, not for every new challenge.
 
-### Radial Menus *(beta)*
+### Radial Menus
 **Rings** of your spells, items, mounts, toys and macros, like OPie's: **hold a ring's key**, flick the mouse toward a slot and **let go** to use it. Works in combat.
 - Let go without moving to use the ring's **tap slot**, or keep the ring open after a tap and **click** a slot. Set it for all rings, or **per ring** (with where it opens, number keys and its size).
 - **Tooltips**, **red out of range** and blue short of mana, and **number keys** 1 to 0 for the slots while a ring is open.
@@ -190,7 +190,7 @@ Running around with finished quests you forgot about? **/nra done** (or a key un
 ![questsDoneList](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/questsDoneList.png)
 ![questTurninReminderToast](https://raw.githubusercontent.com/repsejnworb/NraKit/main/.github/screenshots/questTurninReminderToast.png)
 
-### Quest Tracker *(beta)*
+### Quest Tracker
 NraKit's **own tracker**, in place of the game's (which it hides): **every quest in your log** (no 25-quest limit; hide one, show it again), profession recipes and achievements in one list.
 - **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds). Now **stays steady**: quests you're busy with keep their place (the one that progressed flashes); one you come back to goes on top.
 - **Each section scrolls on its own**: right-click its title to show all of it, up to a few rows, or fill the rest. Now and your hand-ins stay in view while you scroll through Quests.
@@ -413,7 +413,6 @@ Get alerted when a **mob or player from your own list** shows up.
 - With **Player Notes**, it also alerts you when a player you've labelled **Kill on sight** shows up (optional, on by default).
 
 ### Notifications
-*Beta: it works, and it's still being tested and polished, so things may change.*
 Get alerted when **something happens** that you asked about: an NPC speaks, your bags are nearly full, your health and mana are back, Well Fed runs out, you land, something attacks you while you're AFK.
 - **Chat Message:** who it's from, what it contains, both or neither ("any whisper"), in the chat you pick, the game's own System lines too (ready-made: Auction Sold, Outbid, Friend Online).
 - **Value:** health, mana, free bag slots, durability, gold, an item count, level, XP, rested XP, a reputation or a profession is **at least** or **at most** an amount. Up to three lines at once: health **and** mana full is "rested up".

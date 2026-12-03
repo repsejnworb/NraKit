@@ -30,7 +30,6 @@ local module = {
 	name = "Quest Tracker",
 	description = "NraKit's own tracker for your quests, profession recipes and achievements, in place of the game's: what you're doing now on top, compact lines that show the rest on hover, scrolling, quest item buttons, and the settings of NraKit's other lists.",
 	default = false,
-	stage = "beta",
 	debugName = "tracker",
 	options = {
 		{
