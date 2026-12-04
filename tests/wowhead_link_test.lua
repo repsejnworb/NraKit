@@ -48,6 +48,41 @@ return {
 			end
 		end)
 
+		t.test("Ctrl+C over Questie's icons on the map: the quest (a note of its own: the NPC or object)", function()
+			local function Box()
+				for _, frame in ipairs(wow.frames) do
+					if rawget(frame, "url") then
+						return frame
+					end
+				end
+			end
+			local function Copied(data, name)
+				local icon = CreateFrame("Button", name or ("QuestieFrame" .. (#wow.frames + 1)), UIParent)
+				local texture = CreateFrame("Frame", nil, icon)
+				icon.data = data
+				GetMouseFoci = function()
+					return { texture }
+				end
+				if Box() then
+					Box().url = "none"
+				end
+				NraKit_CopyWowheadLink()
+				GetMouseFoci = function()
+					return {}
+				end
+				return Box().url, Box().title:GetText()
+			end
+			t.ok(Copied({ Id = 783, Type = "available" }):find("/quest=783$"), "a quest giver: the quest")
+			t.ok(Copied({ Id = 783, Type = "monster" }):find("/quest=783$"), "an objective: its quest")
+			local url, title = Copied({ Id = 448, Type = "manual", spawnType = "monster", Name = "Hogger" })
+			t.ok(url:find("/npc=448$"), "Questie's own note on an NPC: the NPC")
+			t.ok(title:find("Hogger", 1, true), "named: " .. tostring(title))
+			t.ok(Copied({ Id = -1617, Type = "manual", spawnType = "object", Name = "Silverleaf" }):find("/object=1617$"),
+				"on an object: the object")
+			t.equal(Copied({ Id = 5, Type = "available" }, "SomeOtherFrame"), "none", "another addon's frame with data: nothing")
+			t.noErrors()
+		end)
+
 		-- Ctrl+C over the Unit Scanner's target button: the NPC it found.
 		t.test("Ctrl+C over the Unit Scanner's button: the NPC's page", function()
 			NraKitDB.unitScanTargets = { { name = "Hogger", npcID = 448 } }

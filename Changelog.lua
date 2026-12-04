@@ -24,6 +24,9 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
+	{ version = "Unreleased", entries = {
+		{ "improved", title = "Copy Wowhead Link", "Works over **Questie's icons** on the world map and minimap: Ctrl+C gives the quest (a quest giver, a turn-in, an objective), or the NPC or object for a note of Questie's own." },
+	} },
 	{ version = "0.43.0", date = "2026-12-04", entries = {
 		{ "new", title = "Profiles", "Sets of NraKit's settings, like other addons' profiles: **different settings on an alt** without changing your main's. What you have now is the **Default** profile, which every character uses until you pick another.",
 			points = {

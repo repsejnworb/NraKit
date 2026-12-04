@@ -15,7 +15,7 @@ local module = {
 	key = "wowheadLink",
 	section = "Tools",
 	name = "Copy Wowhead Link",
-	description = "Hover an item, spell, NPC, quest, achievement or currency and press Ctrl+C to copy a Wowhead (Forever) link to it. Change the key under Key Bindings > NraKit.",
+	description = "Hover an item, spell, NPC, quest, achievement or currency (also Questie's icons on the map) and press Ctrl+C to copy a Wowhead (Forever) link to it. Change the key under Key Bindings > NraKit.",
 	default = false,
 }
 
@@ -38,7 +38,7 @@ local PAGES = {
 	[TYPE.Currency] = "currency",
 }
 local LABELS = { item = "Item", spell = "Spell", npc = "NPC", quest = "Quest", achievement = "Achievement", currency = "Currency",
-	faction = "Faction", skill = "Skill" }
+	faction = "Faction", skill = "Skill", object = "Object" }
 
 local shown = {} -- tooltip -> { page, id } for what it shows now
 
@@ -85,7 +85,25 @@ end
 -- Frames that carry an ID without a data tooltip: NraKit's own (frame.wowheadPage, "quest",
 -- "spell", "achievement", "npc", "faction"..., frame.wowheadID and maybe frame.wowheadName for the
 -- box's title: the Quest Tracker's rows, Farm Goals, Sous Chef's recipes...), quest log entries
--- (questID), achievement frame rows (AchievementTemplateMixin, id) and objective tracker blocks.
+-- (questID), achievement frame rows (AchievementTemplateMixin, id), objective tracker blocks and
+-- Questie's map icons.
+
+-- Questie's icons on the world map and minimap (QuestieFrame<n>): frame.data.Id is the quest's
+-- (a quest giver, a turn-in, an objective), or for a note of its own (an NPC or object to find,
+-- Type "manual") the NPC's or object's (negative for some objects).
+local function FromQuestie(frame)
+	local data = rawget(frame, "data")
+	if type(data) ~= "table" or type(data.Id) ~= "number" or type(data.Type) ~= "string"
+		or not (frame:GetName() or ""):find("^QuestieFrame%d") then
+		return nil
+	end
+	if data.Type ~= "manual" then
+		return data.Id > 0 and "quest" or nil, data.Id
+	end
+	local page = data.spawnType == "monster" and "npc" or data.spawnType == "object" and "object" or nil
+	return page, math.abs(data.Id), type(data.Name) == "string" and data.Name or nil
+end
+
 local function FromFrame(frame)
 	for _ = 1, 4 do
 		if not frame then
@@ -96,6 +114,10 @@ local function FromFrame(frame)
 		end
 		if type(frame.questID) == "number" and frame.questID > 0 then
 			return "quest", frame.questID
+		end
+		local page, id, name = FromQuestie(frame)
+		if page and id > 0 then
+			return page, id, name
 		end
 		local tracker = frame.parentModule
 		if tracker and type(frame.id) == "number" and frame.id > 0 then

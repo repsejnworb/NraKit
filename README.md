@@ -1020,6 +1020,8 @@ and the box closes.
 - Works in bags, chat links, the quest log, achievements and the objective tracker, and in NraKit's own
   lists: the Quest Tracker, Farm Goals (items, currencies, reputations, professions), the Wishlist, Sell
   List, Inventory, Lookup, Sous Chef's recipes and the Unit Scanner's button.
+- With **Questie**: over its icons on the world map and minimap, the quest (a quest giver, a turn-in,
+  an objective), or the NPC or object for a note of Questie's own.
 - Ctrl+C is bound on first use if it's free; change it under Key Bindings → NraKit.
 
 <img width="483" height="133" alt="wowheadlink" src=".github/screenshots/wowheadlink.png" />
