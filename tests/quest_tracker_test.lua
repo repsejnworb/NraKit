@@ -1401,6 +1401,41 @@ return {
 			t.equal(Row(2) and select(2, Row(2)).timerEnds, nil, "no longer timed")
 		end)
 
+		t.test("a timed quest stays in Now while its time runs (untracked too), then goes back", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			watched = { 1, 2, 3 }
+			wow.advance(31 * 60)
+			Update()
+			tracker.frame.presence = 0
+			t.ok(not Titles():find("^Now"), "nothing in Now: " .. Titles())
+			local accepted = GetTime()
+			local timed = { [3] = true, [4] = true }
+			C_QuestLog.GetTimeAllowed = function(questID)
+				if timed[questID] then
+					return 45 * 60, GetTime() - accepted
+				end
+			end
+			Update()
+			t.ok(Titles():find("^Now,3,4,"), "timed: in Now, the untracked one too: " .. Titles())
+			local _, entry = Row(3)
+			t.equal(entry.held, "timer", "for its time")
+			local root = wow.newMenu()
+			tracker.QuestMenu(root, entry)
+			t.ok(not wow.menuEntry(root.entries, "Remove from Now"), "no Remove from Now while it holds")
+			wow.advance(30 * 60)
+			Update()
+			t.ok(Titles():find("^Now,3,4,"), "30 minutes on: still in Now: " .. Titles())
+			ns:SetSetting("questTrackerTimedNow", false)
+			Update()
+			t.ok(not Titles():find("^Now") and not Row(4), "the setting off: back where they were: " .. Titles())
+			ns:SetSetting("questTrackerTimedNow", true)
+			wow.advance(16 * 60)
+			Update()
+			t.ok(not Titles():find("^Now") and not Row(4), "time up: back where they were: " .. Titles())
+			C_QuestLog.GetTimeAllowed = nil
+			Update()
+		end)
+
 		t.test("your waypoint in Now while it is (untracked or finished too); back where it was after", function()
 			ns:SetSetting("questTrackerShow", "tracked")
 			watched = { 1, 2, 3 }
@@ -1416,7 +1451,7 @@ return {
 			Waypoint(4)
 			t.ok(Titles():find("^Now,4,"), "your waypoint: in Now, untracked too: " .. Titles())
 			local _, entry = Row(4)
-			t.ok(entry.waypoint, "in Now for being your waypoint")
+			t.equal(entry.held, "waypoint", "in Now for being your waypoint")
 			local root = wow.newMenu()
 			tracker.QuestMenu(root, entry)
 			t.ok(wow.menuEntry(root.entries, "Add to Now") and not wow.menuEntry(root.entries, "Remove from Now"),
@@ -1454,7 +1489,7 @@ return {
 			superTracked = 1
 			Update()
 			local _, entry = Row(1)
-			t.ok(Titles():find("^Now,1,") and not entry.waypoint, "your waypoint as well: in Now for its progress")
+			t.ok(Titles():find("^Now,1,") and not entry.held, "your waypoint as well: in Now for its progress")
 			local root = wow.newMenu()
 			tracker.QuestMenu(root, entry)
 			t.ok(wow.menuEntry(root.entries, "Remove from Now"), "so Remove from Now")
