@@ -24,7 +24,7 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
-	{ version = "Unreleased", entries = {
+	{ version = "0.43.0", date = "2026-12-04", entries = {
 		{ "new", title = "Profiles", "Sets of NraKit's settings, like other addons' profiles: **different settings on an alt** without changing your main's. What you have now is the **Default** profile, which every character uses until you pick another.",
 			points = {
 				"A profile holds every feature's **on/off switch**, its **settings** and **where things are on screen**. Your goals, reminders, notes and lists stay as they are.",
