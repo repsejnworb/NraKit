@@ -359,6 +359,9 @@ point at it (right).*
   the mouse is over the list.
 - **Add to Now** (right-click a quest): one you're about to do goes on top of Now with a pin, and stays
   until you hand it in or take it out. **Remove from Now** takes any quest out until it progresses again.
+- **Your waypoint in Now**: the quest you make your waypoint (its round icon, in the tracker or on the
+  map) shows under Now while it is, even one you don't track or hid. When you change your waypoint it
+  goes back where it was, unless you made progress on it (then it stays like any quest you're doing).
 - **Your order of sections** (by default Now, Ready to Hand In, This Zone, Done, Quests...): drag them
   into place in the settings (or use their arrows; Reset
   Order puts them back), or right-click a section's title for Move Up / Move Down.

@@ -201,7 +201,7 @@ NraKit's **own tracker**, in place of the game's (which it hides): **every quest
 
 *Everything showing, and focused on Now and your hand-ins (the rest tucked away until you point at it).*
 
-- **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds). Now **stays steady**: quests you're busy with keep their place (the one that progressed flashes); one you come back to goes on top. Right-click a quest to **Add to Now** (it stays, pinned, until you hand it in) or **Remove from Now**.
+- **What you're doing now on top**, then **this zone's quests** with the ones ready to hand in here, other finished quests (each says where it's handed in), then the rest (each part folds). Now **stays steady**: quests you're busy with keep their place (the one that progressed flashes); one you come back to goes on top. Right-click a quest to **Add to Now** (it stays, pinned, until you hand it in) or **Remove from Now**. **Your waypoint** shows under Now while it is.
 - **Each section scrolls on its own**: right-click its title to show all of it, up to a few rows, or fill the rest. Now and your hand-ins stay in view while you scroll through Quests.
 - **Number the Route**: this zone's quests numbered in the order to do them (nearest next, hand-ins on the way), in their round icon. The numbers stay put as you move; they change when your quests do.
 - **Quests grouped by zone**, with how many and their levels, the most first: your next trip at a glance.

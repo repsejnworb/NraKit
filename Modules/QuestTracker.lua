@@ -76,6 +76,12 @@ local module = {
 			end,
 		},
 		{
+			key = "questTrackerWaypointNow",
+			name = "Your waypoint in Now",
+			description = "The quest you made your waypoint (its round icon, here or on the map) shows under Now while it is, even one you don't track or hid. When it stops being your waypoint it goes back where it was, unless you've made progress on it.",
+			default = true,
+		},
+		{
 			key = "questTrackerFinished",
 			type = "choice",
 			name = "Finished quests",
@@ -365,6 +371,7 @@ local NEAR = { now = true, zone = true, ready = true }
 local routeNumbers = {} -- [questID] = its number on the route through this zone (Number the Route)
 local questZones = {} -- [questID] = its zone's name (Group Quests by zone)
 local lastNow -- Now as it was shown: kept while the mouse is over the list (nothing moves as you aim)
+local waypointNow -- the waypoint quest, when it's in Now only for that (Your waypoint in Now)
 local flashAt = {} -- [questID] = when it progressed: its row flashes (it may keep its place)
 local FLASH = 1.2
 local flashDone = {} -- [questID] = true: it was just finished (a green flash)
@@ -435,7 +442,7 @@ local function AddRows(entries, key, quests, inZone, here, places)
 			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and turnIn
 				or Summary(questID, objectives), handInAt = handInAt,
 			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden,
-			section = key,
+			section = key, waypoint = key == "now" and questID == waypointNow or nil,
 			number = not hidden and routeNumbers[questID] or nil })
 		local place = places and places[questID]
 		if place and not finished then
@@ -713,12 +720,34 @@ local function SectionLists()
 	else
 		-- Finished quests (nearest first), apart unless they stay where they are.
 		local frozen = frame ~= nil and (frame.presence or 0) > 0
-		local doing, finished, rest = progress.Tiers(watched, {
+		-- Your waypoint: shown (in Now) while it is, even untracked or hidden.
+		local waypoint = ns:GetOption("questTrackerWaypointNow") and type(C_SuperTrack) == "table"
+			and C_SuperTrack.GetSuperTrackedQuestID() or 0
+		if frozen and lastNow then
+			waypoint = waypointNow or 0 -- (Now as it was shown)
+		end
+		local listed = false
+		for _, questID in ipairs(watched) do
+			listed = listed or questID == waypoint
+		end
+		if waypoint ~= 0 and not listed and C_QuestLog.GetLogIndexForQuestID(waypoint) then
+			table.insert(watched, waypoint) -- (a list of its own: tracker.Quests makes a new one)
+			for index = #hidden, 1, -1 do
+				if hidden[index] == waypoint then
+					table.remove(hidden, index)
+				end
+			end
+		end
+		local doing, finished, rest, _, byWaypoint = progress.Tiers(watched, {
 			minutes = ns:GetValue("questTrackerRecentMinutes") or 10,
 			keep = (ns:GetValue("questTrackerKeepPlaces") or 2) * 60,
 			finished = mode == "where" and "none" or "always",
 			now = frozen and lastNow or nil,
+			waypoint = waypoint ~= 0 and waypoint or nil,
 		})
+		if not (frozen and lastNow) then
+			waypointNow = byWaypoint
+		end
 		lastNow = doing
 		-- By Zone: the ones handed in here (or under this zone in the quest log) are ready to hand
 		-- in; the others are Done.
@@ -847,7 +876,7 @@ function tracker.QuestMenu(root, entry)
 	end)
 	-- Now: add one you're about to do (it stays until you take it out or hand it in), or take
 	-- one out (back when it progresses again).
-	if progress.IsPinned(questID) or entry.section == "now" then
+	if progress.IsPinned(questID) or (entry.section == "now" and not entry.waypoint) then
 		root:CreateButton("Remove from Now", function()
 			progress.RemoveFromNow(questID)
 			lastNow = nil
@@ -929,6 +958,9 @@ local function OnQuestEnter(row)
 	end
 	if entry.place then
 		GameTooltip:AddLine(("In %s"):format(entry.place), 0.6, 0.6, 0.6)
+	end
+	if entry.waypoint then
+		GameTooltip:AddLine("In Now while it's your waypoint (right-click: Add to Now to keep it there)", 0.6, 0.6, 0.6, true)
 	end
 	GameTooltip_AddInstructionLine(GameTooltip, "Click: show on the map.  Shift-click: link.")
 	GameTooltip_AddInstructionLine(GameTooltip, "Right-click: more.  Its round icon: make it your waypoint.")

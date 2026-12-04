@@ -322,6 +322,9 @@ return {
 			local row = Row(2)
 			row.poi.scripts.OnClick(row.poi)
 			t.equal(superTracked, 2, "your waypoint")
+			Update()
+			t.ok(Titles():find("^Now,2,"), "in Now while it is: " .. Titles())
+			row = Row(2)
 			row.poi.scripts.OnClick(row.poi)
 			t.equal(superTracked, 0, "again: cleared")
 			local root = wow.newMenu()
@@ -1363,6 +1366,73 @@ return {
 			wow.menuEntry(root.entries, "Remove from Now").onClick()
 			_, entry = Row(quest.id)
 			t.ok(entry.section ~= "now", "out of Now again")
+		end)
+
+		t.test("your waypoint in Now while it is (untracked or finished too); back where it was after", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			watched = { 1, 2, 3 }
+			wow.advance(31 * 60)
+			Update()
+			tracker.frame.presence = 0
+			local function Waypoint(questID)
+				superTracked = questID
+				wow.fire("SUPER_TRACKING_CHANGED")
+				Update()
+			end
+			t.equal(Row(4), nil, "4: not tracked, not shown")
+			Waypoint(4)
+			t.ok(Titles():find("^Now,4,"), "your waypoint: in Now, untracked too: " .. Titles())
+			local _, entry = Row(4)
+			t.ok(entry.waypoint, "in Now for being your waypoint")
+			local root = wow.newMenu()
+			tracker.QuestMenu(root, entry)
+			t.ok(wow.menuEntry(root.entries, "Add to Now") and not wow.menuEntry(root.entries, "Remove from Now"),
+				"its menu: Add to Now (to keep it there)")
+			Waypoint(0)
+			t.equal(Row(4), nil, "no longer your waypoint: gone again")
+			finished[3] = true -- (finished a while ago)
+			Update()
+			wow.advance(31 * 60)
+			Update()
+			t.ok(not Titles():find("^Now"), "finished, out of Now: " .. Titles())
+			Waypoint(3)
+			t.ok(Titles():find("^Now,3,"), "a finished one too: " .. Titles())
+			Waypoint(0)
+			t.ok(not Titles():find("^Now"), "back where it was: " .. Titles())
+			finished[3] = nil
+			Update()
+			wow.advance(31 * 60)
+			Update()
+			ns:SetSetting("questTrackerWaypointNow", false)
+			Waypoint(4)
+			t.equal(Row(4), nil, "the setting off: not in Now")
+			ns:SetSetting("questTrackerWaypointNow", true)
+			Waypoint(0)
+		end)
+
+		t.test("a quest in Now for its progress: being your waypoint for a while doesn't restart its time there", function()
+			local saved = objectives[1][1][1]
+			wow.advance(5)
+			objectives[1][1][1] = saved + 1
+			Update()
+			Update()
+			t.ok(Titles():find("^Now,1,"), "progressed: in Now: " .. Titles())
+			wow.advance(5 * 60)
+			superTracked = 1
+			Update()
+			local _, entry = Row(1)
+			t.ok(Titles():find("^Now,1,") and not entry.waypoint, "your waypoint as well: in Now for its progress")
+			local root = wow.newMenu()
+			tracker.QuestMenu(root, entry)
+			t.ok(wow.menuEntry(root.entries, "Remove from Now"), "so Remove from Now")
+			wow.advance(3 * 60)
+			superTracked = 0
+			Update()
+			t.ok(Titles():find("^Now,1,"), "no longer your waypoint: still in Now (8 minutes in)")
+			wow.advance(3 * 60)
+			Update()
+			t.ok(not Titles():find("^Now"), "out at its 10 minutes, as if never your waypoint: " .. Titles())
+			objectives[1][1][1] = saved
 		end)
 
 		t.test("turned off: gone, and the game's tracker back", function()

@@ -198,7 +198,9 @@ end
 -- `quests` in tiers: doing (now), here (finished, handed in here, nearest first), rest,
 -- elsewhere (finished, handed in elsewhere), with opts = { minutes, keep (seconds: Mark), finished
 -- ("here", "always": all finished ones in here, "none": left in the rest), now (a list: Now
--- as it was, kept while the mouse is over the tracker) }.
+-- as it was, kept while the mouse is over the tracker), waypoint (a questID: in Now while it's
+-- your waypoint, after the ones you added) }. Fifth: the waypoint quest, when it's in Now only
+-- for that.
 function progress.Tiers(quests, opts)
 	local list, position, distance = {}, {}, {}
 	for index, questID in ipairs(quests) do
@@ -219,15 +221,22 @@ function progress.Tiers(quests, opts)
 	end
 	keep = opts.keep or keep
 	-- Added to Now first (in the order you added them; not while Now is kept as it was shown:
-	-- that list has them already), then the ones you're doing.
-	local now = opts.now
+	-- that list has them already), then your waypoint, then the ones you're doing.
+	local now, byWaypoint = opts.now, nil
 	if not now then
 		now = {}
 		for _, questID in ipairs(Pins()) do
 			table.insert(now, questID)
 		end
+		local waypoint = opts.waypoint
+		if waypoint and position[waypoint] and not progress.IsPinned(waypoint) then
+			table.insert(now, waypoint)
+			byWaypoint = waypoint
+		end
 		for _, questID in ipairs(DoingNow(opts.minutes or 10)) do
-			if not progress.IsPinned(questID) then
+			if questID == byWaypoint then
+				byWaypoint = nil -- (doing it too: in Now either way)
+			elseif not progress.IsPinned(questID) then
 				table.insert(now, questID)
 			end
 		end
@@ -252,7 +261,7 @@ function progress.Tiers(quests, opts)
 		end
 	end
 	table.sort(here, ByDistance) -- the nearest turn-in first
-	return doing, here, rest, elsewhere
+	return doing, here, rest, elsewhere, byWaypoint
 end
 
 

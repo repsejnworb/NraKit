@@ -24,6 +24,16 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
+	{ version = "Unreleased", entries = {
+		{ "new", title = "Profiles", "Sets of NraKit's settings, like other addons' profiles: **different settings on an alt** without changing your main's. What you have now is the **Default** profile, which every character uses until you pick another.",
+			points = {
+				"A profile holds every feature's **on/off switch**, its **settings** and **where things are on screen**. Your goals, reminders, notes and lists stay as they are.",
+				"**Switching applies at once**, no reload. Each character remembers its own.",
+				"**New** makes a copy of the one in use. Copy another into yours, rename, delete or reset it to the defaults.",
+			},
+			tip = "Open the **Profiles** page in the NraKit window (under What's New), or type **/nra profile <name>**." },
+		{ "improved", title = "Quest Tracker", "**Your waypoint in Now**: the quest you make your waypoint (its round icon, here or on the map) shows under Now **while it is**, even one you don't track. Change your waypoint and it goes back where it was, unless you've made progress on it." },
+	} },
 	{ version = "0.42.0", date = "2026-12-03", entries = {
 		{ "improved", title = "Lists on Screen", "**In combat**: as usual, **faded** (to as little as you set, gone by default, back while the mouse is on it) or **hidden**, for each list (it was Hide in combat; on is Hidden). Faded or hidden, it **keeps its place**: lists attached to it no longer jump about as a fight starts and ends." },
 		{ "improved", title = "Quest Tracker", "**Folding in combat**: a section or zone below every quest item folds at once. One that would move an item button folds **when the fight ends** (its arrow turns now, and a chat line says so) instead of doing nothing." },
