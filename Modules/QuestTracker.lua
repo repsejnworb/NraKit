@@ -264,6 +264,28 @@ local function Summary(questID, objectives)
 	return total > 1 and ("%d/%d"):format(total - open, total) or ""
 end
 
+-- A timed quest's time left (the game's own timer is in its tracker, hidden): when it runs out,
+-- or nil.
+local function TimerEnds(questID)
+	local total, elapsed = nil, nil
+	if C_QuestLog.GetTimeAllowed then
+		total, elapsed = C_QuestLog.GetTimeAllowed(questID)
+	end
+	if type(total) == "number" and type(elapsed) == "number" and total > 0 and elapsed < total then
+		return GetTime() + total - elapsed
+	end
+end
+
+-- "12:34" (an hour or more: "1:02:03"), orange in its last 5 minutes, red in its last one.
+local function TimeLeft(ends)
+	local left = math.max(0, math.ceil(ends - GetTime()))
+	local text = left >= 3600 and ("%d:%02d:%02d"):format(math.floor(left / 3600), math.floor(left / 60) % 60, left % 60)
+		or ("%d:%02d"):format(math.floor(left / 60), left % 60)
+	local color = left < 60 and "ffff4444" or left < 300 and "ffff9933" or "ffffffff"
+	return ("|c%s%s|r"):format(color, text)
+end
+tracker.TimeLeft = TimeLeft
+
 -- The quest item a quest has (its button): { itemID, link, icon }.
 local function QuestItem(logIndex)
 	if not (logIndex and GetQuestLogSpecialItemInfo) then
@@ -432,7 +454,9 @@ local function AddRows(entries, key, quests, inZone, here, places)
 			or (EXPANDED.zone[mode] and (key == "zone" or (key == "quests" and inZone[questID] == true)))
 			or DB().expanded[questID] == true
 		local hidden = key == "hidden"
-		expanded = expanded and not hidden and (mode ~= "none" or DB().expanded[questID] == true)
+		-- (a timed quest's time takes its progress column: its objectives go on lines)
+		local timerEnds = not hidden and TimerEnds(questID) or nil
+		expanded = (expanded or timerEnds ~= nil) and not hidden and (mode ~= "none" or DB().expanded[questID] == true)
 		local turnIn, handInAt = "", nil
 		if finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) then
 			turnIn, handInAt = TurnIn(questID, here)
@@ -442,7 +466,7 @@ local function AddRows(entries, key, quests, inZone, here, places)
 			summary = finished and not (C_QuestLog.IsFailed and C_QuestLog.IsFailed(questID)) and turnIn
 				or Summary(questID, objectives), handInAt = handInAt,
 			distance = Distance(questID), near = near, expanded = expanded, logIndex = logIndex, hidden = hidden,
-			section = key, waypoint = key == "now" and questID == waypointNow or nil,
+			section = key, waypoint = key == "now" and questID == waypointNow or nil, timerEnds = timerEnds,
 			number = not hidden and routeNumbers[questID] or nil })
 		local place = places and places[questID]
 		if place and not finished then
@@ -950,6 +974,11 @@ local function OnQuestEnter(row)
 		GameTooltip:AddLine(entry.handInAt and ("Ready to hand in: %s"):format(entry.handInAt) or "Ready to hand in",
 			0.2, 0.86, 0.2)
 	end
+	if entry.timerEnds then
+		local left = math.max(0, math.ceil(entry.timerEnds - GetTime()))
+		GameTooltip:AddLine(("Timed: %s left"):format(SecondsToTime and SecondsToTime(left) or TimeLeft(entry.timerEnds)),
+			1, 0.6, 0.2)
+	end
 	if entry.distance then
 		GameTooltip:AddLine(("%d yards away"):format(entry.distance), 0.6, 0.6, 0.6)
 	end
@@ -1328,6 +1357,9 @@ local function Fill(row, entry)
 		-- fits beside it.
 		-- A finished quest's turn-in place is as wide as it is (up to TURN_IN_WIDTH; the arrow 10).
 		local progress = entry.expanded and not entry.finished and not entry.place and "" or entry.summary
+		if entry.timerEnds then
+			progress = TimeLeft(entry.timerEnds) -- (the time left comes first)
+		end
 		local progressWidth = progress ~= "" and PROGRESS_WIDTH or 0
 		local mode = ns:GetValue("questTrackerDistances") or "zone"
 		local distance = (mode == "all" or (mode == "zone" and entry.near)) and entry.distance
@@ -1336,7 +1368,7 @@ local function Fill(row, entry)
 		local itemSpace = entry.item and ITEM_WIDTH + 2 or 0
 		local contentWidth = frame.contentWidth or (ns:GetValue("questTrackerListWidth") or 260) - 6
 		local line = contentWidth - INDENT - itemSpace - 4 - RIGHT_PAD
-		if (entry.finished or entry.place) and progress ~= "" then
+		if (entry.finished or entry.place) and progress ~= "" and not entry.timerEnds then
 			-- Where it's handed in: as wide as it is, but the title comes first (the place is cut
 			-- short before the title is, down to TURN_IN_MIN).
 			local arrow = progress:find(TO, 1, true) and 10 or 0
@@ -1560,6 +1592,7 @@ local function CreateFrameOnce()
 		self.tick = self.tick + (elapsed or 0)
 		if self.tick >= 1 then
 			self.tick = 0
+			tracker.TimerStep()
 			tracker.Refresh()
 		end
 	end)
@@ -2426,6 +2459,16 @@ end
 -- the list redraws.
 local MAX_WATCHES = type(Constants) == "table" and type(Constants.QuestWatchConsts) == "table"
 	and Constants.QuestWatchConsts.MAX_QUEST_WATCHES or 25
+-- Timed quests' time left, every second (in combat too: only their text).
+function tracker.TimerStep()
+	for _, item in ipairs(rows) do
+		local ends = item.entry.kind == "quest" and item.entry.timerEnds
+		if ends then
+			item.row.progress:SetText(TimeLeft(ends))
+		end
+	end
+end
+
 -- Rows that just progressed: gold, fading back over FLASH (in combat too: only colours).
 function tracker.FlashStep()
 	local now = GetTime()

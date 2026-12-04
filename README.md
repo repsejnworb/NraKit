@@ -359,6 +359,8 @@ point at it (right).*
   the mouse is over the list.
 - **Add to Now** (right-click a quest): one you're about to do goes on top of Now with a pin, and stays
   until you hand it in or take it out. **Remove from Now** takes any quest out until it progresses again.
+- **Timed quests** show their **time left** in place of their progress (orange in the last 5 minutes,
+  red in the last one), with their objectives on lines under them.
 - **Your waypoint in Now**: the quest you make your waypoint (its round icon, in the tracker or on the
   map) shows under Now while it is, even one you don't track or hid. When you change your waypoint it
   goes back where it was, unless you made progress on it (then it stays like any quest you're doing).

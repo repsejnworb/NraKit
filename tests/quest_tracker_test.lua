@@ -1368,6 +1368,39 @@ return {
 			t.ok(entry.section ~= "now", "out of Now again")
 		end)
 
+		-- Regression: a timed quest (Forever: quest 212) showed no time: the game's timer is in its
+		-- tracker, which this one hides.
+		t.test("a timed quest: its time left in place of its progress, every second (orange, then red), objectives on lines", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			watched = { 1, 2, 3 }
+			local accepted = GetTime() - 300 -- (15 minutes, 5 gone)
+			C_QuestLog.GetTimeAllowed = function(questID)
+				if questID == 2 then
+					return 900, GetTime() - accepted
+				end
+			end
+			Update()
+			local row, entry = Row(2)
+			t.ok(entry.timerEnds, "timed")
+			t.ok(row.progress:GetText():find("10:00", 1, true), "10 minutes left: " .. row.progress:GetText())
+			t.ok(entry.expanded and Shown("0/5 Wolf Meat"), "its objectives on lines")
+			t.ok(not Row(1).progress:GetText():find(":", 1, true), "an untimed one: its progress")
+			local list = tracker.frame
+			wow.advance(6 * 60)
+			list.scripts.OnUpdate(list, 1)
+			row = Row(2)
+			t.ok(row.progress:GetText():find("ff9933", 1, true) and row.progress:GetText():find("4:00", 1, true),
+				"the last 5 minutes: orange: " .. row.progress:GetText())
+			wow.advance(3 * 60 + 30)
+			ns.questTracker.TimerStep()
+			t.ok(Row(2).progress:GetText():find("ff4444", 1, true) and Row(2).progress:GetText():find("0:30", 1, true),
+				"the last minute: red: " .. Row(2).progress:GetText())
+			t.equal(tracker.TimeLeft(GetTime() + 3725), "|cffffffff1:02:05|r", "an hour or more")
+			C_QuestLog.GetTimeAllowed = nil
+			Update()
+			t.equal(Row(2) and select(2, Row(2)).timerEnds, nil, "no longer timed")
+		end)
+
 		t.test("your waypoint in Now while it is (untracked or finished too); back where it was after", function()
 			ns:SetSetting("questTrackerShow", "tracked")
 			watched = { 1, 2, 3 }
