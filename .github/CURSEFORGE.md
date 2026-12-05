@@ -387,7 +387,7 @@ Just want to farm something? Set a goal and a small **movable tracker** shows th
 
 **Progress and finishing**
 - Progress bars are **marked at 25/50/75%**, optionally with a chime and a small message when you pass them.
-- A **fanfare** and a big message in the middle of the screen when a goal is done (shown again after the fight if you finished it in combat). The finished goal **glows in the tracker** until you hover it.
+- A **fanfare** and a big message in the middle of the screen when a goal is done (shown again after the fight if you finished it in combat). The finished goal **glows in the tracker** until you hover it, and shows its **target, reached** ("90g / 90g"): hover it for when, what you had then and what you have now.
 - Finished? **Click** it to clear it to the history (you can restore it), or right-click to **go again** (another run of the same amount) or set a new target.
 - Item goals count **what you loot**, so banking, mailing or selling never throws them off.
 - Optionally **start from what you already have**: bags, bank, mail and other characters (with a live preview).

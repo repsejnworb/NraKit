@@ -432,6 +432,31 @@ return {
 			ns.modules.farmGoals:OnEnabledChanged(true)
 			t.ok(goal.completed, "done: 40g + 70g")
 
+			-- Regression: a finished goal kept what you had at that moment ("110g / 100g") while you
+			-- had more by then: it shows its target, done; its tooltip, then and now.
+			_, text = ns.goals.GetProgress(goal)
+			t.equal(text, "100g / 100g", "done: its target, reached")
+			t.equal(goal.reached, "110g", "what you had then, kept")
+			wow.data.money = 640000
+			wow.fire("PLAYER_MONEY")
+			_, text = ns.goals.GetProgress(goal)
+			t.equal(text, "100g / 100g", "more gold: still its target")
+			local lines = {}
+			local saved = GameTooltip.AddDoubleLine
+			rawset(GameTooltip, "AddDoubleLine", function(_, left, right)
+				lines[left] = right
+			end)
+			for _, widget in ipairs(TrackedWidgets(wow)) do
+				if rawget(widget, "goal") == goal then
+					widget.scripts.OnEnter(widget)
+				end
+			end
+			rawset(GameTooltip, "AddDoubleLine", saved)
+			t.ok(lines.Reached and lines.Reached:find("(110g)", 1, true), "hover: reached, with what you had: " .. tostring(lines.Reached))
+			t.equal(lines["You have now"], "134g", "and what you have now (64g + the alt's 70g)")
+			wow.data.money = 400000
+			wow.fire("PLAYER_MONEY")
+
 			-- The form: a tick per character, with their gold and how fresh it is; the total.
 			ClearGoals(ns)
 			ns:OpenGoalsWindow("new")

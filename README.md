@@ -805,6 +805,8 @@ level or gain an amount).
 - The bars are marked at 25/50/75%, optionally with a chime and a small message there.
 - A fanfare and a big message in the middle of the screen when a goal is done (shown again after the
   fight if it happened in combat). The finished goal glows in the tracker until you hover it.
+- A finished goal shows its **target, reached** ("90g / 90g"); hover it for when, what you had then
+  and what you have now.
 - Click a finished goal to clear it to the history (Restore brings it back), or right-click it to
   **go again** (another run of the same amount) or set a new target.
 - Item goals count **what you loot**, so banking, mailing or selling never changes them. They can start

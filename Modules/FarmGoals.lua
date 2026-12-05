@@ -661,9 +661,53 @@ local function TagWowhead(frame, goal)
 	frame.wowheadName = frame.wowheadPage and goal.name or nil
 end
 
--- Fraction done (0..1), "1,512 / 4,000" and the amount still to go.
-local function GetProgress(goal)
-	return TYPES[goal.type].progress(goal)
+-- A finished goal's text: its target, reached ("90g / 90g", "+500 / 500", "Honored"), not what
+-- you had at that moment (that, and what you have now, are in its tooltip).
+local function DoneText(goal, live)
+	if goal.type == "level" then
+		return ("Level %d / %d"):format(goal.target, goal.target)
+	elseif goal.type == "rep" and goal.mode ~= "gain" then
+		return StandingLabel(goal.target)
+	end
+	local target = live:match(".* / (.+)$")
+	if not target then
+		return live
+	end
+	return (live:sub(1, 1) == "+" and "+" or "") .. target .. " / " .. target
+end
+
+-- Fraction done (0..1), "1,512 / 4,000" and the amount still to go (a finished goal: done, its
+-- target reached; raw: as it stands, finished or not).
+local function GetProgress(goal, raw)
+	local fraction, value, remaining = TYPES[goal.type].progress(goal)
+	if goal.completed and not raw then
+		return 1, DoneText(goal, value), 0
+	end
+	return fraction, value, remaining
+end
+
+-- What you have of a goal's thing now (a finished goal stops counting): "94g 20s", "Honored";
+-- nil for goals that count what you gain (XP, "+500").
+local function HaveNow(goal)
+	if goal.mode == "gain" or goal.type == "xp" then
+		return nil
+	elseif goal.type == "gold" then
+		if goal.characters then
+			local _, total = WalletParts(goal)
+			return FormatGold(total)
+		end
+		return FormatGold(GetMoney())
+	elseif goal.type == "item" then
+		local count = C_Item.GetItemCount and C_Item.GetItemCount(goal.itemID)
+		return type(count) == "number" and FormatNumber(count) or nil
+	elseif goal.type == "level" then
+		return "Level " .. UnitLevel("player")
+	elseif goal.type == "rep" then
+		local data = C_Reputation.GetFactionDataByID(goal.key)
+		return data and StandingLabel(data.reaction)
+	end
+	local current = TYPES[goal.type].read and TYPES[goal.type].read(goal)
+	return type(current) == "number" and FormatNumber(current) or nil
 end
 -- The parts of a goal's rate: gained ("+312 looted"), per hour ("820/h"), gold per hour
 -- (worth of the item goal's per hour, "38g/h"), time left ("3h 22m"); nil where there isn't one.
@@ -881,9 +925,10 @@ local function Evaluate(goal)
 	if goal.completed then
 		return
 	end
-	local fraction = GetProgress(goal)
+	local fraction, value = GetProgress(goal)
 	if fraction >= 1 then
 		goal.completed = time()
+		goal.reached = value:match("^(.-) / ") or value -- (what you had then: "91g 19s")
 		PlayGoalSound(goal, "complete")
 		ShowToast(goal)
 		if InCombatLockdown() then
@@ -1198,6 +1243,14 @@ local function ShowGoalTooltip(widget)
 	-- Label and value, like the rest of the tooltip: the gold per hour stands out.
 	if goal.completed then
 		GameTooltip:AddDoubleLine("Done in", FormatDuration(goal.active or 0), 1, 0.82, 0, 0.3, 0.85, 0.3)
+		-- When, with what you had then; and what you have now (it stopped counting).
+		local day = date("%b ", goal.completed) .. tonumber(date("%d", goal.completed))
+		GameTooltip:AddDoubleLine("Reached", day .. (goal.reached and ("  (" .. goal.reached .. ")") or ""),
+			1, 0.82, 0, 1, 1, 1)
+		local have = HaveNow(goal)
+		if have then
+			GameTooltip:AddDoubleLine("You have now", have, 1, 0.82, 0, 1, 1, 1)
+		end
 	else
 		local rate = RateParts(goal)
 		GameTooltip:AddDoubleLine(goal.type == "item" and "Looted" or "Gained", (rate.gained:gsub(" looted$", "")), 1, 0.82, 0, 1, 1, 1)
@@ -1814,9 +1867,9 @@ local function EditGoal(id, changes, recount)
 		goal.start = changes.start
 	end
 	-- Re-check where it stands, without chiming for milestones it was already past.
-	local fraction = GetProgress(goal)
+	local fraction = GetProgress(goal, true)
 	if goal.completed and fraction < 1 then
-		goal.completed = nil
+		goal.completed, goal.reached = nil, nil
 	end
 	goal.milestone = math.min(3, math.floor(math.max(fraction, 0) * 4))
 	Evaluate(goal)
