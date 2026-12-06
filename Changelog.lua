@@ -24,7 +24,7 @@ local _, ns = ...
 -- notes) and /commands are coloured. Write short: no brackets-and-semicolon chains.
 
 ns.changelog = {
-	{ version = "Unreleased", entries = {
+	{ version = "0.46.0", date = "2026-12-06", entries = {
 		{ "improved", title = "Farm Goals", "A **finished goal shows its target, reached** (\"90g / 90g\"), not what you had the moment it finished, which went stale as you kept going. **Hover it** for when you reached it, what you had then and **what you have now**." },
 		{ "fixed", title = "Quest Colours", "The Quest Tracker, Show Quest Level and Quests to Turn In colour a quest **as the game's quest log does**: some quests the game calls easy (green) showed grey." },
 	} },
