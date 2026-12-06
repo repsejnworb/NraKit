@@ -279,7 +279,7 @@ function turnIn.Refresh()
 			-- "[32] Malin's Request", coloured by difficulty like the quest log.
 			local text = quest.level and quest.level > 0 and string.format("[%d] %s", quest.level, quest.title) or quest.title
 			row.text:SetText(text)
-			local color = quest.level and quest.level > 0 and GetQuestDifficultyColor(quest.level)
+			local color = UI.QuestColor(quest.id, quest.level)
 			if color then
 				row.text:SetTextColor(color.r, color.g, color.b)
 			else

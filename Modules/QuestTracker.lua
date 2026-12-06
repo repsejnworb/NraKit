@@ -994,7 +994,7 @@ local function OnQuestEnter(row)
 		return
 	end
 	UI.ListTooltip(row, "ANCHOR_LEFT") -- beside the tracker, on the side with room
-	local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
+	local color = UI.QuestColor(entry.id, entry.level)
 	GameTooltip:AddLine(entry.title, color and color.r or 1, color and color.g or 0.82, color and color.b or 0)
 	for _, objective in ipairs(entry.objectives) do
 		local shade = objective.done and 0.5 or 1
@@ -1354,7 +1354,7 @@ local function Fill(row, entry)
 		row.arrow:SetRotation(entry.folded and 0 or -math.pi / 2)
 	elseif kind == "quest" then
 		local title = entry.title
-		local color = entry.level and GetQuestDifficultyColor and GetQuestDifficultyColor(entry.level)
+		local color = UI.QuestColor(entry.id, entry.level)
 		local green = entry.finished and ns:GetOption("questTrackerFinishedGreen")
 		if entry.level and entry.level > 0 and ns:IsModuleEnabled("questLevel") then
 			local level = ("[%d]"):format(entry.level)

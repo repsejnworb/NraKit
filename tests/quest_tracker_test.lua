@@ -1503,6 +1503,35 @@ return {
 			objectives[1][1][1] = saved
 		end)
 
+		-- Regression (quest 1206): grey here, green on the map. Forever's colour by level greys
+		-- quests the game calls Easy: the game's answer for the quest wins.
+		t.test("a quest's colour: the game's difficulty for it, not a guess from its level", function()
+			ns:SetSetting("questTrackerShow", "tracked")
+			local GREY, GREEN = { r = 0.5, g = 0.5, b = 0.5 }, { r = 0.25, g = 0.75, b = 0.25 }
+			GetQuestDifficultyColor = function()
+				return GREY -- (by level alone: trivial)
+			end
+			local saved = C_PlayerInfo
+			C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function(questID)
+				return questID == 1 and "easy" or "trivial"
+			end }
+			GetDifficultyColor = function(difficulty)
+				return difficulty == "easy" and GREEN or GREY
+			end
+			wow.advance(31 * 60)
+			Update()
+			local r, g = Row(1).title:GetTextColor()
+			t.equal(r .. "," .. g, "0.25,0.75", "the game says Easy: green")
+			r = Row(2).title:GetTextColor()
+			t.ok(r ~= 0.25, "the game says Trivial: grey (lifted to read)")
+			C_PlayerInfo = { GetContentDifficultyQuestForPlayer = function() end }
+			Update()
+			r = Row(1).title:GetTextColor()
+			t.ok(r ~= 0.25, "no answer from the game: by its level")
+			C_PlayerInfo, GetDifficultyColor, GetQuestDifficultyColor = saved, nil, nil
+			Update()
+		end)
+
 		t.test("turned off: gone, and the game's tracker back", function()
 			ns:SetSetting("questTracker", false)
 			t.ok(not NraKitQuestTracker:IsShown(), "gone")

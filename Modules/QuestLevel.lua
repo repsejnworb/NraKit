@@ -36,7 +36,7 @@ local function GetLevelPrefix(questID)
 	end
 	local text = "[" .. level .. "]"
 	if ns:GetOption("questLevelColor") then
-		local color = GetQuestDifficultyColor(level)
+		local color = ns.UI.QuestColor(questID, level)
 		if color then
 			text = CreateColor(color.r, color.g, color.b):WrapTextInColorCode(text)
 		end

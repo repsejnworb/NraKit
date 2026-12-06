@@ -29,6 +29,26 @@ UI.COUNT = "|cff8c8c8c" -- how many, after a section's title
 UI.DONE = { 0.35, 1, 0.35 } -- finished, here and now (brighter than the game's green for easy quests)
 UI.DONE_QUIET = { 0.55, 0.78, 0.55 } -- finished, but later or elsewhere
 
+-- A quest's difficulty colour (grey, green, yellow, orange, red), as the game's quest log has it:
+-- the game's answer for that quest. Forever's colour by level alone (GetQuestDifficultyColor)
+-- draws the grey line elsewhere: a quest it greys can be green to the game. That only when the
+-- game's answer isn't there.
+function UI.QuestColor(questID, level)
+	local info = type(C_PlayerInfo) == "table" and C_PlayerInfo.GetContentDifficultyQuestForPlayer
+	if questID and questID > 0 and info and GetDifficultyColor then
+		local ok, difficulty = pcall(info, questID)
+		if ok and difficulty ~= nil and not (issecretvalue and issecretvalue(difficulty)) then
+			local color = GetDifficultyColor(difficulty)
+			if type(color) == "table" and color.r then
+				return color
+			end
+		end
+	end
+	if level and level > 0 and GetQuestDifficultyColor then
+		return GetQuestDifficultyColor(level)
+	end
+end
+
 local function Edge(parent, layer)
 	local texture = parent:CreateTexture(nil, layer or "BORDER")
 	texture:SetColorTexture(unpack(UI.EDGE))

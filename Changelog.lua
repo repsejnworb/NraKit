@@ -26,6 +26,7 @@ local _, ns = ...
 ns.changelog = {
 	{ version = "Unreleased", entries = {
 		{ "improved", title = "Farm Goals", "A **finished goal shows its target, reached** (\"90g / 90g\"), not what you had the moment it finished, which went stale as you kept going. **Hover it** for when you reached it, what you had then and **what you have now**." },
+		{ "fixed", title = "Quest Colours", "The Quest Tracker, Show Quest Level and Quests to Turn In colour a quest **as the game's quest log does**: some quests the game calls easy (green) showed grey." },
 	} },
 	{ version = "0.45.0", date = "2026-12-04", entries = {
 		{ "improved", title = "Quest Tracker", "**Timed quests stay in Now** while their time runs, even ones you don't track, then go back where they were (setting: **Timed quests in Now**)." },
